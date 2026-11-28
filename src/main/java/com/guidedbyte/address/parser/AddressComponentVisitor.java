@@ -783,10 +783,11 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         if (designator == null
                 || !isPenthouseWord(designator)
                 || value.toUpperCase().startsWith("PH")) return value;
+        // "PH APT4": the value is itself a unit joined to its word, not a penthouse number
+        if (tryExtractUnitPrefix(value) != null) return value;
         String letter = stripTrailingDots(value);
-        boolean singleLetter = letter.length() == 1 && Character.isLetter(letter.charAt(0));
-        boolean hasDigit = value.chars().anyMatch(Character::isDigit);
-        return singleLetter || hasDigit ? "PH" + value : value;
+        if (letter.length() == 1 && Character.isLetter(letter.charAt(0))) return "PH" + letter;
+        return value.chars().anyMatch(Character::isDigit) ? "PH" + value : value;
     }
 
     private static boolean isPenthouseWord(String word) {
@@ -1296,6 +1297,11 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             recordUnitFromStreetLine(unitSplit.unitNumber, unitSplit.designator);
             // Continue parsing remaining tokens as civic line (skip first token)
             int idx = 1;
+            int afterComma = skipCommas(tokens, 1);
+            if (isNumberToken(tokens, afterComma)) {
+                // "APT204, 250 KING ST W": a comma may set the unit off from the street number
+                idx = afterComma;
+            }
             if (idx < tokens.size()
                     && (tokens.get(idx).type == CanadianAddressParser.NUMBER
                             || tokens.get(idx).type == CanadianAddressParser.ALPHANUMERIC)) {
@@ -1546,6 +1552,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             if (floor != null) {
                 // "2ND FLOOR": the number comes before the floor word
                 parts.add(new UnitPart("FLOOR", floor));
+                penthouseAhead = null;
                 i += 2;
                 continue;
             }
@@ -1557,6 +1564,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 UnitSplit joined = tryExtractUnitPrefix(word);
                 if (joined == null) return null;
                 parts.add(new UnitPart(joined.designator(), stripTrailingDots(joined.unitNumber())));
+                penthouseAhead = null;
                 i++;
                 continue;
             }
@@ -1574,7 +1582,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 if (!unitWordFollows) return null;
                 if (valueStart < end - 1) {
                     // "APT PH 2": the first unit word only introduces the second
-                    if (isPenthouseWord(word)) {
+                    // A penthouse word stays the unit word in front of an apartment, suite or unit word, but
+                    // not in front of a floor, tower or building: "PENTHOUSE FLOOR 30" is floor 30
+                    if (isPenthouseWord(word) && !isBuildingPartDesignator(tokens.get(valueStart).text)) {
                         penthouseAhead = word;
                     }
                     i = valueStart;
@@ -1771,7 +1781,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         for (int later = next + 1; later < tokens.size(); later++) {
             TokenInfo t = tokens.get(later);
             if (isPunctuation(t)) continue;
-            if (!DIRECTIONS.contains(stripPeriod(t.text.toUpperCase()))) return true;
+            // The list holds "N.E." with its periods and "N" without, so try the word both ways
+            String after = t.text.toUpperCase();
+            if (!DIRECTIONS.contains(after) && !DIRECTIONS.contains(stripPeriod(after))) return true;
         }
         return false;
     }
@@ -1995,8 +2007,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 if (valueFrom + 1 < words.size()
                         && isUnitDesignator(words.get(valueFrom).toUpperCase())) {
                     // "UNIT PH 4": the first unit word only introduces the second, as on a line of its own.
-                    // A penthouse word written first stays the unit word ("PENTHOUSE SUITE 4" is PH4).
-                    if (!isPenthouseWord(possibleDesignator)) {
+                    // A penthouse word written first stays the unit word ("PENTHOUSE SUITE 4" is PH4), but not
+                    // in front of a floor, tower or building ("PENTHOUSE FLOOR 30" is floor 30).
+                    if (!isPenthouseWord(possibleDesignator) || isBuildingPartDesignator(words.get(valueFrom))) {
                         possibleDesignator = words.get(valueFrom).toUpperCase();
                     }
                     valueFrom++;
