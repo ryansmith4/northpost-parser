@@ -133,6 +133,8 @@ Compound identifiers:             GD STN MAIN
 
 **Postal code inference** — when a postal code is present, the first letter is used to validate or infer the province (e.g., `M` = Ontario, `V` = British Columbia, `H` = Quebec).
 
+**Two numbers with a hyphen** are a unit and a street number, as Canada Post writes them (`5-456 ELM AVE` is unit 5 at 456). When the address also gives a unit with a unit word, that unit is kept and the street number holds both numbers: `1236-1238 QUEEN PL N` with `RM 710D` returns unit `710D` and street number `1236-1238`. So `streetNumber()` can contain a hyphen.
+
 ## Architecture
 
 ```

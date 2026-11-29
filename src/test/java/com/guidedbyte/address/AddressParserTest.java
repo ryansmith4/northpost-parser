@@ -3071,16 +3071,63 @@ class AddressParserTest {
         @CsvSource(
                 delimiter = '|',
                 value = {
-                    // A type word that is a street's whole name in the register, and a street with no type
-                    "APT 7 5-123 ESPLANADE | ESPLANADE",
-                    "APT 7 5-123 PARKWAY   | PARKWAY",
-                    "APT 7 5-123 BROADWAY  | BROADWAY"
+                    // A pair that goes up is a range, whatever word follows it: a type word that is a street's
+                    // whole name, a street with no type, a French street with its type first, a word that is more
+                    // often a name than a type, a lettered avenue
+                    "APT 7 5-123 ESPLANADE     | 5-123     | ESPLANADE",
+                    "APT 7 5-123 PARKWAY       | 5-123     | PARKWAY",
+                    "APT 7 5-123 BROADWAY      | 5-123     | BROADWAY",
+                    "APT 7 1236-1238 RANG NORD | 1236-1238 | RANG",
+                    "APT 7 5-123 CRESCENT      | 5-123     | CRESCENT",
+                    "APT 7 7-9 FRONT O         | 7-9       | FRONT",
+                    "APT 7 5-123 WOOD          | 5-123     | WOOD",
+                    "APT 7 1236-1238 GLEN      | 1236-1238 | GLEN",
+                    "APT 7 5-123 AVENUE N      | 5-123     | AVENUE N",
+                    // Two equal numbers do not go down, and neither does a pair whose second number has a zero in front
+                    "APT 7 123-123 LANE        | 123-123   | LANE",
+                    "APT 7 99-0123 LANE        | 99-0123   | LANE",
+                    "APT 7 0099-123 LANE       | 0099-123  | LANE",
+                    // A pair that goes down, before a type word that is a street's whole name in the register
+                    "APT 7 123-5 ESPLANADE     | 123-5     | ESPLANADE",
+                    "APT 7 123-5 PARKWAY       | 123-5     | PARKWAY",
+                    "APT 7 123-5 FAIRWAY       | 123-5     | FAIRWAY",
+                    "APT 7 123-5 HIGHLANDS     | 123-5     | HIGHLANDS",
+                    "APT 7 123-5 GATEWAY       | 123-5     | GATEWAY",
+                    "APT 7 123-5 ISLAND        | 123-5     | ISLAND",
+                    // A pair that goes down, before a street whose name comes before its type
+                    "APT 7 123-5 PARK ST       | 123-5     | PARK",
+                    // A pair that goes down, before a word that is not a street type
+                    "APT 7 123-5 BROADWAY      | 123-5     | BROADWAY"
                 })
-        @DisplayName("After a unit word, two numbers before a street that has a name of its own are a range")
-        void shouldReadPairAfterUnitAsRangeWhenStreetHasItsOwnName(String line, String name) {
+        @DisplayName("After a unit word, two numbers are a range unless the first is larger and a street type follows")
+        void shouldReadPairAfterUnitAsRange(String line, String number, String name) {
             var c = parser.parseAddress("JOHN SMITH\n" + line + CITY_LINE).components();
             assertThat(c.unitNumber()).isEqualTo("7");
-            assertThat(c.streetNumber()).isEqualTo("5-123");
+            assertThat(c.streetNumber()).isEqualTo(number);
+            assertThat(c.streetName()).isEqualTo(name);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "5-123 MAIN / APT / APT 7                 | 7  | 5-123     | MAIN",
+                    // A pair that goes up is a range before a street-type word too, wherever the unit line is
+                    "APT 7 / 5-123 CRESCENT                   | 7  | 5-123     | CRESCENT",
+                    "5-123 CRESCENT / APT 7                   | 7  | 5-123     | CRESCENT",
+                    // The later line replaces the street's name and gives a unit, but no street number
+                    "1236-1238 KINGSWAY / UNIT 5A UPPER LEVEL | 5A | 1236-1238 | UPPER LEVEL",
+                    // Another line gave the street its name after the pair's line: that name is kept
+                    "123 - 8 LANE / MAIN ST / UNIT 5          | 5  | 123-8     | MAIN",
+                    // A second pair took the street number: the first pair's line is not read again
+                    "123 - 8 LANE / 5-7 LANE / UNIT 9         | 9  | 5-7       | LANE"
+                })
+        @DisplayName("A unit line after other lines still sends both numbers of the pair to the street number")
+        void shouldGivePairToStreetNumberAfterOtherLines(String lines, String unit, String number, String name) {
+            var c = parser.parseAddress("JOHN SMITH\n" + lines.replace(" / ", "\n") + CITY_LINE)
+                    .components();
+            assertThat(c.unitNumber()).isEqualTo(unit);
+            assertThat(c.streetNumber()).isEqualTo(number);
             assertThat(c.streetName()).isEqualTo(name);
         }
 
@@ -3119,16 +3166,17 @@ class AddressParserTest {
                     "5-123 MAIN ST / APT 9 / 100 KING ST W        | 9   | 100",
                     "APT 9 / 5-123 MAIN ST / 100 KING ST W        | 9   | 100",
                     "5-123 MAIN ST / 7-100 KING ST W / APT 9      | 9   | 7-100",
-                    // The later line has no street number of its own: the pair's second number stays, alone
-                    "5-123 MAIN / APT 5A KING ST W                | 5A  | 123",
-                    "5-123 MAIN / APT5 KING ST W                  | 5   | 123",
-                    "5-123 MAIN / FLOOR 2A KING ST W              | 2A  | 123",
+                    // The later line has a unit word and no street number of its own: both numbers of the pair
+                    // stay in the street number. Main and 1.1.0 kept 123 alone, and the 5 was in no field.
+                    "5-123 MAIN / APT 5A KING ST W                | 5A  | 5-123",
+                    "5-123 MAIN / APT5 KING ST W                  | 5   | 5-123",
+                    "5-123 MAIN / FLOOR 2A KING ST W              | 2A  | 5-123",
                     // A unit line gave the pair to the street number first: it is not put there twice
                     "5-123 MAIN / FLOOR 2 / APT5 KING ST W        | 5   | 5-123",
                     // A floor after the earlier pair does not stop the search for a unit after the later street
                     "611-8 MAIN ST FLOOR 7 / 91 KING ST W SUITE C16 | C16 | 91"
                 })
-        @DisplayName("A later street line takes the street number, and the earlier pair is not given back to it")
+        @DisplayName("A later street line that has a street number takes it, and the earlier pair is not given back")
         void shouldNotGivePairBackToStreetNumberFromAnotherLine(String lines, String unit, String number) {
             var c = parser.parseAddress("JOHN SMITH\n" + lines.replace(" / ", "\n") + CITY_LINE)
                     .components();
@@ -3177,17 +3225,47 @@ class AddressParserTest {
                     "10123 - 99 ST. NW                |      | 10123 | 99 | ST     | NW",
                     "10123 - 99 ST N.                 |      | 10123 | 99 | ST     | N.",
                     "123 - 5 AV SW                    |      | 123   | 5  | AV     | SW",
-                    // Any street type that cannot be a street's whole name
+                    // The other types that numbered streets use
                     "123 - 8 LINE                     |      | 123   | 8  | LINE   |",
                     "123 - 10 SIDERD                  |      | 123   | 10 | SIDERD |",
+                    "123 - 10 SIDEROAD                |      | 123   | 10 | SIDEROAD |",
                     "7471 - 3 RD W                    |      | 7471  | 3  | RD     | W",
+                    "123 - 8 ROAD                     |      | 123   | 8  | ROAD   |",
                     "123 - 2 BLVD                     |      | 123   | 2  | BLVD   |",
+                    "123 - 4 CONC                     |      | 123   | 4  | CONC   |",
+                    "123 - 2 CRES                     |      | 123   | 2  | CRES   |",
+                    "123 - 2 DR                       |      | 123   | 2  | DR     |",
+                    "123 - 2 DRIVE                    |      | 123   | 2  | DRIVE  |",
+                    // A direction written in full, in French, or as a bound
+                    "10123 - 99 STREET NORTHWEST      |      | 10123 | 99 | STREET | NORTHWEST",
+                    "10123 - 99 AVENUE NORTHWEST      |      | 10123 | 99 | AVENUE | NORTHWEST",
+                    "1237 - 4 AVE SOUTH               |      | 1237  | 4  | AVE    | SOUTH",
+                    "123 - 2 BLVD EST                 |      | 123   | 2  | BLVD   | EST",
+                    "10123 - 99 ST NB                 |      | 10123 | 99 | ST     | NB",
+                    // In Alberta a single letter after a numbered avenue is a direction
+                    "1237 - 4 AVE S                   |      | 1237  | 4  | AVE    | S",
+                    "1237 - 4 AVE S SUITE 1           | 1    | 1237  | 4  | AVE    | S",
+                    "UNIT 5 12 - 28 AVE S             | 5    | 12    | 28 | AVE    | S",
                     "SUITE 500 10123 - 99 ST NW       | 500  | 10123 | 99 | ST     | NW",
                     "SUITE 500 10123-99 ST NW         | 500  | 10123 | 99 | ST     | NW",
                     "SUITE 500, 10123 - 99 ST NW      | 500  | 10123 | 99 | ST     | NW",
                     "APT7 10123 - 99 ST NW            | 7    | 10123 | 99 | ST     | NW",
                     "FLOOR 2 10123 - 99 ST NW         | 2    | 10123 | 99 | ST     | NW",
-                    // After a unit word the street may have any type, and an avenue a one-letter direction
+                    // After a unit word, when the first number is the larger, the street may have any type
+                    "APT 7 0123-99 LANE               | 7    | 0123  | 99 | LANE   |",
+                    "APT 7 20-9 LANE                  | 7    | 20    | 9  | LANE   |",
+                    "APT 7 128-123 LANE               | 7    | 128   | 123 | LANE  |",
+                    "APT 7 123-0099 LANE              | 7    | 123   | 0099 | LANE |",
+                    "SUITE 5 10123 - 99 ST N.E.       | 5    | 10123 | 99 | ST     | N.E.",
+                    // The same when the unit word is on another line or after the street
+                    "UNIT 5 / 123 - 8 LANE            | 5    | 123   | 8  | LANE   |",
+                    "123 - 8 LANE / UNIT 5            | 5    | 123   | 8  | LANE   |",
+                    "123 - 8 LANE NW / UNIT 5         | 5    | 123   | 8  | LANE   | NW",
+                    "123 - 8 LANE UNIT 5              | 5    | 123   | 8  | LANE   |",
+                    "123 - 8 LANE APT5                | 5    | 123   | 8  | LANE   |",
+                    "123 - 8 LANE / UNIT 5 UPPER LEVEL | 5   | 123   | 8  | LANE   |",
+                    "SUITE 204 / 10123 - 99 STREET NORTHWEST | 204 | 10123 | 99 | STREET | NORTHWEST",
+                    "10123 - 99 STREET NORTHWEST / SUITE 204 | 204 | 10123 | 99 | STREET | NORTHWEST",
                     "SUITE 1 1237 - 4 AVE S           | 1    | 1237  | 4  | AVE    | S",
                     "APT7 1237 - 4 AVE S              | 7    | 1237  | 4  | AVE    | S",
                     "FLOOR 2 1237 - 4 AVE S           | 2    | 1237  | 4  | AVE    | S",
@@ -3221,19 +3299,66 @@ class AddressParserTest {
             assertThat(c.streetDirection()).isEqualTo(direction == null ? "" : direction);
         }
 
-        @Test
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "715 - 5 AVE SW, CALGARY AB T2P 2X6                          |      | 715   | 5  | AVE | SW",
+                    "SUITE 2000, 715 - 5 AVE SW, CALGARY AB T2P 2X6              | 2000 | 715   | 5  | AVE | SW",
+                    "SUITE 204, 10123 - 99 STREET NORTHWEST, CALGARY AB T2P 2X6  | 204  | 10123 | 99 | STREET | NORTHWEST",
+                    "APT 29D, 874 - 28 AVE S, CALGARY AB T2P 2X6                 | 29D  | 874   | 28 | AVE | S",
+                    "UNIT 5, 123 - 8 LANE, CALGARY AB T2P 2X6                    | 5    | 123   | 8  | LANE |",
+                    "1237 - 4 AVE S, CALGARY AB T2P 2X6                          |      | 1237  | 4  | AVE | S"
+                })
         @DisplayName("A numbered street after a hyphen is read the same on a single line with commas")
-        void shouldReadNumberedStreetAfterHyphenOnSingleLine() {
-            for (String address :
-                    List.of("SUITE 2000, 715 - 5 AVE SW, CALGARY AB T2P 2X6", "715 - 5 AVE SW, CALGARY AB T2P 2X6")) {
-                var c = parser.parseAddress(address).components();
-                assertThat(c.unitNumber()).as(address).isEqualTo(address.startsWith("SUITE") ? "2000" : "");
-                assertThat(c.streetNumber()).as(address).isEqualTo("715");
-                assertThat(c.streetName()).as(address).isEqualTo("5");
-                assertThat(c.streetType()).as(address).isEqualTo("AVE");
-                assertThat(c.streetDirection()).as(address).isEqualTo("SW");
-                assertThat(c.municipality()).as(address).isEqualTo("CALGARY");
-            }
+        void shouldReadNumberedStreetAfterHyphenOnSingleLine(
+                String address, String unit, String number, String name, String type, String direction) {
+            var c = parser.parseAddress(address).components();
+            assertThat(c.unitNumber()).isEqualTo(unit == null ? "" : unit);
+            assertThat(c.streetNumber()).isEqualTo(number);
+            assertThat(c.streetName()).isEqualTo(name);
+            assertThat(c.streetType()).isEqualTo(type);
+            assertThat(c.streetDirection()).isEqualTo(direction == null ? "" : direction);
+            assertThat(c.municipality()).isEqualTo("CALGARY");
+        }
+
+        @ParameterizedTest(name = "{0} / {1}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // Alberta and British Columbia have no avenue named by a direction: the letter is a direction
+                    "1237 - 4 AVE S           | LETHBRIDGE AB T1J 0P1 |      | 1237   | 4        | S",
+                    "5-123 AVENUE N           | VANCOUVER BC V5V 3E2  |      | 5      | 123      | N",
+                    "5-123 AVE. S             | CALGARY AB T2P 1J9    |      | 5      | 123      | S",
+                    // The province may come from the postal code alone; a written province comes first
+                    "1237 - 4 AVE S           | LETHBRIDGE T1J 0P1    |      | 1237   | 4        | S",
+                    "1237 - 4 AVE S           | LETHBRIDGE AB S7K 1A1 |      | 1237   | 4        | S",
+                    "1237 - 4 AVE S           | SASKATOON SK T1J 0P1  | 1237 | 4      | AVE S    |",
+                    // Only an avenue can be named by a letter: after another type the letter is a direction anywhere
+                    "123 - 6 ST S             | SASKATOON SK S7K 1A1  |      | 123    | 6        | S",
+                    // Saskatchewan, Ontario and Quebec have avenues named N, S, E, W or O. There, and in the other
+                    // provinces, the two numbers stay unit and street number
+                    "1237 - 4 AVE S           | SASKATOON SK S7K 1A1  | 1237 | 4      | AVE S    |",
+                    "5-123 AVENUE N           | SASKATOON SK S7K 1A1  | 5    | 123    | AVENUE N |",
+                    "1237 - 4 AVE S           | SASKATOON S7K 1A1     | 1237 | 4      | AVE S    |",
+                    "1237 - 4 AVE S           | WINNIPEG MB R3C 1A1   | 1237 | 4      | AVE S    |",
+                    // A letter that is not a direction is the avenue's name everywhere
+                    "5-123 AVENUE J           | VANCOUVER BC V5V 3E2  | 5    | 123    | AVENUE J |",
+                    // With a unit word the letter is read the same way: in Saskatchewan both numbers go to the
+                    // street number of the lettered avenue
+                    "SUITE 1 1237 - 4 AVE S   | SASKATOON SK S7K 1A1  | 1    | 1237-4 | AVE S    |",
+                    "1237 - 4 AVE S / SUITE 1 | SASKATOON SK S7K 1A1  | 1    | 1237-4 | AVE S    |",
+                    "SUITE 1 5-123 AVENUE N   | SASKATOON SK S7K 1A1  | 1    | 5-123  | AVENUE N |"
+                })
+        @DisplayName("A single letter after a numbered avenue is a direction in Alberta and British Columbia only")
+        void shouldReadLetterAfterNumberedAvenueByProvince(
+                String lines, String region, String unit, String number, String name, String direction) {
+            var c = parser.parseAddress("JOHN SMITH\n" + lines.replace(" / ", "\n") + "\n" + region)
+                    .components();
+            assertThat(c.unitNumber()).isEqualTo(unit == null ? "" : unit);
+            assertThat(c.streetNumber()).isEqualTo(number);
+            assertThat(c.streetName()).isEqualTo(name);
+            assertThat(c.streetDirection()).isEqualTo(direction == null ? "" : direction);
         }
 
         @ParameterizedTest(name = "{0}")
@@ -3246,7 +3371,7 @@ class AddressParserTest {
                     "5-123 ST. GEORGE ST      | 5  | 123 | ST. GEORGE | ST",
                     "12-14 AVENUE DES PINS O  | 12 | 14  | DES PINS   | AVENUE",
                     "5-123 AVENUE STE CROIX   | 5  | 123 | STE CROIX  | AVENUE",
-                    // A lettered avenue: an avenue word and a single letter
+                    // A lettered avenue: an avenue word and a single letter, outside Alberta and British Columbia
                     "5-123 AVENUE N           | 5  | 123 | AVENUE N   | AVENUE",
                     "5-123 AVENUE N S         | 5  | 123 | AVENUE N   | AVENUE",
                     "5-123 AV N               | 5  | 123 | AV N       | AV",
@@ -3256,11 +3381,25 @@ class AddressParserTest {
                     // A street type that numbered streets do not use, and a street with no type
                     "5-123 ESPLANADE E        | 5  | 123 | ESPLANADE  |",
                     "5-123 PARKWAY            | 5  | 123 | PARKWAY    |",
+                    "123 - 8 LANE             | 123 | 8  | LANE       |",
+                    "123 - 8 PL               | 123 | 8  | PL         |",
+                    "5-123 RUE                | 5  | 123 | RUE        |",
+                    "5-123 RANG               | 5  | 123 | RANG       |",
+                    // A long type word that names streets of its own: the writer left the street's type out
+                    // (rue Crescent in Montréal, Concession St in Hamilton)
+                    "202-1455 CRESCENT        | 202 | 1455 | CRESCENT |",
+                    "5-560 CONCESSION E       | 5  | 560 | CONCESSION |",
+                    "5-123 LOOP               | 5  | 123 | LOOP       |",
+                    "5-123 BOULEVARD          | 5  | 123 | BOULEVARD  |",
+                    "5-123 BOULEVARD EST      | 5  | 123 | BOULEVARD  |",
+                    // A direction written in a form the street splitter does not know
+                    "5-123 ST S.W             | 5  | 123 | ST S.W     |",
                     // A word that is far more often a street's name than its type
                     "7-9 FRONT O              | 7  | 9   | FRONT      |",
                     "9123-4567 WOOD           | 9123 | 4567 | WOOD     |",
-                    // A direction written in full can be the street's name (rang Nord, rue Nord). The parser's
-                    // split of such a name is its own matter; the unit and street number are what this row is for.
+                    // A type that numbered streets do not use, before a direction word that is the street's name
+                    // (rang Nord, rue Nord). The parser's split of such a name is its own matter; the unit and
+                    // street number are what this row is for.
                     "5-123 RANG NORD          | 5  | 123 | RANG       |",
                     "5-123 RUE NORD           | 5  | 123 | RUE        |",
                     "5-123 HIGHWAY 7          | 5  | 123 | HIGHWAY 7  |",
@@ -3301,6 +3440,17 @@ class AddressParserTest {
             assertThat(c.streetNumber()).isEqualTo(number);
             assertThat(c.streetName()).isEqualTo("MAIN");
             assertThat(c.streetType()).isEqualTo("ST");
+        }
+
+        @Test
+        @DisplayName("Known limit: STE inside a French street name is read as a suite, also behind a building word")
+        void shouldStillReadSteInStreetNameAsSuiteBehindBuildingWord() {
+            // Issue #109: without the building word every version returns unit CATHERINE. Main returned unit B
+            // here, because a building word in front stopped the search for a unit after the street.
+            var c = parser.parseAddress("JOHN SMITH\nBLDG B 5000 CH DE LA COTE STE CATHERINE\nMONTRÉAL QC H3T 1A1")
+                    .components();
+            assertThat(c.unitNumber()).isEqualTo("CATHERINE");
+            assertThat(c.streetName()).isEqualTo("DE LA COTE");
         }
 
         @Test
@@ -3365,8 +3515,6 @@ class AddressParserTest {
                     "10123 - 99 ST NW.                       |      | 10123 | 99 ST NW.",
                     // After a numbered street written with a hyphen: a unit that is a word
                     "10123 - 99 ST NW UNIT BSMT              | 10123 | 99   | ST NW UNIT BSMT",
-                    // A numbered avenue with its direction written in full: it could be the avenue's name
-                    "1237 - 4 AVE SOUTH                      | 1237 | 4     | AVE",
                     "10123 - 99 ST NW UNIT - 5               | 10123 | 99   | ST NW UNIT - 5",
                     // A period after a two-letter direction, with a unit word in front. As on main.
                     "SUITE 500 10123 - 99 ST NW.             | 500  | 10123 | 99 ST NW.",
@@ -3375,12 +3523,20 @@ class AddressParserTest {
                     "10123 - 99 AVE NW S                     |      | 10123 | 99 AVE NW",
                     // A floor written as an ordinal before a pair on the street line
                     "2ND FLOOR 1236-1238 QUEEN PL N          |      | 2ND   | FLOOR 1236-1238 QUEEN",
-                    // A numbered avenue with a one-letter direction is taken for a lettered avenue
-                    "10123 - 99 AVE N                        | 10123 | 99   | AVE N"
+                    // Outside Alberta and British Columbia a numbered avenue with a one-letter direction is taken
+                    // for a lettered avenue
+                    "10123 - 99 AVE N                        | 10123 | 99   | AVE N",
+                    // The lexer drops "#", and a bare number after the direction is not a unit
+                    "10123 - 99 ST NW #500                   | 10123 | 99   | ST NW 500",
+                    // With a unit word, a pair that goes up is a range even before a numbered street whose type
+                    // numbered streets rarely have. Differs from main, which gave number 1 on 8 LANE.
+                    "SUITE 7 1 - 8 LANE                      | 7    | 1-8   | LANE",
+                    // With a unit word, a pair that goes down before a street named by a type word
+                    "APT 7 123-5 PARK                        | 7    | 123   | 5"
                 })
         @DisplayName("Known limit: units, floors and directions after the street that are not read")
         void shouldStillMissSomeUnitsAfterTheStreet(String lines, String unit, String number, String name) {
-            // As on main, except the two rows marked: main kept the first number of the pair as the unit there
+            // As on main, except the rows marked
             var c = parser.parseAddress("JOHN SMITH\n" + lines + CITY_LINE).components();
             assertThat(c.unitNumber()).isEqualTo(unit == null ? "" : unit);
             assertThat(c.streetNumber()).isEqualTo(number);
