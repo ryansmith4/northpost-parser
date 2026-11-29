@@ -94,7 +94,7 @@ JOHN SMITH\n1727-1729 178E ST\nBLDG 101E\nETOBICOKE ON M8Y 1R3|1727-1729|178E|ST
 # A company name written as two numbers does not hide the unit line
 9123-4567 QUÉBEC INC\n123 RUE PRINCIPALE\nAPP 4B\nMONTRÉAL QC H3B 1A1|123|PRINCIPALE|RUE||4B|MONTRÉAL|QC|H3B 1A1
 
-# === A numbered street written with a hyphen after the street number, as in Edmonton, Calgary and Surrey ===
+# === A numbered street written with a hyphen after the street number (not Canada Post's form, but people write it) ===
 JOHN SMITH\n10123 - 99 ST NW\nEDMONTON AB T5J 3H1|10123|99|ST|NW||EDMONTON|AB|T5J 3H1
 JOHN SMITH\n15300-68 AVE\nSURREY BC V3S 2B9|15300|68|AVE|||SURREY|BC|V3S 2B9
 JOHN SMITH\nSUITE 500 10123 - 99 ST NW\nEDMONTON AB T5J 3H1|10123|99|ST|NW|500|EDMONTON|AB|T5J 3H1

@@ -705,11 +705,43 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     private static final Set<String> FLOOR_WORDS = Set.of("FLOOR", "FL", "FLR", "ÉTAGE", "ETAGE");
 
     /**
-     * The street types that follow the name of a numbered street ("99 ST NW", "68 AVE"). In the National Address
-     * Register 869,000 of the 952,000 addresses on a street whose name is a number have one of these; the other
-     * numbered streets put the type first ("HIGHWAY 7", "ROUTE 132").
+     * The street types that the numbered streets of the National Address Register have after their name ("99 ST", "68
+     * AVE", "8 LINE", "10 SIDERD"), with their long forms: every type with more than 100 such addresses. They cover
+     * 880,000 of the 952,000 addresses on a street named by a number; nearly all the rest put the type first ("HIGHWAY
+     * 7", "ROUTE 132"). At the start of a line only these are trusted to follow a street's number, because a word such
+     * as FRONT, WOOD or PARK is far more often a street's name than its type.
      */
-    private static final Set<String> NUMBERED_STREET_TYPES = Set.of("ST", "STREET", "AVE", "AVENUE", "AV");
+    private static final Set<String> NUMBERED_STREET_TYPES = Set.of(
+            "ST",
+            "STREET",
+            "AVE",
+            "AVENUE",
+            "AV",
+            "RD",
+            "ROAD",
+            "LINE",
+            "SIDERD",
+            "SIDEROAD",
+            "CONC",
+            "CONCESSION",
+            "BLVD",
+            "BOULEVARD",
+            "CRES",
+            "CRESCENT",
+            "DR",
+            "DRIVE",
+            "LOOP");
+
+    /**
+     * Street-type words that are also the whole name of a street. The register has streets called just ESPLANADE (822
+     * addresses), PARKWAY (84), FAIRWAY, HIGHLANDS, GATEWAY and ISLAND, and no street called by any other type word
+     * alone.
+     */
+    private static final Set<String> TYPE_WORDS_THAT_NAME_A_STREET =
+            Set.of("ESPLANADE", "PARKWAY", "FAIRWAY", "HIGHLANDS", "GATEWAY", "ISLAND");
+
+    /** The avenue words. A single letter after one of them can be the avenue's name ("AVENUE N" in Saskatoon). */
+    private static final Set<String> AVENUE_WORDS = Set.of("AVENUE", "AVE", "AV");
 
     private static final Pattern ORDINAL = Pattern.compile("(\\d+)(ST|ND|RD|TH|E|ER|RE|EME|ÈME|IEME|IÈME)");
 
@@ -1314,6 +1346,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 recordUnitFromOwnLine(unitSplit.unitNumber, unitSplit.designator);
                 return;
             }
+            hyphenPairFirst = null;
             recordUnitFromStreetLine(unitSplit.unitNumber, unitSplit.designator);
             // Continue parsing remaining tokens as civic line (skip first token)
             int idx = 1;
@@ -1374,7 +1407,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         int idx;
 
         // Check for unit-hyphen-civic pattern: 10-123 (NUMBER HYPHEN NUMBER)
-        if (isNumberPair(tokens, 0)) {
+        if (isNumberPair(tokens, 0, false)) {
             String first = tokens.get(0).text;
             String second = tokens.get(2).text;
             if (unitFromOwnLine) {
@@ -1435,6 +1468,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         // Pattern: DESIGNATOR [unitValue] civicNumber streetName [streetType] [direction]
         int idx = 1; // skip the designator
         if (idx >= tokens.size()) return;
+        hyphenPairFirst = null;
 
         String designator = tokens.get(0).text;
 
@@ -1490,42 +1524,77 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     /**
      * True when the tokens from {@code idx} are two numbers joined by a hyphen ("1236-1238", "5-123") and the second is
-     * not the name of a numbered street ("10123 - 99 ST NW" is number 10123 on 99 ST, the usual way of writing an
-     * address in Edmonton or Calgary).
+     * not certainly the name of a numbered street ("10123 - 99 ST NW" is number 10123 on 99 ST: a hyphen the standard
+     * does not allow there, read as the writer meant it because the street would otherwise have no name).
      */
-    private static boolean isNumberPair(List<TokenInfo> tokens, int idx) {
+    private static boolean isNumberPair(List<TokenInfo> tokens, int idx, boolean afterUnit) {
         return idx + 2 < tokens.size()
                 && tokens.get(idx).type == CanadianAddressParser.NUMBER
                 && tokens.get(idx + 1).type == CanadianAddressParser.HYPHEN
                 && tokens.get(idx + 2).type == CanadianAddressParser.NUMBER
-                && !isNameOfNumberedStreet(tokens, idx + 2);
+                && !isNameOfNumberedStreet(tokens, idx + 2, afterUnit);
     }
 
     /**
-     * True when the number at {@code idx} is a street name: a street type comes next ("ST", "AVE") and the street ends
-     * there, with nothing after the type but direction words and then a unit with its value ("99 ST NW", "68 AVE", "99
-     * ST NW SUITE 500"). If the number were a street number instead, the street would have no name. An avenue word with
-     * a single letter after it is left out, because that is a lettered avenue ("123 AVENUE N" in Saskatoon).
+     * True when the number at {@code idx}, the second of two numbers joined by a hyphen, can only be a street name.
+     *
+     * <p>Canada Post writes a unit and a street number with a hyphen ("5-123 MAIN ST") and a numbered street with a
+     * space and no hyphen ("10123 99 ST NW"), so by its rules two numbers with a hyphen are unit and street number.
+     * People also write the hyphen before a numbered street ("10123 - 99 ST NW"). That non-standard form is read as the
+     * writer meant it only when the words leave no doubt: a street type comes next and the street ends there, with
+     * nothing after the type but abbreviated directions and then a unit whose value is a single letter or has a digit
+     * ("99 ST NW", "68 AVE", "8 LINE", "99 ST NW SUITE 500"). Were the number a street number, the street would have no
+     * name. A type word that also names whole streets does not count ({@link #TYPE_WORDS_THAT_NAME_A_STREET}), and
+     * neither does a direction written in full, which can be a street's name.
+     *
+     * <p>One case stays in doubt: an avenue word followed by a single letter that is also a direction ("4 AVE S"). It
+     * is 4 Avenue, South in Lethbridge and the avenue named S in Saskatoon, and the register has about as many of one
+     * as of the other. At the start of a line that case keeps Canada Post's reading, so "5-123 AVENUE N" is unit 5 at
+     * 123 and so is "1237 - 4 AVE S". After a unit word on the same line the two numbers cannot be unit and number, and
+     * the letter is read as a direction, as main reads it ("SUITE 1 1237 - 4 AVE S" is number 1237).
+     *
+     * @param afterUnit true when a unit and its unit word came before the two numbers on the same line
      */
-    private static boolean isNameOfNumberedStreet(List<TokenInfo> tokens, int idx) {
+    private static boolean isNameOfNumberedStreet(List<TokenInfo> tokens, int idx, boolean afterUnit) {
         int next = idx + 1;
         if (next >= tokens.size() || tokens.get(next).type != CanadianAddressParser.WORD) return false;
         String type = stripPeriod(tokens.get(next).text.toUpperCase());
-        if (!NUMBERED_STREET_TYPES.contains(type)) return false;
-        boolean avenue = type.startsWith("AV");
+        if (afterUnit
+                ? !isStreetType(type) || TYPE_WORDS_THAT_NAME_A_STREET.contains(type)
+                : !NUMBERED_STREET_TYPES.contains(type)) {
+            return false;
+        }
+        boolean letterMayNameAvenue = !afterUnit && AVENUE_WORDS.contains(type);
+        boolean first = true;
         for (int i = next + 1; i < tokens.size(); i++) {
             TokenInfo t = tokens.get(i);
             if (isPunctuation(t)) continue;
             String word = t.text.toUpperCase();
-            if (avenue && i == next + 1 && word.length() == 1 && Character.isLetter(word.charAt(0))) return false;
-            if (DIRECTIONS.contains(word) || DIRECTIONS.contains(stripPeriod(word))) continue;
+            if (first && letterMayNameAvenue && isSingleLetter(stripPeriod(word))) return false;
+            first = false;
+            if (isDirectionAfterNumberedStreet(word, afterUnit)) continue;
             if (tryExtractUnitPrefix(word) != null) return true;
             // A unit word counts only with a value after it: "AVENUE STE CROIX" is a street, STE is not a suite
             if (!isUnitDesignator(word) || i + 1 >= tokens.size()) return false;
             String value = tokens.get(i + 1).text;
-            return isNumberToken(tokens, i + 1) || (value.length() == 1 && Character.isLetter(value.charAt(0)));
+            return isSingleLetter(value) || value.chars().anyMatch(Character::isDigit);
         }
         return true;
+    }
+
+    /**
+     * True when the word after a numbered street's type is a direction and cannot be the street's name. At the start of
+     * a line only an abbreviation counts ("NW", "S", "N.W."): a direction written in full can be a name, as in "5-123
+     * RANG NORD" or "5-123 RUE NORD", which are unit 5 at 123. After a unit word any direction counts, as on main.
+     */
+    private static boolean isDirectionAfterNumberedStreet(String word, boolean afterUnit) {
+        if (afterUnit) return DIRECTIONS.contains(word) || DIRECTIONS.contains(stripPeriod(word));
+        String letters = word.replace(".", "");
+        return letters.length() <= 2 && DIRECTIONS.contains(letters);
+    }
+
+    private static boolean isSingleLetter(String text) {
+        return text.length() == 1 && Character.isLetter(text.charAt(0));
     }
 
     /**
@@ -1536,7 +1605,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * @param afterUnit true when a unit and its unit word came before the number on the same line
      */
     private int takeStreetNumber(List<TokenInfo> tokens, int idx, boolean afterUnit) {
-        if (afterUnit && isNumberPair(tokens, idx)) {
+        if (afterUnit && isNumberPair(tokens, idx, true)) {
             setStreetNumber(tokens.get(idx).text + "-" + tokens.get(idx + 2).text);
             return idx + 3;
         }
@@ -2076,8 +2145,10 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         // Only attempt if we haven't already extracted a unit number on this line. A unit that came from a line
         // of its own ("TOWER 2" above "100 KING ST W SUITE 500") does not stop the search: without it the trailing
         // "SUITE 500" would be read as part of the street name. When one is found it replaces the earlier unit.
-        // The first number of a hyphen pair does not stop the search either ("5-123 MAIN ST APT 7").
-        if ((!builder.build().hasUnitNumber() || unitFromOwnLine || unitWithoutWord) && words.size() >= 3) {
+        // The first number of a hyphen pair does not stop the search either ("5-123 MAIN ST APT 7"), nor does a
+        // floor or building ("BLDG 4 100 MAIN ST UNIT 12"): a unit proper is kept over both.
+        if ((!builder.build().hasUnitNumber() || unitFromOwnLine || unitWithoutWord || unitIsBuildingPart)
+                && words.size() >= 3) {
             extractTrailingUnit(words);
         }
 
