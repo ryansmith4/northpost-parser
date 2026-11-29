@@ -704,6 +704,13 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     /** Words that follow a number or an ordinal to name a floor ("2ND FLOOR", "3E ÉTAGE", "2 FLR"). */
     private static final Set<String> FLOOR_WORDS = Set.of("FLOOR", "FL", "FLR", "ÉTAGE", "ETAGE");
 
+    /**
+     * The street types that follow the name of a numbered street ("99 ST NW", "68 AVE"). In the National Address
+     * Register 869,000 of the 952,000 addresses on a street whose name is a number have one of these; the other
+     * numbered streets put the type first ("HIGHWAY 7", "ROUTE 132").
+     */
+    private static final Set<String> NUMBERED_STREET_TYPES = Set.of("ST", "STREET", "AVE", "AVENUE", "AV");
+
     private static final Pattern ORDINAL = Pattern.compile("(\\d+)(ST|ND|RD|TH|E|ER|RE|EME|ÈME|IEME|IÈME)");
 
     /** Digits and the letter E: a French ordinal ({@code 3E}) or a street number with a letter ({@code 20E}). */
@@ -1307,7 +1314,6 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 recordUnitFromOwnLine(unitSplit.unitNumber, unitSplit.designator);
                 return;
             }
-            hyphenPairFirst = null;
             recordUnitFromStreetLine(unitSplit.unitNumber, unitSplit.designator);
             // Continue parsing remaining tokens as civic line (skip first token)
             int idx = 1;
@@ -1371,9 +1377,10 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         if (isNumberPair(tokens, 0)) {
             String first = tokens.get(0).text;
             String second = tokens.get(2).text;
-            if (unitFromOwnLine && !unitIsBuildingPart) {
-                // "RM 710D" on a line of its own already gave the unit, and a unit word is a surer sign of a unit
-                // than the first number of a pair: the pair is a range of street numbers ("1236-1238")
+            if (unitFromOwnLine) {
+                // "RM 710D" or "2ND FLOOR" on a line of its own already gave the unit, and a unit word is a surer
+                // sign of a unit than the first number of a pair: the pair is a range of street numbers
+                // ("1236-1238")
                 setStreetNumber(first + "-" + second);
             } else {
                 takePairAsUnitAndNumber(first, second);
@@ -1428,7 +1435,6 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         // Pattern: DESIGNATOR [unitValue] civicNumber streetName [streetType] [direction]
         int idx = 1; // skip the designator
         if (idx >= tokens.size()) return;
-        hyphenPairFirst = null;
 
         String designator = tokens.get(0).text;
 
@@ -1482,31 +1488,56 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         interpretStreetTokens(tokens, idx);
     }
 
-    /** True when the tokens from {@code idx} are two numbers joined by a hyphen ("1236-1238", "5-123"). */
+    /**
+     * True when the tokens from {@code idx} are two numbers joined by a hyphen ("1236-1238", "5-123") and the second is
+     * not the name of a numbered street ("10123 - 99 ST NW" is number 10123 on 99 ST, the usual way of writing an
+     * address in Edmonton or Calgary).
+     */
     private static boolean isNumberPair(List<TokenInfo> tokens, int idx) {
         return idx + 2 < tokens.size()
                 && tokens.get(idx).type == CanadianAddressParser.NUMBER
                 && tokens.get(idx + 1).type == CanadianAddressParser.HYPHEN
-                && tokens.get(idx + 2).type == CanadianAddressParser.NUMBER;
+                && tokens.get(idx + 2).type == CanadianAddressParser.NUMBER
+                && !isNameOfNumberedStreet(tokens, idx + 2);
+    }
+
+    /**
+     * True when the number at {@code idx} is a street name: a street type comes next ("ST", "AVE") and the street ends
+     * there, with nothing after the type but direction words and then a unit with its value ("99 ST NW", "68 AVE", "99
+     * ST NW SUITE 500"). If the number were a street number instead, the street would have no name. An avenue word with
+     * a single letter after it is left out, because that is a lettered avenue ("123 AVENUE N" in Saskatoon).
+     */
+    private static boolean isNameOfNumberedStreet(List<TokenInfo> tokens, int idx) {
+        int next = idx + 1;
+        if (next >= tokens.size() || tokens.get(next).type != CanadianAddressParser.WORD) return false;
+        String type = stripPeriod(tokens.get(next).text.toUpperCase());
+        if (!NUMBERED_STREET_TYPES.contains(type)) return false;
+        boolean avenue = type.startsWith("AV");
+        for (int i = next + 1; i < tokens.size(); i++) {
+            TokenInfo t = tokens.get(i);
+            if (isPunctuation(t)) continue;
+            String word = t.text.toUpperCase();
+            if (avenue && i == next + 1 && word.length() == 1 && Character.isLetter(word.charAt(0))) return false;
+            if (DIRECTIONS.contains(word) || DIRECTIONS.contains(stripPeriod(word))) continue;
+            if (tryExtractUnitPrefix(word) != null) return true;
+            // A unit word counts only with a value after it: "AVENUE STE CROIX" is a street, STE is not a suite
+            if (!isUnitDesignator(word) || i + 1 >= tokens.size()) return false;
+            String value = tokens.get(i + 1).text;
+            return isNumberToken(tokens, i + 1) || (value.length() == 1 && Character.isLetter(value.charAt(0)));
+        }
+        return true;
     }
 
     /**
      * Sets the street number from the token at {@code idx} and returns the index after it. When the line has already
-     * given a unit with a unit word ("RM 710D 1236-1238 QUEEN PL N"), two numbers joined by a hyphen are a range of
-     * street numbers and both are taken. After a floor or building word they are unit and number, as they are with
-     * nothing in front ("FLOOR 2 5-123 MAIN ST" is unit 5 at 123).
+     * given a unit with a unit word ("RM 710D 1236-1238 QUEEN PL N", "FLOOR 2 5-123 MAIN ST"), two numbers joined by a
+     * hyphen are a range of street numbers and both are taken.
      *
      * @param afterUnit true when a unit and its unit word came before the number on the same line
      */
     private int takeStreetNumber(List<TokenInfo> tokens, int idx, boolean afterUnit) {
         if (afterUnit && isNumberPair(tokens, idx)) {
-            String first = tokens.get(idx).text;
-            String second = tokens.get(idx + 2).text;
-            if (unitIsBuildingPart) {
-                takePairAsUnitAndNumber(first, second);
-            } else {
-                setStreetNumber(first + "-" + second);
-            }
+            setStreetNumber(tokens.get(idx).text + "-" + tokens.get(idx + 2).text);
             return idx + 3;
         }
         setStreetNumber(tokens.get(idx).text);
@@ -1529,22 +1560,22 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     /**
      * Records a unit written on a line of its own ("APT 4"). When the address has already given a unit, the one kept
      * is, in order: a unit proper with its unit word on the street line ("123 MAIN ST APT 7"); a unit proper on a line
-     * of its own; the first number of a hyphen pair ("5-123 MAIN ST"), which no unit word marks as a unit; a building
-     * or floor word on the street line ("123 MAIN ST FLOOR 2"); a building or floor word on a line of its own. Between
+     * of its own; a building or floor word on the street line ("123 MAIN ST FLOOR 2"); a building or floor word on a
+     * line of its own; the first number of a hyphen pair ("5-123 MAIN ST"), which no unit word marks as a unit. Between
      * two of the same kind on lines of their own, the first is kept. The order of the lines does not matter otherwise.
      *
-     * <p>When a unit proper replaces the first number of a hyphen pair, the pair is read as a range of street numbers
-     * and both go to the street number ("1236-1238 QUEEN PL N" with "RM 710D" gives unit 710D at 1236-1238).
+     * <p>When a unit with a unit word replaces the first number of a hyphen pair, the pair is read as a range of street
+     * numbers and both go to the street number ("1236-1238 QUEEN PL N" with "RM 710D" gives unit 710D at 1236-1238, and
+     * with "2ND FLOOR" unit 2 at 1236-1238).
      *
      * @param designator the unit word the value followed
      */
     private void recordUnitFromOwnLine(String value, String designator) {
         boolean buildingPart = isBuildingPartDesignator(designator);
         boolean replacesBuildingPart = unitIsBuildingPart && !buildingPart;
-        boolean replacesPairNumber = unitWithoutWord && !buildingPart;
-        if (!builder.build().hasUnitNumber() || replacesBuildingPart || replacesPairNumber) {
+        if (!builder.build().hasUnitNumber() || replacesBuildingPart || unitWithoutWord) {
             builder.unitNumber(unitAsRecorded(value, designator));
-            if (replacesPairNumber) {
+            if (unitWithoutWord) {
                 giveHyphenPairToStreetNumber();
             }
             unitFromOwnLine = true;
@@ -1556,9 +1587,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     /**
      * Records a unit found on a line that holds more than the unit, normally the street line. It replaces a unit that
      * came from a line of its own, except that a building or floor word here ("123 MAIN ST FLOOR 2") does not replace a
-     * unit proper from its own line ("UNIT 4B"). After a hyphen pair on the same line, a unit proper replaces the
-     * pair's first number and the pair becomes the street number ("5-123 MAIN ST APT 7" is unit 7 at 5-123); a building
-     * or floor word does not ("5-123 MAIN ST FLOOR 2" stays unit 5).
+     * unit proper from its own line ("UNIT 4B"). After a hyphen pair on the same line, a unit with a unit word replaces
+     * the pair's first number and the pair becomes the street number ("5-123 MAIN ST APT 7" is unit 7 at 5-123, "5-123
+     * MAIN ST FLOOR 2" is unit 2 at 5-123).
      *
      * @param designator the unit word the value followed, or null when there was none ("5-123 MAIN ST")
      */
@@ -1567,12 +1598,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         if (unitFromOwnLine && !unitIsBuildingPart && buildingPart) {
             return;
         }
-        boolean replacesPairNumber = hyphenPairFirst != null && designator != null;
-        if (replacesPairNumber && buildingPart) {
-            return;
-        }
         builder.unitNumber(unitAsRecorded(value, designator));
-        if (replacesPairNumber) {
+        if (designator != null) {
             giveHyphenPairToStreetNumber();
         }
         unitFromOwnLine = false;

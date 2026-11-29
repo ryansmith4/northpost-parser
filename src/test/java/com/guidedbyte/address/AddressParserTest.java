@@ -2973,6 +2973,17 @@ class AddressParserTest {
                     "1236-1238 QUEEN PL N / APT 3 BSMT          | 3",
                     "1236-1238 QUEEN PL N / APT204 BUZZER 1234  | 204",
                     "1236-1238 QUEEN PL N / SUITE 200 FLOOR 2   | 200",
+                    // A floor or building with its word is kept over the first number as well
+                    "1236-1238 QUEEN PL N / 2ND FLOOR           | 2",
+                    "1236-1238 QUEEN PL N / FLOOR 2             | 2",
+                    "FLOOR 2 / 1236-1238 QUEEN PL N             | 2",
+                    "BLDG 4 / 1236-1238 QUEEN PL N              | 4",
+                    "1236-1238 QUEEN PL N / TOWER B             | B",
+                    "1236-1238 QUEEN PL N FLOOR 2               | 2",
+                    "FLOOR 2 1236-1238 QUEEN PL N               | 2",
+                    "FLOOR2 1236-1238 QUEEN PL N                | 2",
+                    "1236-1238 QUEEN PL N / FLOOR 2 / APT 4     | 4",
+                    "1236-1238 QUEEN PL N FLOOR 2 / TOWER B     | 2",
                     "FLOOR 2 / 1236-1238 QUEEN PL N / APT 4     | 4",
                     "APT 4 / 1236-1238 QUEEN PL N / UNIT 9      | 4",
                     "1236-1238 QUEEN PL N / APT 4 / UNIT 9      | 4",
@@ -3080,31 +3091,6 @@ class AddressParserTest {
         @CsvSource(
                 delimiter = '|',
                 value = {
-                    "1236-1238 QUEEN PL N / 2ND FLOOR",
-                    "1236-1238 QUEEN PL N / FLOOR 2",
-                    "BLDG 4 / 1236-1238 QUEEN PL N",
-                    "1236-1238 QUEEN PL N / TOWER B",
-                    "1236-1238 QUEEN PL N FLOOR 2",
-                    "FLOOR 2 1236-1238 QUEEN PL N",
-                    "FLOOR2 1236-1238 QUEEN PL N"
-                })
-        @DisplayName("A floor or building does not make a hyphen pair a range: the pair is still unit and number")
-        void shouldKeepPairAsUnitAndNumberBesideFloorOrBuilding(String lines) {
-            // A unit proper is kept over a floor or building, and the first number of a pair counts as a unit
-            // proper here. Main returned the floor or building when it was on a line after the street.
-            var c = parser.parseAddress("JOHN SMITH\n" + lines.replace(" / ", "\n") + CITY_LINE)
-                    .components();
-            assertThat(c.unitNumber()).isEqualTo("1236");
-            assertThat(c.streetNumber()).isEqualTo("1238");
-            assertThat(c.streetName()).isEqualTo("QUEEN");
-            assertThat(c.streetType()).isEqualTo("PL");
-            assertThat(c.streetDirection()).isEqualTo("N");
-        }
-
-        @ParameterizedTest(name = "{0}")
-        @CsvSource(
-                delimiter = '|',
-                value = {
                     "5-123 MAIN ST / APT 7 100 KING ST W          | 7   | 100",
                     "5-123 MAIN ST / APT7 100 KING ST W           | 7   | 100",
                     "5-123 MAIN ST / FLOOR 2 100 KING ST W        | 2   | 100",
@@ -3115,7 +3101,11 @@ class AddressParserTest {
                     "5-123 MAIN ST / 100 KING ST W / APT 9        | 9   | 100",
                     "5-123 MAIN ST / APT 9 / 100 KING ST W        | 9   | 100",
                     "APT 9 / 5-123 MAIN ST / 100 KING ST W        | 9   | 100",
-                    "5-123 MAIN ST / 7-100 KING ST W / APT 9      | 9   | 7-100"
+                    "5-123 MAIN ST / 7-100 KING ST W / APT 9      | 9   | 7-100",
+                    // The later line has no street number of its own: the pair's number stays, with both numbers
+                    "5-123 MAIN / APT 5A KING ST W                | 5A  | 5-123",
+                    "5-123 MAIN / APT5 KING ST W                  | 5   | 5-123",
+                    "5-123 MAIN / FLOOR 2A KING ST W              | 2A  | 5-123"
                 })
         @DisplayName("A later street line takes the street number, and the earlier pair is not given back to it")
         void shouldNotGivePairBackToStreetNumberFromAnotherLine(String lines, String unit, String number) {
@@ -3146,6 +3136,158 @@ class AddressParserTest {
             assertThat(c.unitNumber()).isEqualTo(unit == null ? "" : unit);
             assertThat(c.streetNumber()).isEqualTo(number);
             assertThat(c.streetName()).isEqualTo(name);
+        }
+
+        /**
+         * In Edmonton, Calgary and Surrey a street is often named by a number, and the address is written with a hyphen
+         * between the street number and the street: "10123 - 99 ST NW". The second number is the street's name, not a
+         * street number, so the two are not a pair. In each row " / " stands for a line break.
+         */
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "10123 - 99 ST NW                 |      | 10123 | 99 | ST     | NW",
+                    "10123-99 ST NW                   |      | 10123 | 99 | ST     | NW",
+                    "10123 - 99 STREET NW             |      | 10123 | 99 | STREET | NW",
+                    "10123 - 99 AVENUE N.W.           |      | 10123 | 99 | AVENUE | N.W.",
+                    "15300 - 68 AVE                   |      | 15300 | 68 | AVE    |",
+                    "123 - 6 ST S                     |      | 123   | 6  | ST     | S",
+                    "10123 - 99 ST. NW                |      | 10123 | 99 | ST     | NW",
+                    "10123 - 99 ST N.                 |      | 10123 | 99 | ST     | N.",
+                    "123 - 5 AV SW                    |      | 123   | 5  | AV     | SW",
+                    "SUITE 500 10123 - 99 ST NW       | 500  | 10123 | 99 | ST     | NW",
+                    "SUITE 500 10123-99 ST NW         | 500  | 10123 | 99 | ST     | NW",
+                    "SUITE 500, 10123 - 99 ST NW      | 500  | 10123 | 99 | ST     | NW",
+                    "APT7 10123 - 99 ST NW            | 7    | 10123 | 99 | ST     | NW",
+                    "FLOOR 2 10123 - 99 ST NW         | 2    | 10123 | 99 | ST     | NW",
+                    "10123 - 99 ST NW SUITE 500       | 500  | 10123 | 99 | ST     | NW",
+                    "10123 - 99 ST NW, SUITE 500      | 500  | 10123 | 99 | ST     | NW",
+                    "10123 - 99 ST NW APT7            | 7    | 10123 | 99 | ST     | NW",
+                    "10123 - 99 ST NW UNIT B          | B    | 10123 | 99 | ST     | NW",
+                    "10123 - 99 ST NW / SUITE 500     | 500  | 10123 | 99 | ST     | NW",
+                    "SUITE 500 / 10123 - 99 ST NW     | 500  | 10123 | 99 | ST     | NW",
+                    // A unit and a street number in front of the numbered street are still a pair
+                    "5-10123 99 ST NW                 | 5    | 10123 | 99 | ST     | NW"
+                })
+        @DisplayName("A hyphen between a street number and a numbered street does not make a pair")
+        void shouldReadNumberedStreetAfterHyphenAsStreetName(
+                String lines, String unit, String number, String name, String type, String direction) {
+            var c = parser.parseAddress("JOHN SMITH\n" + lines.replace(" / ", "\n") + "\nEDMONTON AB T5J 3H1")
+                    .components();
+            assertThat(c.unitNumber()).isEqualTo(unit == null ? "" : unit);
+            assertThat(c.streetNumber()).isEqualTo(number);
+            assertThat(c.streetName()).isEqualTo(name);
+            assertThat(c.streetType()).isEqualTo(type);
+            assertThat(c.streetDirection()).isEqualTo(direction == null ? "" : direction);
+        }
+
+        @Test
+        @DisplayName("A numbered street after a hyphen is read the same on a single line with commas")
+        void shouldReadNumberedStreetAfterHyphenOnSingleLine() {
+            for (String address :
+                    List.of("SUITE 2000, 715 - 5 AVE SW, CALGARY AB T2P 2X6", "715 - 5 AVE SW, CALGARY AB T2P 2X6")) {
+                var c = parser.parseAddress(address).components();
+                assertThat(c.unitNumber()).as(address).isEqualTo(address.startsWith("SUITE") ? "2000" : "");
+                assertThat(c.streetNumber()).as(address).isEqualTo("715");
+                assertThat(c.streetName()).as(address).isEqualTo("5");
+                assertThat(c.streetType()).as(address).isEqualTo("AVE");
+                assertThat(c.streetDirection()).as(address).isEqualTo("SW");
+                assertThat(c.municipality()).as(address).isEqualTo("CALGARY");
+            }
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // The street has a name after the type word, or the type word is part of the name
+                    "5-123 AVENUE RD          | 5  | 123 | AVENUE     | RD",
+                    "5-123 ST CLAIR AVE W     | 5  | 123 | ST CLAIR   | AVE",
+                    "5-123 ST. GEORGE ST      | 5  | 123 | ST. GEORGE | ST",
+                    "12-14 AVENUE DES PINS O  | 12 | 14  | DES PINS   | AVENUE",
+                    "5-123 AVENUE STE CROIX   | 5  | 123 | STE CROIX  | AVENUE",
+                    // A lettered avenue: an avenue word and a single letter
+                    "5-123 AVENUE N           | 5  | 123 | AVENUE N   | AVENUE",
+                    "5-123 AVENUE N S         | 5  | 123 | AVENUE N   | AVENUE",
+                    // A street type that numbered streets do not use, and a street with no type
+                    "5-123 ESPLANADE E        | 5  | 123 | ESPLANADE  |",
+                    "5-123 CRESCENT           | 5  | 123 | CRESCENT   |",
+                    "5-123 BOULEVARD E        | 5  | 123 | E          | BOULEVARD",
+                    "5-123 HIGHWAY 7          | 5  | 123 | HIGHWAY 7  |",
+                    // After the type comes a word that is not a direction, or a unit word with no value
+                    "5-123 AVE MARIA 4        | 5  | 123 | MARIA 4    | AVE",
+                    "5-123 ST NW UNIT         | 5  | 123 | ST NW UNIT |",
+                    // A pair with nothing after it on the line
+                    "5-123 / MAIN ST          | 5  | 123 | MAIN       | ST"
+                })
+        @DisplayName("Two numbers with a hyphen stay unit and street number when the street has a name of its own")
+        void shouldKeepPairWhenStreetHasItsOwnName(String lines, String unit, String number, String name, String type) {
+            var c = parser.parseAddress("JOHN SMITH\n" + lines.replace(" / ", "\n") + CITY_LINE)
+                    .components();
+            assertThat(c.unitNumber()).isEqualTo(unit);
+            assertThat(c.streetNumber()).isEqualTo(number);
+            assertThat(c.streetName()).isEqualTo(name);
+            assertThat(c.streetType()).isEqualTo(type == null ? "" : type);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "100 KING ST W SUITE 500 / 5-123 MAIN ST  | 5 | 123   | MAIN",
+                    "5-123 MAIN ST APT 7 / 9-100 KING ST W    | 9 | 100   | KING",
+                    "5-123 MAIN ST / APT 9 / 7-100 KING ST W  | 9 | 7-100 | KING"
+                })
+        @DisplayName("Known limit: a unit on an earlier street line is not kept over the pair of a later street line")
+        void shouldStillTakeUnitFromLaterStreetLine(String lines, String unit, String number, String name) {
+            // As on main: of two street lines the later is kept, with its unit. A unit line is still kept over
+            // the later pair (the last row).
+            var c = parser.parseAddress("JOHN SMITH\n" + lines.replace(" / ", "\n") + CITY_LINE)
+                    .components();
+            assertThat(c.unitNumber()).isEqualTo(unit);
+            assertThat(c.streetNumber()).isEqualTo(number);
+            assertThat(c.streetName()).isEqualTo(name);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // A floor and then a unit after the street: the floor word takes the rest as its value
+                    "1236-1238 QUEEN ST W, FLOOR 2, SUITE 9  | 2 SUITE 9 | 1236-1238 | QUEEN",
+                    "123 QUEEN ST W FLOOR 2 SUITE 9          | 2 SUITE 9 | 123       | QUEEN",
+                    // A unit after a street with no type, or with a number after the type, is not found
+                    "5-123 HIGHWAY 7 UNIT 3                  | 5    | 123   | HIGHWAY 7 UNIT 3",
+                    "5-123 BROADWAY UNIT 3                   | 5    | 123   | BROADWAY UNIT 3",
+                    "123 BROADWAY UNIT 3                     |      | 123   | BROADWAY UNIT 3",
+                    // A unit word, its value, a hyphen with spaces and the street number
+                    "UNIT 5 - 123 MAIN ST                    |      | 5     | 123 MAIN",
+                    // A floor written as an ordinal after the street
+                    "123 QUEEN ST W 2ND FLOOR                |      | 123   | QUEEN ST W 2ND FLOOR",
+                    // A period after a two-letter direction: the street number is right, the rest is not split
+                    "10123 - 99 ST NW.                       |      | 10123 | 99 ST NW.",
+                    // A numbered avenue with a one-letter direction is taken for a lettered avenue
+                    "10123 - 99 AVE N                        | 10123 | 99   | AVE N"
+                })
+        @DisplayName("Known limit: units and floors after the street that are not found, as on main")
+        void shouldStillMissSomeUnitsAfterTheStreet(String lines, String unit, String number, String name) {
+            var c = parser.parseAddress("JOHN SMITH\n" + lines + CITY_LINE).components();
+            assertThat(c.unitNumber()).isEqualTo(unit == null ? "" : unit);
+            assertThat(c.streetNumber()).isEqualTo(number);
+            assertThat(c.streetName()).isEqualTo(name);
+        }
+
+        @Test
+        @DisplayName("Known limit: a telephone line with a unit word turns a unit and number into a range")
+        void shouldStillReadTelephoneLineAsUnitOverPair() {
+            // The eleventh commit kept unit 5 at 123 here; main gave number 416. The parser does not tell a
+            // telephone number from a unit, and a unit with a unit word is kept over the first number of a pair.
+            var c = parser.parseAddress("JOHN SMITH\n5-123 MAIN ST\nPH: 416-555-1234" + CITY_LINE)
+                    .components();
+            assertThat(c.unitNumber()).isEqualTo("PH416-555-1234");
+            assertThat(c.streetNumber()).isEqualTo("5-123");
+            assertThat(c.streetName()).isEqualTo("MAIN");
         }
 
         @Test
