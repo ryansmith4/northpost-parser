@@ -3342,6 +3342,11 @@ class AddressParserTest {
                     "5-123 AVENUE N           | SASKATOON SK S7K 1A1  | 5    | 123    | AVENUE N |",
                     "1237 - 4 AVE S           | SASKATOON S7K 1A1     | 1237 | 4      | AVE S    |",
                     "1237 - 4 AVE S           | WINNIPEG MB R3C 1A1   | 1237 | 4      | AVE S    |",
+                    // The register's form for Saskatoon has a direction after the letter (Avenue N South); in
+                    // Ottawa the letter is the whole name
+                    "5-123 AVENUE N S         | SASKATOON SK S7K 1A1  | 5    | 123    | AVENUE N | S",
+                    "5-123 AVENUE S N         | SASKATOON SK S7K 1A1  | 5    | 123    | AVENUE S | N",
+                    "5-1305 AVENUE S          | OTTAWA ON K1G 0B3     | 5    | 1305   | AVENUE S |",
                     // A letter that is not a direction is the avenue's name everywhere
                     "5-123 AVENUE J           | VANCOUVER BC V5V 3E2  | 5    | 123    | AVENUE J |",
                     // With a unit word the letter is read the same way: in Saskatchewan both numbers go to the
