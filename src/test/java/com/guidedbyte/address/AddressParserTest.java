@@ -3347,6 +3347,8 @@ class AddressParserTest {
                     "5-123 AVENUE N S         | SASKATOON SK S7K 1A1  | 5    | 123    | AVENUE N | S",
                     "5-123 AVENUE S N         | SASKATOON SK S7K 1A1  | 5    | 123    | AVENUE S | N",
                     "5-1305 AVENUE S          | OTTAWA ON K1G 0B3     | 5    | 1305   | AVENUE S |",
+                    // Saskatchewan's numbered avenues are written as ordinals, which cannot be a street number
+                    "700 - 2ND AVE S          | SASKATOON SK S7K 1A1  |      | 700    | 2ND      | S",
                     // A letter that is not a direction is the avenue's name everywhere
                     "5-123 AVENUE J           | VANCOUVER BC V5V 3E2  | 5    | 123    | AVENUE J |",
                     // With a unit word the letter is read the same way: in Saskatchewan both numbers go to the
@@ -3528,8 +3530,8 @@ class AddressParserTest {
                     "10123 - 99 AVE NW S                     |      | 10123 | 99 AVE NW",
                     // A floor written as an ordinal before a pair on the street line
                     "2ND FLOOR 1236-1238 QUEEN PL N          |      | 2ND   | FLOOR 1236-1238 QUEEN",
-                    // Outside Alberta and British Columbia a numbered avenue with a one-letter direction is taken
-                    // for a lettered avenue
+                    // Outside Alberta and British Columbia a numbered avenue with a one-letter direction, written
+                    // without its ordinal ending, is taken for a lettered avenue
                     "10123 - 99 AVE N                        | 10123 | 99   | AVE N",
                     // The lexer drops "#", and a bare number after the direction is not a unit
                     "10123 - 99 ST NW #500                   | 10123 | 99   | ST NW 500",

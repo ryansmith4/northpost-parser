@@ -750,9 +750,11 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     /**
      * Provinces where a single direction letter after a numbered avenue is always a direction ("4 AVE S" in
-     * Lethbridge). The register's 12,667 addresses on a numbered avenue with a one-letter direction are all in Alberta
-     * and British Columbia but one, and neither province has an avenue named N, S, E, W or O. The 2,013 addresses on
-     * avenues named by one of those letters are in Saskatchewan (1,910), Ontario and Quebec.
+     * Lethbridge). The register's 12,667 addresses on an avenue whose name is a bare number, with a one-letter
+     * direction, are all in Alberta and British Columbia but one, and neither province has an avenue named N, S, E, W
+     * or O. The 2,013 addresses on avenues named by one of those letters are in Saskatchewan (1,910), Ontario and
+     * Quebec. Those provinces write their numbered avenues as ordinals ("2ND AVE S", 10,277 addresses in Saskatchewan),
+     * which is not a pair of numbers and so never reaches this check.
      *
      * <p>That the letter is the name there is on record: the register keeps a street's name and its direction in
      * separate columns, and Saskatoon, which has an avenue for every letter from A to Y, has 299 addresses with name
