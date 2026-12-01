@@ -133,7 +133,7 @@ Compound identifiers:             GD STN MAIN
 
 **Postal code inference** — when a postal code is present, the first letter is used to validate or infer the province (e.g., `M` = Ontario, `V` = British Columbia, `H` = Quebec).
 
-**Two numbers with a hyphen** are a unit and a street number, as Canada Post writes them (`5-456 ELM AVE` is unit 5 at 456). When the address also gives a unit with a unit word, that unit is kept and the street number holds both numbers: `1236-1238 QUEEN PL N` with `RM 710D` returns unit `710D` and street number `1236-1238`. So `streetNumber()` can contain a hyphen.
+**Two numbers with a hyphen** are a unit and a street number, as Canada Post writes them (`5-456 ELM AVE` is unit 5 at 456). When the address also gives a unit with a unit word, that unit is kept and the street number holds both numbers: `1236-1238 QUEEN PL N` with `RM 710D` returns unit `710D` and street number `1236-1238`. So `streetNumber()` can contain a hyphen. People also write a hyphen between a street number and a numbered street, which Canada Post's format does not allow (`10123 - 99 ST NW`). That is read as number 10123 on 99 ST NW when the words, the province or a unit word settle it, and as unit and street number otherwise; `10123 99 ST NW`, with a space and no hyphen, is never in doubt.
 
 ## Architecture
 

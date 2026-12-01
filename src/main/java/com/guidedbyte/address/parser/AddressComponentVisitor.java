@@ -757,7 +757,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * which is not a pair of numbers and so never reaches this check.
      *
      * <p>That the letter is the name there is on record: the register keeps a street's name and its direction in
-     * separate columns, and Saskatoon, which has an avenue for every letter from A to Y, has 299 addresses with name
+     * separate columns, and Saskatoon, which has an avenue for every letter from A to Y, has 300 addresses with name
      * "AVENUE N" and direction "S" (Avenue N South). Saskatoon's lettered avenues always carry that direction. The
      * letter alone is the whole street only in Ottawa (AVENUE N, O and S, 91 addresses) and Mont-Louis QC (12).
      */
@@ -1604,9 +1604,13 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * caller then also requires the first number to be the larger, since the other reading is a range of street numbers
      * and a range goes up.
      *
-     * <p>An avenue word followed by a single letter is never settled by the words, because the letter can be the
-     * avenue's name: "4 AVE S" is 4 Avenue South in Lethbridge and "AVENUE S" is a street in Saskatoon. The province
-     * settles it where the register has only one of the two ({@link #PROVINCES_WITHOUT_AVENUE_NAMED_BY_DIRECTION}).
+     * <p>When no unit word gives the unit, an avenue word followed by a single letter is not settled by the words,
+     * because the letter can be the avenue's name: "4 AVE S" is 4 Avenue South in Lethbridge and "AVENUE S" is a street
+     * in Saskatoon. The province settles it where the register has only one of the two
+     * ({@link #PROVINCES_WITHOUT_AVENUE_NAMED_BY_DIRECTION}). When a unit word gives the unit, the letter is a
+     * direction in every province: the caller asks only about a pair that goes down, and on an avenue named by the
+     * letter such a pair would be a range that goes down ("SUITE 1 1237 - 4 AVE S" is number 1237 on 4 AVE S in
+     * Saskatoon too).
      *
      * @param unitKnown true when a unit word gives the address its unit, so the first number is not the unit
      */
@@ -1621,7 +1625,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 : !NUMBERED_STREET_TYPES.contains(type)) {
             return StreetEnd.NOT_A_NUMBERED_STREET;
         }
-        boolean letterMayNameAvenue = AVENUE_WORDS.contains(type) && !avenueLetterIsDirection();
+        boolean letterMayNameAvenue = !unitKnown && AVENUE_WORDS.contains(type) && !avenueLetterIsDirection();
         boolean first = true;
         for (int i = next + 1; i < tokens.size(); i++) {
             TokenInfo t = tokens.get(i);
