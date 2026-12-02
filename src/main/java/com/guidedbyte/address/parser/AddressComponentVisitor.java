@@ -754,7 +754,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * direction, are all in Alberta and British Columbia but one, and neither province has an avenue named N, S, E, W
      * or O. The 2,013 addresses on avenues named by one of those letters are in Saskatchewan (1,910), Ontario and
      * Quebec. Those provinces write their numbered avenues as ordinals ("2ND AVE S", 10,277 addresses in Saskatchewan),
-     * which is not a pair of numbers and so never reaches this check.
+     * which is not a pair of numbers and so never reaches this check. Outside these two provinces the numbers and a
+     * second direction settle most lines; see {@link #endOfNumberedStreet}.
      *
      * <p>That the letter is the name there is on record: the register keeps a street's name and its direction in
      * separate columns, and Saskatoon, which has an avenue for every letter from A to Y, has 300 addresses with name
@@ -1604,13 +1605,16 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * caller then also requires the first number to be the larger, since the other reading is a range of street numbers
      * and a range goes up.
      *
-     * <p>When no unit word gives the unit, an avenue word followed by a single letter is not settled by the words,
-     * because the letter can be the avenue's name: "4 AVE S" is 4 Avenue South in Lethbridge and "AVENUE S" is a street
-     * in Saskatoon. The province settles it where the register has only one of the two
-     * ({@link #PROVINCES_WITHOUT_AVENUE_NAMED_BY_DIRECTION}). When a unit word gives the unit, the letter is a
-     * direction in every province: the caller asks only about a pair that goes down, and on an avenue named by the
-     * letter such a pair would be a range that goes down ("SUITE 1 1237 - 4 AVE S" is number 1237 on 4 AVE S in
-     * Saskatoon too).
+     * <p>An avenue word followed by a single letter is not settled by the words, because the letter can be the avenue's
+     * name: "4 AVE S" is 4 Avenue South in Lethbridge and "AVENUE S" is a street in Saskatoon. Three things settle it.
+     * In Alberta and British Columbia the letter is always a direction
+     * ({@link #PROVINCES_WITHOUT_AVENUE_NAMED_BY_DIRECTION}). Elsewhere, a second direction after the letter makes the
+     * letter the name ({@link #secondDirectionFollows}: "512-110 AVENUE S S" is on Avenue S South), and a number below
+     * 100 is the avenue's name and the letter its direction ({@link #isBelowHundred}: "1237 - 4 AVE S" is number 1237
+     * on 4 AVE S in Saskatoon). That leaves a number of 100 or more before one letter ("5-123 AVENUE N"). With no unit
+     * word the letter is then the name, and the two numbers stay unit and street number. When a unit word gives the
+     * unit the letter is a direction: the caller asks only about a pair that goes down, and on an avenue named by the
+     * letter such a pair would be a range that goes down.
      *
      * @param unitKnown true when a unit word gives the address its unit, so the first number is not the unit
      */
@@ -1625,13 +1629,16 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 : !NUMBERED_STREET_TYPES.contains(type)) {
             return StreetEnd.NOT_A_NUMBERED_STREET;
         }
-        boolean letterMayNameAvenue = !unitKnown && AVENUE_WORDS.contains(type) && !avenueLetterIsDirection();
+        boolean letterMayNameAvenue = AVENUE_WORDS.contains(type) && !avenueLetterIsDirection();
         boolean first = true;
         for (int i = next + 1; i < tokens.size(); i++) {
             TokenInfo t = tokens.get(i);
             if (isPunctuation(t)) continue;
             String word = t.text.toUpperCase();
-            if (first && letterMayNameAvenue && isSingleLetter(stripPeriod(word))) {
+            if (first
+                    && letterMayNameAvenue
+                    && isSingleLetter(stripPeriod(word))
+                    && (secondDirectionFollows(tokens, i) || (!unitKnown && !isBelowHundred(tokens.get(idx).text)))) {
                 return StreetEnd.NOT_A_NUMBERED_STREET;
             }
             first = false;
@@ -1660,6 +1667,37 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                     POSTAL_PREFIX_TO_PROVINCE.getOrDefault(region.postalCode().charAt(0), "");
         }
         return PROVINCES_WITHOUT_AVENUE_NAMED_BY_DIRECTION.contains(province);
+    }
+
+    /**
+     * True when another direction follows the single letter at {@code idx}, which makes the letter an avenue's name:
+     * "AVENUE S S" is Avenue S South in Saskatoon, and no numbered avenue has two directions. All 1,910 register
+     * addresses in Saskatchewan on an avenue named N, S, E, W or O are written with a direction after the letter. Two
+     * letters that spell one direction with a space between them ("N W", "S O") do not count.
+     */
+    private static boolean secondDirectionFollows(List<TokenInfo> tokens, int idx) {
+        String letter = stripPeriod(tokens.get(idx).text.toUpperCase());
+        for (int i = idx + 1; i < tokens.size(); i++) {
+            if (isPunctuation(tokens.get(i))) continue;
+            String word = tokens.get(i).text.toUpperCase();
+            String bare = stripPeriod(word);
+            boolean oneDirectionInTwoLetters = (letter.equals("N") || letter.equals("S"))
+                    && (bare.equals("E") || bare.equals("W") || bare.equals("O"));
+            return (DIRECTIONS.contains(word) || DIRECTIONS.contains(bare)) && !oneDirectionInTwoLetters;
+        }
+        return false;
+    }
+
+    /**
+     * True when a whole number, written in digits, is below 100. Such a number before an avenue word and a direction
+     * letter is the avenue's name and not a street number on an avenue named by the letter: where street numbers count
+     * blocks in hundreds, a street has none below 100. Of the register's 2,013 addresses on an avenue named N, S, E, W
+     * or O, Saskatoon's 1,894 start at 101 and Ottawa's 91 at 1305; the 28 with a lower number are in Moose Jaw, where
+     * a second direction follows the letter, and in Mont-Louis QC (12). Outside Alberta and British Columbia, 37,216 of
+     * the 37,548 addresses on a numbered avenue with a one-letter direction are on an avenue numbered below 100.
+     */
+    private static boolean isBelowHundred(String number) {
+        return number.replaceFirst("^0+", "").length() <= 2;
     }
 
     private static boolean isSingleLetter(String text) {

@@ -3334,31 +3334,52 @@ class AddressParserTest {
                     "1237 - 4 AVE S           | LETHBRIDGE AB T1J 0P1 |      | 1237   | 4        | S",
                     "5-123 AVENUE N           | VANCOUVER BC V5V 3E2  |      | 5      | 123      | N",
                     "5-123 AVE. S             | CALGARY AB T2P 1J9    |      | 5      | 123      | S",
+                    "80040 - 306 AVE E        | FOOTHILLS AB T1S 5E1  |      | 80040  | 306      | E",
                     // The province may come from the postal code alone; a written province comes first
-                    "1237 - 4 AVE S           | LETHBRIDGE T1J 0P1    |      | 1237   | 4        | S",
-                    "1237 - 4 AVE S           | LETHBRIDGE AB S7K 1A1 |      | 1237   | 4        | S",
-                    "1237 - 4 AVE S           | SASKATOON SK T1J 0P1  | 1237 | 4      | AVE S    |",
+                    "80040 - 306 AVE E        | FOOTHILLS T1S 5E1     |      | 80040  | 306      | E",
+                    "80040 - 306 AVE E        | FOOTHILLS AB S7K 1A1  |      | 80040  | 306      | E",
+                    "80040 - 306 AVE E        | SASKATOON SK T1S 5E1  | 80040 | 306   | AVE E    |",
+                    "2500 - 112 AVE S         | KELOWNA V1Y 1A1       |      | 2500   | 112      | S",
                     // Only an avenue can be named by a letter: after another type the letter is a direction anywhere
                     "123 - 6 ST S             | SASKATOON SK S7K 1A1  |      | 123    | 6        | S",
-                    // Saskatchewan, Ontario and Quebec have avenues named N, S, E, W or O. There, and in the other
-                    // provinces, the two numbers stay unit and street number
-                    "1237 - 4 AVE S           | SASKATOON SK S7K 1A1  | 1237 | 4      | AVE S    |",
+                    "1000 - 112 ST S          | SASKATOON SK S7K 1A1  |      | 1000   | 112      | S",
+                    // In every other province a number below 100 is the avenue's name: where street numbers count
+                    // blocks in hundreds, an avenue named by a letter has no number below 100. 1.1.0 and main read
+                    // these as unit and street number.
+                    "1237 - 4 AVE S           | SASKATOON SK S7K 1A1  |      | 1237   | 4        | S",
+                    "700 - 2 AVE S            | MARTENSVILLE SK S0K 2T0 |    | 700    | 2        | S",
+                    "1237 - 4 AVE S           | WINNIPEG MB R3C 1A1   |      | 1237   | 4        | S",
+                    "1000 - 3 AVENUE O        | QUÉBEC QC G1L 2X4     |      | 1000   | 3        | O",
+                    "5-12 AVE. S              | SASKATOON SK S7K 1A1  |      | 5      | 12       | S",
+                    "5-99 AVE S               | SASKATOON SK S7K 1A1  |      | 5      | 99       | S",
+                    "5-099 AVE S              | SASKATOON SK S7K 1A1  |      | 5      | 099      | S",
+                    // So the province is not needed for such a number: none written, one the parser does not read,
+                    // or a postal code on a line of its own above the municipality
+                    "1237 - 4 AVE S           | LETHBRIDGE            |      | 1237   | 4        | S",
+                    "1237 - 4 AVE S           | LETHBRIDGE, AB.       |      | 1237   | 4        | S",
+                    "1237 - 4 AVE S / T1J 0P4 | LETHBRIDGE            |      | 1237   | 4        | S",
+                    // A number of 100 or more stays a street number on the avenue named by the letter (Avenue S
+                    // in Ottawa starts at 1305)
+                    "5-100 AVE S              | SASKATOON SK S7K 1A1  | 5    | 100    | AVE S    |",
                     "5-123 AVENUE N           | SASKATOON SK S7K 1A1  | 5    | 123    | AVENUE N |",
-                    "1237 - 4 AVE S           | SASKATOON S7K 1A1     | 1237 | 4      | AVE S    |",
-                    "1237 - 4 AVE S           | WINNIPEG MB R3C 1A1   | 1237 | 4      | AVE S    |",
-                    // The register's form for Saskatoon has a direction after the letter (Avenue N South); in
-                    // Ottawa the letter is the whole name
+                    "5-1305 AVENUE S          | OTTAWA ON K1G 0B3     | 5    | 1305   | AVENUE S |",
+                    "80040 - 306 AVE E        | FOOTHILLS             | 80040 | 306   | AVE E    |",
+                    // A second direction after the letter makes the letter the name, whatever the number: Avenue N
+                    // South in Saskatoon, Avenue E North East in Moose Jaw. No numbered avenue has two directions.
                     "5-123 AVENUE N S         | SASKATOON SK S7K 1A1  | 5    | 123    | AVENUE N | S",
                     "5-123 AVENUE S N         | SASKATOON SK S7K 1A1  | 5    | 123    | AVENUE S | N",
-                    "5-1305 AVENUE S          | OTTAWA ON K1G 0B3     | 5    | 1305   | AVENUE S |",
+                    "5-12 AVENUE E NE         | MOOSE JAW SK S6H 1A1  | 5    | 12     | AVENUE E | NE",
+                    "5-12 AVENUE E N.E.       | MOOSE JAW SK S6H 1A1  | 5    | 12     | AVENUE E | N.E.",
+                    "5-12 AVENUE E NE.        | MOOSE JAW SK S6H 1A1  | 5    | 12     | E NE.    |",
+                    "5-12 AVENUE E, NE        | MOOSE JAW SK S6H 1A1  | 5    | 12     | AVENUE E | NE",
+                    "5-12 AVENUE W E          | SASKATOON SK S7K 1A1  | 5    | 12     | AVENUE W | E",
+                    "5-12 AVENUE E N          | SASKATOON SK S7K 1A1  | 5    | 12     | AVENUE E | N",
+                    "5-12 AVENUE E NORTH      | SASKATOON SK S7K 1A1  | 5    | 12     | AVENUE E | NORTH",
                     // Saskatchewan's numbered avenues are written as ordinals, which cannot be a street number
                     "700 - 2ND AVE S          | SASKATOON SK S7K 1A1  |      | 700    | 2ND      | S",
                     // A letter that is not a direction is the avenue's name everywhere
                     "5-123 AVENUE J           | VANCOUVER BC V5V 3E2  | 5    | 123    | AVENUE J |",
-                    // With no province and no postal code the two numbers stay unit and street number too
-                    "1237 - 4 AVE S           | LETHBRIDGE            | 1237 | 4      | AVE S    |",
-                    // British Columbia from the postal code alone
-                    "1237 - 4 AVE S           | KELOWNA V1Y 1A1       |      | 1237   | 4        | S",
+                    "5-12 AVENUE J            | SASKATOON SK S7K 1A1  | 5    | 12     | AVENUE J |",
                     // With a unit word the first number is not the unit. A pair that goes down cannot be a range,
                     // so it is a numbered avenue in every province, wherever the unit is written. Main and 1.1.0
                     // read the first, fifth and sixth of these the same way.
@@ -3369,11 +3390,26 @@ class AddressParserTest {
                     "UNIT 2 945 - 3 AVE E     | OWEN SOUND ON N4K 2H8 | 2    | 945    | 3        | E",
                     "BUREAU 200 1000 - 3 AVENUE O | QUÉBEC QC G1L 2X4 | 200  | 1000   | 3        | O",
                     "SUITE 1 1237 - 4 AVE S   | LETHBRIDGE            | 1    | 1237   | 4        | S",
-                    // A pair that goes up is a range on the lettered avenue
-                    "SUITE 1 5-123 AVENUE N   | SASKATOON SK S7K 1A1  | 1    | 5-123  | AVENUE N |"
+                    // With a unit word and a number below 100 the pair may go up as well, wherever the unit is
+                    // written. 1.1.0 and main read the first and the last of these the same way.
+                    "SUITE 7 1 - 8 AVE S      | SASKATOON SK S7K 1A1  | 7    | 1      | 8        | S",
+                    "1 - 8 AVE S / SUITE 7    | SASKATOON SK S7K 1A1  | 7    | 1      | 8        | S",
+                    "SUITE 7 / 1 - 8 AVE S    | SASKATOON SK S7K 1A1  | 7    | 1      | 8        | S",
+                    "1 - 8 AVE S SUITE 7      | SASKATOON SK S7K 1A1  | 7    | 1      | 8        | S",
+                    "APT 2 5 - 12 AVE S       | OWEN SOUND ON N4K 2H8 | 2    | 5      | 12       | S",
+                    // A pair that goes up before a number of 100 or more is a range on the lettered avenue
+                    "SUITE 1 5-123 AVENUE N   | SASKATOON SK S7K 1A1  | 1    | 5-123  | AVENUE N |",
+                    // With a unit word and a second direction after the letter, the street is the lettered avenue
+                    // and both numbers go to the street number, whichever way the pair goes
+                    "APT 3 110-112 AVENUE S S | SASKATOON SK S7M 1A1  | 3    | 110-112 | AVENUE S | S",
+                    "APT 3 512-110 AVENUE S S | SASKATOON SK S7M 1A1  | 3    | 512-110 | AVENUE S | S",
+                    "512-110 AVENUE S S / APT 3 | SASKATOON SK S7M 1A1 | 3   | 512-110 | AVENUE S | S",
+                    "APT 3 / 512-110 AVENUE S S | SASKATOON SK S7M 1A1 | 3   | 512-110 | AVENUE S | S",
+                    "SUITE 1 123 - 4 AVE E N  | SASKATOON SK S7K 1A1  | 1    | 123-4  | AVE E    | N"
                 })
-        @DisplayName("A letter after a numbered avenue: with no unit word a direction in Alberta and British Columbia "
-                + "only, with a unit word a direction wherever the pair goes down")
+        @DisplayName("A letter after a numbered avenue is a direction in Alberta and British Columbia, after a "
+                + "number below 100, and after a pair that goes down beside a unit word; a second direction makes "
+                + "it the avenue's name")
         void shouldReadLetterAfterNumberedAvenueByProvince(
                 String lines, String region, String unit, String number, String name, String direction) {
             var c = parser.parseAddress("JOHN SMITH\n" + lines.replace(" / ", "\n") + "\n" + region)
@@ -3414,35 +3450,47 @@ class AddressParserTest {
         @Test
         @DisplayName("A postal code on a line of its own below the municipality still gives the province")
         void shouldTakeProvinceFromPostalCodeLineBelowMunicipality() {
-            var c = parser.parseAddress("JOHN SMITH\n1237 - 4 AVE S\nLETHBRIDGE\nT1J 0P4")
+            var c = parser.parseAddress("JOHN SMITH\n80040 - 306 AVE E\nFOOTHILLS\nT1S 5E1")
                     .components();
             assertThat(c.unitNumber()).isEmpty();
-            assertThat(c.streetNumber()).isEqualTo("1237");
-            assertThat(c.streetName()).isEqualTo("4");
-            assertThat(c.streetDirection()).isEqualTo("S");
+            assertThat(c.streetNumber()).isEqualTo("80040");
+            assertThat(c.streetName()).isEqualTo("306");
+            assertThat(c.streetDirection()).isEqualTo("E");
         }
 
         @ParameterizedTest(name = "{0} / {1}")
         @CsvSource(
                 delimiter = '|',
                 value = {
-                    // With a unit word, a pair that goes up before an avenue and a direction letter is a range.
-                    // Main gave number 1 on 8 AVE S.
-                    "SUITE 7 1 - 8 AVE S      | SASKATOON SK S7K 1A1 | 7    | 1-8 | AVE S        |",
-                    // With a unit word, a pair that goes down before an avenue named by a letter is taken for a
-                    // numbered avenue. As on main.
-                    "APT 3 512-110 AVENUE S S | SASKATOON SK S7M 1A1 | 3    | 512 | 110 AVENUE S | S",
-                    // The province is not seen when the street line is read: a period after the code, or the
-                    // postal code on a line of its own above the municipality. As on main.
-                    "1237 - 4 AVE S           | LETHBRIDGE, AB.      | 1237 | 4   | AVE S        |",
-                    "1237 - 4 AVE S / T1J 0P4 | LETHBRIDGE           | 1237 | 4   | AVE S        |"
+                    // A street number below 100 on an avenue named by a letter, with no second direction: unit 3
+                    // at 8 avenue E in Mont-Louis, which has the register's only 12 such addresses. 1.1.0 and main
+                    // gave unit 3 at 8.
+                    "3-8 AVENUE E             | MONT-LOUIS QC G0E 1T0 |       | 3     | 8        | E",
+                    // A numbered avenue of 100 or more with one direction letter, outside Alberta and British
+                    // Columbia (Blainville's 100e to 111e avenues), or in Alberta when the province is not seen:
+                    // a period after the code, or the postal code on a line of its own above the municipality
+                    "1200 - 111 AVENUE O      | BLAINVILLE QC J7C 1A1 | 1200  | 111   | AVENUE O |",
+                    "80040 - 306 AVE E        | FOOTHILLS, AB.        | 80040 | 306   | AVE E    |",
+                    "80040 - 306 AVE E / T1S 5E1 | FOOTHILLS          | 80040 | 306   | AVE E    |",
+                    // With a unit word, a pair that goes down before an avenue named by a letter with no second
+                    // direction is taken for a numbered avenue: Avenue S in Ottawa, and Avenue S South in Saskatoon
+                    // written without its direction. As on 1.1.0 and main.
+                    "APT 3 1400-1305 AVENUE S | OTTAWA ON K1G 0A1     | 3     | 1400  | 1305     | S",
+                    "APT 3 512-110 AVENUE S   | SASKATOON SK S7M 1A1  | 3     | 512   | 110      | S",
+                    // One direction written as two letters with a space is not a second direction, so the line is
+                    // a numbered avenue, but the first letter stays in the street name
+                    "123 - 4 AVE S W          | MOOSE JAW SK S6H 1A1  |       | 123   | 4 AVE S  | W",
+                    "123 - 4 AVE S. W.        | MOOSE JAW SK S6H 1A1  |       | 123   | 4 AVE S. | W.",
+                    "SUITE 1 123 - 4 AVE N E  | MOOSE JAW SK S6H 1A1  | 1     | 123   | 4 AVE N  | E",
+                    "SUITE 1 1000 - 3 AVENUE S O | QUÉBEC QC G1L 2X4  | 1     | 1000  | 3 AVENUE S | O"
                 })
-        @DisplayName("Known limit: a hyphen before a numbered avenue that neither the province nor the numbers settle")
+        @DisplayName("Known limit: a hyphen before an avenue and a direction letter that neither the province nor "
+                + "the numbers settle")
         void shouldStillMisreadSomeNumberedAvenuesAfterHyphen(
                 String lines, String region, String unit, String number, String name, String direction) {
             var c = parser.parseAddress("JOHN SMITH\n" + lines.replace(" / ", "\n") + "\n" + region)
                     .components();
-            assertThat(c.unitNumber()).isEqualTo(unit);
+            assertThat(c.unitNumber()).isEqualTo(unit == null ? "" : unit);
             assertThat(c.streetNumber()).isEqualTo(number);
             assertThat(c.streetName()).isEqualTo(name);
             assertThat(c.streetDirection()).isEqualTo(direction == null ? "" : direction);
@@ -3608,11 +3656,12 @@ class AddressParserTest {
                     // Two directions after a numbered avenue: the number is right, the rest is not split.
                     // Differs from main, which gave unit 10123 at number 99.
                     "10123 - 99 AVE NW S                     |      | 10123 | 99 AVE NW",
+                    "10123 - 112 AVE NW S                    |      | 10123 | 112 AVE NW",
                     // A floor written as an ordinal before a pair on the street line
                     "2ND FLOOR 1236-1238 QUEEN PL N          |      | 2ND   | FLOOR 1236-1238 QUEEN",
-                    // Outside Alberta and British Columbia a numbered avenue with a one-letter direction, written
-                    // without its ordinal ending, is taken for a lettered avenue
-                    "10123 - 99 AVE N                        | 10123 | 99   | AVE N",
+                    // Outside Alberta and British Columbia a numbered avenue of 100 or more with a one-letter
+                    // direction is taken for a lettered avenue
+                    "10123 - 112 AVE N                       | 10123 | 112  | AVE N",
                     // The lexer drops "#", and a bare number after the direction is not a unit
                     "10123 - 99 ST NW #500                   | 10123 | 99   | ST NW 500",
                     // With a unit word, a pair that goes up is a range even before a numbered street whose type
