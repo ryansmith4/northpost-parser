@@ -3353,6 +3353,7 @@ class AddressParserTest {
                     "5-12 AVE. S              | SASKATOON SK S7K 1A1  |      | 5      | 12       | S",
                     "5-99 AVE S               | SASKATOON SK S7K 1A1  |      | 5      | 99       | S",
                     "5-099 AVE S              | SASKATOON SK S7K 1A1  |      | 5      | 099      | S",
+                    "5-0099 AVE S             | SASKATOON SK S7K 1A1  |      | 5      | 0099     | S",
                     // So the province is not needed for such a number: none written, one the parser does not read,
                     // or a postal code on a line of its own above the municipality
                     "1237 - 4 AVE S           | LETHBRIDGE            |      | 1237   | 4        | S",
@@ -3370,7 +3371,10 @@ class AddressParserTest {
                     "5-123 AVENUE S N         | SASKATOON SK S7K 1A1  | 5    | 123    | AVENUE S | N",
                     "5-12 AVENUE E NE         | MOOSE JAW SK S6H 1A1  | 5    | 12     | AVENUE E | NE",
                     "5-12 AVENUE E N.E.       | MOOSE JAW SK S6H 1A1  | 5    | 12     | AVENUE E | N.E.",
+                    // A period after a two-letter direction: the pair is right, but the direction is not split
+                    // from the name (a known limit of every street line)
                     "5-12 AVENUE E NE.        | MOOSE JAW SK S6H 1A1  | 5    | 12     | E NE.    |",
+                    "5-12 AVENUE N N          | SASKATOON SK S7K 1A1  | 5    | 12     | AVENUE N | N",
                     "5-12 AVENUE E, NE        | MOOSE JAW SK S6H 1A1  | 5    | 12     | AVENUE E | NE",
                     "5-12 AVENUE W E          | SASKATOON SK S7K 1A1  | 5    | 12     | AVENUE W | E",
                     "5-12 AVENUE E N          | SASKATOON SK S7K 1A1  | 5    | 12     | AVENUE E | N",
@@ -3403,6 +3407,7 @@ class AddressParserTest {
                     // and both numbers go to the street number, whichever way the pair goes
                     "APT 3 110-112 AVENUE S S | SASKATOON SK S7M 1A1  | 3    | 110-112 | AVENUE S | S",
                     "APT 3 512-110 AVENUE S S | SASKATOON SK S7M 1A1  | 3    | 512-110 | AVENUE S | S",
+                    "APT 3 512-110 AVENUE S N | SASKATOON SK S7M 1A1  | 3    | 512-110 | AVENUE S | N",
                     "512-110 AVENUE S S / APT 3 | SASKATOON SK S7M 1A1 | 3   | 512-110 | AVENUE S | S",
                     "APT 3 / 512-110 AVENUE S S | SASKATOON SK S7M 1A1 | 3   | 512-110 | AVENUE S | S",
                     "SUITE 1 123 - 4 AVE E N  | SASKATOON SK S7K 1A1  | 1    | 123-4  | AVE E    | N"
@@ -3410,7 +3415,7 @@ class AddressParserTest {
         @DisplayName("A letter after a numbered avenue is a direction in Alberta and British Columbia, after a "
                 + "number below 100, and after a pair that goes down beside a unit word; a second direction makes "
                 + "it the avenue's name")
-        void shouldReadLetterAfterNumberedAvenueByProvince(
+        void shouldSettleLetterAfterAvenueWord(
                 String lines, String region, String unit, String number, String name, String direction) {
             var c = parser.parseAddress("JOHN SMITH\n" + lines.replace(" / ", "\n") + "\n" + region)
                     .components();
@@ -3466,10 +3471,19 @@ class AddressParserTest {
                     // at 8 avenue E in Mont-Louis, which has the register's only 12 such addresses. 1.1.0 and main
                     // gave unit 3 at 8.
                     "3-8 AVENUE E             | MONT-LOUIS QC G0E 1T0 |       | 3     | 8        | E",
+                    // The same on Avenue E North East in Moose Jaw (16 addresses, numbered 1 to 23) when the
+                    // writer leaves the second direction off. 1.1.0 and main gave unit 5 at 12.
+                    "5-12 AVENUE E            | MOOSE JAW SK S6H 1A1  |       | 5     | 12       | E",
                     // A numbered avenue of 100 or more with one direction letter, outside Alberta and British
-                    // Columbia (Blainville's 100e to 111e avenues), or in Alberta when the province is not seen:
-                    // a period after the code, or the postal code on a line of its own above the municipality
-                    "1200 - 111 AVENUE O      | BLAINVILLE QC J7C 1A1 | 1200  | 111   | AVENUE O |",
+                    // Columbia (Blainville's 100e to 111e avenues, street numbers 1 to 110), or in Alberta when
+                    // the province is not seen: a period after the code, or the postal code on a line of its
+                    // own above the municipality
+                    "50 - 111 AVENUE O        | BLAINVILLE QC J7C 1A1 | 50    | 111   | AVENUE O |",
+                    // With a unit word such a line is a range, because the pair goes up. With the unit in front
+                    // of the pair, 1.1.0 and main gave number 50 on 111 AVENUE O and number 25 on 306 AVE E.
+                    "APP 2 50 - 111 AVENUE O  | BLAINVILLE QC J7C 1A1 | 2     | 50-111 | AVENUE O |",
+                    "50 - 111 AVENUE O / APP 2 | BLAINVILLE QC J7C 1A1 | 2    | 50-111 | AVENUE O |",
+                    "SUITE 1 25 - 306 AVE E   | FOOTHILLS, AB.        | 1     | 25-306 | AVE E    |",
                     "80040 - 306 AVE E        | FOOTHILLS, AB.        | 80040 | 306   | AVE E    |",
                     "80040 - 306 AVE E / T1S 5E1 | FOOTHILLS          | 80040 | 306   | AVE E    |",
                     // With a unit word, a pair that goes down before an avenue named by a letter with no second
@@ -3651,6 +3665,14 @@ class AddressParserTest {
                     // After a numbered street written with a hyphen: a unit that is a word
                     "10123 - 99 ST NW UNIT BSMT              | 10123 | 99   | ST NW UNIT BSMT",
                     "10123 - 99 ST NW UNIT - 5               | 10123 | 99   | ST NW UNIT - 5",
+                    // After a numbered street written with a hyphen: a unit whose value is a letter that is
+                    // also a direction. The street number is right; 1.1.0 and main gave unit 1237 at 4.
+                    "1237 - 4 AVE S APT E                    |      | 1237  | 4 AVE S APT",
+                    // Only the start of a unit's value is looked at: the N is dropped. Differs from main, which
+                    // gave unit 1237 at 4.
+                    "1237 - 4 AVE S UNIT 4 N                 | 4    | 1237  | 4",
+                    // After a lettered avenue, whose type comes first, a unit is not found. As on 1.1.0 and main.
+                    "512-110 AVENUE S S APT 3                | 512  | 110   | S S APT 3",
                     // A period after a two-letter direction, with a unit word in front. As on main.
                     "SUITE 500 10123 - 99 ST NW.             | 500  | 10123 | 99 ST NW.",
                     // Two directions after a numbered avenue: the number is right, the rest is not split.
