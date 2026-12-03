@@ -174,7 +174,7 @@ Where the unit word is written:
 - A unit after a numbered street gives that result too: `123 - 8 LANE UNIT 5`, `1237 - 4 AVE S SUITE 1`.
 - After a street whose type comes first, such as a lettered avenue, it is not found, whichever way the pair goes: `5-123 AVENUE N APT 3` gives unit 5 at 123 and name `N APT 3`, and `512-110 AVENUE S S APT 3` gives unit 512 at 110 and name `S S APT 3`. This is the limit on a unit after the street, listed below.
 
-The pair is decided in three places in `AddressComponentVisitor`: `interpretCivicLine` (a pair at the start of a line), `takeStreetNumber` (a pair after a unit at the start of a line) and `giveHyphenPairToStreetNumber` (a unit found after the pair's line was read).
+In `AddressComponentVisitor` the pair is decided in one function, `readHyphenPair`, for a pair at the start of a line and for one after a unit. `takeStreetNumber` sets the street number from its answer. `giveHyphenPairToStreetNumber` handles a unit found after the pair's line was read. That cannot be settled before the pair's line is read, because it depends on what the lines in between say: `123 - 8 LANE` then `UNIT 5` is number 123 on 8 Lane, and with `QUEEN ST` between them it is `123-8` on Queen St.
 
 #### Checked against the register
 
@@ -187,7 +187,7 @@ Each of the register's 232,531 streets (counted by province) was written after a
 
 ## Known limits
 
-Each of these is what the parser does today. Most are recorded by a test in `AddressParserTest` whose display name starts with "Known limit", in the nested class "Unit On Its Own Line"; a few examples here have no test with exactly that input. When a limit is fixed or a new one is found, change this list and its test together.
+Each of these is what the parser does today. Every example here is read by a test in `AddressParserTest`, most of them in the nested class "Unit On Its Own Line" with a display name that starts with "Known limit". When a limit is fixed or a new one is found, change this list and its test together.
 
 ### Units and unit words
 
