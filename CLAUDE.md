@@ -59,7 +59,7 @@ Java 21 or later is required to build. Whichever JDK runs Gradle also compiles a
     - for an avenue word and one direction letter (`1237 - 4 AVE S`): the province is Alberta or British Columbia, or the second number is below 100. A second direction after the letter makes the letter the avenue's name instead (`5-123 AVENUE N S` in Saskatoon);
     - with a unit word, a first number larger than the second, since a range goes up.
   - Everything else keeps Canada Post's reading and is listed in that file as a known limit.
-  - The pair is decided in `readHyphenPair`. `giveHyphenPairToStreetNumber` handles a unit word found after the pair's line was read.
+  - `readHyphenPair` says what a pair means from the words read so far. A unit word found later, on the same line or another, changes the reading in `giveHyphenPairToStreetNumber`.
 - Handles informal patterns: fractional street numbers (123 1/2), dual civics (123/125), concatenated units (APT5), trailing units (123 MAIN ST APT 5), unit on its own line, postal code on own line, comma-separated single-line addresses
 
 ### Service (`AddressParserService`)
