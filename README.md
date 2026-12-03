@@ -116,7 +116,7 @@ With unit (multiple styles):  PO Box:
   5-456 ELM AVE                Rural Route:
   456 ELM AVE APT 5
   456 ELM AVE APT5
-                                  RR 2 STN MAIN
+  APT 5 (on its own line)         RR 2 STN MAIN
 Lettered avenue (SK/ON):       Fractional civic:
   402 AVENUE P S                  123 1/2 MAIN STREET
                                General Delivery:
@@ -132,6 +132,8 @@ Compound identifiers:             GD STN MAIN
 **Province recognition** accepts 2-letter codes (`ON`), full names (`ONTARIO`), and informal abbreviations (`ONT.`, `B.C.`, `QUE.`, `NFLD.`, etc.).
 
 **Postal code inference** — when a postal code is present, the first letter is used to validate or infer the province (e.g., `M` = Ontario, `V` = British Columbia, `H` = Quebec).
+
+**Two numbers with a hyphen** are a unit and a street number, as Canada Post writes them (`5-456 ELM AVE` is unit 5 at 456). When the address also gives a unit with a unit word, that unit is kept and the street number holds both numbers: `1236-1238 QUEEN PL N` with `RM 710D` returns unit `710D` and street number `1236-1238`. So `streetNumber()` can contain a hyphen. People also write a hyphen between a street number and a numbered street, which Canada Post's format does not allow (`10123 - 99 ST NW`). That is read as number 10123 on 99 ST NW when the words, the numbers, the province or a unit word settle it, and as unit and street number otherwise; `10123 99 ST NW`, with a space and no hyphen, is never in doubt. The full rules for units and hyphens, and the forms the parser is known to get wrong, are in [docs/units-and-hyphen-pairs.md](docs/units-and-hyphen-pairs.md).
 
 ## Architecture
 
@@ -192,6 +194,8 @@ This approach correctly handles addresses with or without an addressee line, reg
 |-------|-------|-------------|
 | `AddressParserTest` | Unit | About 200 tests across 20+ categories — civic, French, PO box, rural, lettered avenues, direction pairs, type disambiguation, hyphen/slash/ampersand preservation, edge cases, validation, batch, performance |
 | `OdaAddressTest` | Parameterized | About 150 curated addresses from Statistics Canada ODA datasets |
+| `LayoutAddressTest` | Parameterized | Hand-written addresses that vary the layout, such as a unit on a line of its own. The bulk datasets use one layout, so they cannot catch these |
+| `NarUnitLayoutTest` | Parameterized | The NAR sample addresses that have a unit, rewritten with the unit on its own line or between commas; the same fields must come back |
 | `NarSampleRegressionTest` | Parameterized | About 2,400 NAR addresses from all 13 provinces and territories plus known-hard patterns, replayed against the parser's recorded output (one test per province) |
 
 ### NAR Regression Sample
