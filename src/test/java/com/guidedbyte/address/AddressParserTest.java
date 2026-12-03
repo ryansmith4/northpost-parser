@@ -3170,7 +3170,7 @@ class AddressParserTest {
                     "APT 9 / 5-123 MAIN ST / 100 KING ST W        | 9   | 100",
                     "5-123 MAIN ST / 7-100 KING ST W / APT 9      | 9   | 7-100",
                     // The later line has a unit word and no street number of its own: both numbers of the pair
-                    // stay in the street number. Main and 1.1.0 kept 123 alone, and the 5 was in no field.
+                    // stay in the street number. 1.1.0 kept 123 alone, and the 5 was in no field.
                     "5-123 MAIN / APT 5A KING ST W                | 5A  | 5-123",
                     "5-123 MAIN / APT5 KING ST W                  | 5   | 5-123",
                     "5-123 MAIN / FLOOR 2A KING ST W              | 2A  | 5-123",
@@ -3203,7 +3203,7 @@ class AddressParserTest {
                 })
         @DisplayName("Known limit: a pair straight after a unit word, with letters, or after two unit words")
         void shouldStillMisreadOtherHyphenPairs(String lines, String unit, String number, String name) {
-            // As on main. Only two plain numbers are read as a pair, and only after a unit and its value.
+            // As before #91. Only two plain numbers are read as a pair, and only after a unit and its value.
             var c = parser.parseAddress("JOHN SMITH\n" + lines.replace(" / ", "\n") + CITY_LINE)
                     .components();
             assertThat(c.unitNumber()).isEqualTo(unit == null ? "" : unit);
@@ -3344,7 +3344,7 @@ class AddressParserTest {
                     "123 - 6 ST S             | SASKATOON SK S7K 1A1  |      | 123    | 6        | S",
                     "1000 - 112 ST S          | SASKATOON SK S7K 1A1  |      | 1000   | 112      | S",
                     // In every other province a number below 100 is the avenue's name: where street numbers count
-                    // blocks in hundreds, an avenue named by a letter has no number below 100. 1.1.0 and main read
+                    // blocks in hundreds, an avenue named by a letter has no number below 100. 1.1.0 read
                     // these as unit and street number.
                     "1237 - 4 AVE S           | SASKATOON SK S7K 1A1  |      | 1237   | 4        | S",
                     "700 - 2 AVE S            | MARTENSVILLE SK S0K 2T0 |    | 700    | 2        | S",
@@ -3385,8 +3385,8 @@ class AddressParserTest {
                     "5-123 AVENUE J           | VANCOUVER BC V5V 3E2  | 5    | 123    | AVENUE J |",
                     "5-12 AVENUE J            | SASKATOON SK S7K 1A1  | 5    | 12     | AVENUE J |",
                     // With a unit word the first number is not the unit. A pair that goes down cannot be a range,
-                    // so it is a numbered avenue in every province, wherever the unit is written. Main and 1.1.0
-                    // read the first, fifth and sixth of these the same way.
+                    // so it is a numbered avenue in every province, wherever the unit is written. 1.1.0 read the
+                    // first, fifth and sixth of these the same way.
                     "SUITE 1 1237 - 4 AVE S   | SASKATOON SK S7K 1A1  | 1    | 1237   | 4        | S",
                     "1237 - 4 AVE S / SUITE 1 | SASKATOON SK S7K 1A1  | 1    | 1237   | 4        | S",
                     "SUITE 1 / 1237 - 4 AVE S | SASKATOON SK S7K 1A1  | 1    | 1237   | 4        | S",
@@ -3395,7 +3395,7 @@ class AddressParserTest {
                     "BUREAU 200 1000 - 3 AVENUE O | QUÉBEC QC G1L 2X4 | 200  | 1000   | 3        | O",
                     "SUITE 1 1237 - 4 AVE S   | LETHBRIDGE            | 1    | 1237   | 4        | S",
                     // With a unit word and a number below 100 the pair may go up as well, wherever the unit is
-                    // written. 1.1.0 and main read the first and the last of these the same way.
+                    // written. 1.1.0 read the first and the last of these the same way.
                     "SUITE 7 1 - 8 AVE S      | SASKATOON SK S7K 1A1  | 7    | 1      | 8        | S",
                     "1 - 8 AVE S / SUITE 7    | SASKATOON SK S7K 1A1  | 7    | 1      | 8        | S",
                     "SUITE 7 / 1 - 8 AVE S    | SASKATOON SK S7K 1A1  | 7    | 1      | 8        | S",
@@ -3468,11 +3468,11 @@ class AddressParserTest {
                 delimiter = '|',
                 value = {
                     // A street number below 100 on an avenue named by a letter, with no second direction: unit 3
-                    // at 8 avenue E in Mont-Louis, which has the register's only 12 such addresses. 1.1.0 and main
+                    // at 8 avenue E in Mont-Louis, which has the register's only 12 such addresses. 1.1.0
                     // gave unit 3 at 8.
                     "3-8 AVENUE E             | MONT-LOUIS QC G0E 1T0 |       | 3     | 8        | E",
                     // The same on Avenue E North East in Moose Jaw (16 addresses, numbered 1 to 23) when the
-                    // writer leaves the second direction off. 1.1.0 and main gave unit 5 at 12.
+                    // writer leaves the second direction off. 1.1.0 gave unit 5 at 12.
                     "5-12 AVENUE E            | MOOSE JAW SK S6H 1A1  |       | 5     | 12       | E",
                     // A numbered avenue of 100 or more with one direction letter, outside Alberta and British
                     // Columbia (Blainville's 100e to 111e avenues, street numbers 1 to 110), or in Alberta when
@@ -3480,7 +3480,7 @@ class AddressParserTest {
                     // own above the municipality
                     "50 - 111 AVENUE O        | BLAINVILLE QC J7C 1A1 | 50    | 111   | AVENUE O |",
                     // With a unit word such a line is a range, because the pair goes up. With the unit in front
-                    // of the pair, 1.1.0 and main gave number 50 on 111 AVENUE O and number 25 on 306 AVE E.
+                    // of the pair, 1.1.0 gave number 50 on 111 AVENUE O and number 25 on 306 AVE E.
                     "APP 2 50 - 111 AVENUE O  | BLAINVILLE QC J7C 1A1 | 2     | 50-111 | AVENUE O |",
                     "50 - 111 AVENUE O / APP 2 | BLAINVILLE QC J7C 1A1 | 2    | 50-111 | AVENUE O |",
                     "SUITE 1 25 - 306 AVE E   | FOOTHILLS, AB.        | 1     | 25-306 | AVE E    |",
@@ -3488,7 +3488,7 @@ class AddressParserTest {
                     "80040 - 306 AVE E / T1S 5E1 | FOOTHILLS          | 80040 | 306   | AVE E    |",
                     // With a unit word, a pair that goes down before an avenue named by a letter with no second
                     // direction is taken for a numbered avenue: Avenue S in Ottawa, and Avenue S South in Saskatoon
-                    // written without its direction. As on 1.1.0 and main.
+                    // written without its direction. As on 1.1.0.
                     "APT 3 1400-1305 AVENUE S | OTTAWA ON K1G 0A1     | 3     | 1400  | 1305     | S",
                     "APT 3 512-110 AVENUE S   | SASKATOON SK S7M 1A1  | 3     | 512   | 110      | S",
                     // One direction written as two letters with a space is not a second direction, so the line is
@@ -3578,7 +3578,7 @@ class AddressParserTest {
                     "FLOOR2 5-123 MAIN ST APT 4          | 4  | 5-123",
                     "TOWER B 5-123 MAIN ST SUITE 900     | 900 | 5-123",
                     "BLDG 4 100-102 MAIN ST FLOOR 3      | 3  | 100-102",
-                    // With one street number as well: main read the unit into the street name here
+                    // With one street number as well: the parser before #91 read the unit into the street name here
                     "BLDG 4 100 MAIN ST UNIT 12          | 12 | 100",
                     "FLOOR 2 123 MAIN ST SUITE 9         | 9  | 123"
                 })
@@ -3594,8 +3594,8 @@ class AddressParserTest {
         @Test
         @DisplayName("Known limit: STE inside a French street name is read as a suite, also behind a building word")
         void shouldStillReadSteInStreetNameAsSuiteBehindBuildingWord() {
-            // Issue #109: without the building word every version returns unit CATHERINE. Main returned unit B
-            // here, because a building word in front stopped the search for a unit after the street.
+            // Issue #109: without the building word every version returns unit CATHERINE. Before #91 the parser
+            // returned unit B here, because a building word in front stopped the search for a unit after the street.
             var c = parser.parseAddress("JOHN SMITH\nBLDG B 5000 CH DE LA COTE STE CATHERINE\nMONTRÉAL QC H3T 1A1")
                     .components();
             assertThat(c.unitNumber()).isEqualTo("CATHERINE");
@@ -3605,8 +3605,9 @@ class AddressParserTest {
         @Test
         @DisplayName("Known limit: a name line that starts with a building word and a number gives a unit")
         void shouldStillReadUnitFromNameThatStartsWithBuildingWord() {
-            // Main returned unit 5 at 123. The name line gives "unit" 7 as any such line does beside a clear street
-            // line, and a unit with a unit word is kept over the first number of a pair. Worse than main; #99.
+            // Before #91 the parser returned unit 5 at 123. The name line gives "unit" 7 as any such line does beside
+            // a clear street line, and a unit with a unit word is kept over the first number of a pair. Worse than
+            // before #91; #99.
             var c = parser.parseAddress("JOHN SMITH\nBUILDING 7 MANAGEMENT INC\n5-123 MAIN ST" + CITY_LINE)
                     .components();
             assertThat(c.unitNumber()).isEqualTo("7");
@@ -3616,7 +3617,7 @@ class AddressParserTest {
         @Test
         @DisplayName("Known limit: when the later of two street lines has no unit, the earlier line's unit stays")
         void shouldStillKeepUnitOfEarlierStreetLineWhenLaterHasNone() {
-            // As on main
+            // As before #91
             var c = parser.parseAddress("JOHN SMITH\n100 KING ST W SUITE 500\n123 MAIN ST" + CITY_LINE)
                     .components();
             assertThat(c.unitNumber()).isEqualTo("500");
@@ -3634,7 +3635,7 @@ class AddressParserTest {
                 })
         @DisplayName("Known limit: a unit on an earlier street line is not kept over the pair of a later street line")
         void shouldStillTakeUnitFromLaterStreetLine(String lines, String unit, String number, String name) {
-            // As on main: of two street lines the later is kept, with its unit. A unit line is still kept over
+            // As before #91: of two street lines the later is kept, with its unit. A unit line is still kept over
             // the later pair (the last row).
             var c = parser.parseAddress("JOHN SMITH\n" + lines.replace(" / ", "\n") + CITY_LINE)
                     .components();
@@ -3648,7 +3649,8 @@ class AddressParserTest {
                 delimiter = '|',
                 value = {
                     // A floor and then a unit after the street: the floor word takes the rest as its value.
-                    // The first row differs from main, which gave unit 1236 and the rest in the street name.
+                    // The first row differs from the parser before #91, which gave unit 1236 and the rest in the
+                    // street name.
                     "1236-1238 QUEEN ST W, FLOOR 2, SUITE 9  | 2 SUITE 9 | 1236-1238 | QUEEN",
                     "123 QUEEN ST W FLOOR 2 SUITE 9          | 2 SUITE 9 | 123       | QUEEN",
                     // A unit after a street with no type, or with a number after the type, is not found
@@ -3660,23 +3662,23 @@ class AddressParserTest {
                     // A floor written as an ordinal after the street
                     "123 QUEEN ST W 2ND FLOOR                |      | 123   | QUEEN ST W 2ND FLOOR",
                     // A period after a two-letter direction: the street number is right, the rest is not split.
-                    // Differs from main, which gave unit 10123 at number 99.
+                    // Differs from the parser before #91, which gave unit 10123 at number 99.
                     "10123 - 99 ST NW.                       |      | 10123 | 99 ST NW.",
                     // After a numbered street written with a hyphen: a unit that is a word
                     "10123 - 99 ST NW UNIT BSMT              | 10123 | 99   | ST NW UNIT BSMT",
                     "10123 - 99 ST NW UNIT - 5               | 10123 | 99   | ST NW UNIT - 5",
                     // After a numbered street written with a hyphen: a unit whose value is a letter that is
-                    // also a direction. The street number is right; 1.1.0 and main gave unit 1237 at 4.
+                    // also a direction. The street number is right; 1.1.0 gave unit 1237 at 4.
                     "1237 - 4 AVE S APT E                    |      | 1237  | 4 AVE S APT",
-                    // Only the start of a unit's value is looked at: the N is dropped. Differs from main, which
-                    // gave unit 1237 at 4.
+                    // Only the start of a unit's value is looked at: the N is dropped. Differs from the parser
+                    // before #91, which gave unit 1237 at 4.
                     "1237 - 4 AVE S UNIT 4 N                 | 4    | 1237  | 4",
-                    // After a lettered avenue, whose type comes first, a unit is not found. As on 1.1.0 and main.
+                    // After a lettered avenue, whose type comes first, a unit is not found. As on 1.1.0.
                     "512-110 AVENUE S S APT 3                | 512  | 110   | S S APT 3",
-                    // A period after a two-letter direction, with a unit word in front. As on main.
+                    // A period after a two-letter direction, with a unit word in front. As before #91.
                     "SUITE 500 10123 - 99 ST NW.             | 500  | 10123 | 99 ST NW.",
                     // Two directions after a numbered avenue: the number is right, the rest is not split.
-                    // Differs from main, which gave unit 10123 at number 99.
+                    // Differs from the parser before #91, which gave unit 10123 at number 99.
                     "10123 - 99 AVE NW S                     |      | 10123 | 99 AVE NW",
                     "10123 - 112 AVE NW S                    |      | 10123 | 112 AVE NW",
                     // A floor written as an ordinal before a pair on the street line
@@ -3687,14 +3689,14 @@ class AddressParserTest {
                     // The lexer drops "#", and a bare number after the direction is not a unit
                     "10123 - 99 ST NW #500                   | 10123 | 99   | ST NW 500",
                     // With a unit word, a pair that goes up is a range even before a numbered street whose type
-                    // numbered streets rarely have. Differs from main, which gave number 1 on 8 LANE.
+                    // numbered streets rarely have. Differs from the parser before #91, which gave number 1 on 8 LANE.
                     "SUITE 7 1 - 8 LANE                      | 7    | 1-8   | LANE",
                     // With a unit word, a pair that goes down before a street named by a type word
                     "APT 7 123-5 PARK                        | 7    | 123   | 5"
                 })
         @DisplayName("Known limit: units, floors and directions after the street that are not read")
         void shouldStillMissSomeUnitsAfterTheStreet(String lines, String unit, String number, String name) {
-            // As on main, except the rows marked
+            // As before #91, except the rows marked
             var c = parser.parseAddress("JOHN SMITH\n" + lines + CITY_LINE).components();
             assertThat(c.unitNumber()).isEqualTo(unit == null ? "" : unit);
             assertThat(c.streetNumber()).isEqualTo(number);
@@ -3704,8 +3706,9 @@ class AddressParserTest {
         @Test
         @DisplayName("Known limit: a telephone line with a unit word turns a unit and number into a range")
         void shouldStillReadTelephoneLineAsUnitOverPair() {
-            // The eleventh commit kept unit 5 at 123 here; main gave number 416. The parser does not tell a
-            // telephone number from a unit, and a unit with a unit word is kept over the first number of a pair.
+            // An earlier version of #91 kept unit 5 at 123 here; the parser before #91 gave number 416. The parser
+            // does not tell a telephone number from a unit, and a unit with a unit word is kept over the first number
+            // of a pair.
             var c = parser.parseAddress("JOHN SMITH\n5-123 MAIN ST\nPH: 416-555-1234" + CITY_LINE)
                     .components();
             assertThat(c.unitNumber()).isEqualTo("PH416-555-1234");
@@ -3716,7 +3719,7 @@ class AddressParserTest {
         @Test
         @DisplayName("Known limit: of two street lines the later is kept, but the earlier line's direction stays")
         void shouldStillKeepDirectionOfEarlierStreetLine() {
-            // As on main and on 1.1.0
+            // As before #91 and on 1.1.0
             var c = parser.parseAddress("JOHN SMITH\n100 KING ST W\n88 QUEEN ST E" + CITY_LINE)
                     .components();
             assertThat(c.streetNumber()).isEqualTo("88");
@@ -3727,8 +3730,9 @@ class AddressParserTest {
         @Test
         @DisplayName("Known limit: a unit of several letters with text after it, above the street, goes to care-of")
         void shouldStillLoseUnitOfSeveralLettersWithTextAfterIt() {
-            // Main returned unit PHA. A unit on a line of its own must be a number, a single letter, a code with a
-            // digit or a listed word; "PH A" and "APT PHA 123 MAIN ST" do give PHA. Worse than main; see issue #98.
+            // Before #91 the parser returned unit PHA. A unit on a line of its own must be a number, a single letter,
+            // a code with a digit or a listed word; "PH A" and "APT PHA 123 MAIN ST" do give PHA. Worse than before
+            // #91; see issue #98.
             var c = parser.parseAddress("JOHN SMITH\nAPT PHA 2ND FLOOR\n123 MAIN ST" + CITY_LINE)
                     .components();
             assertThat(c.unitNumber()).isEmpty();
@@ -3742,7 +3746,7 @@ class AddressParserTest {
                 value = {"PH 7 SALON | PH7", "UNIT 4 MEDIA INC | 4"})
         @DisplayName("Known limit: a business name that starts with a unit word and a number gives a unit")
         void shouldStillReadUnitFromBusinessNameThatStartsWithUnitWord(String name, String unit) {
-            // Main returned no unit. Worse than main.
+            // Before #91 the parser returned no unit. Worse than before #91.
             var c = parser.parseAddress(name + "\n965 DES RIVIERES RTE\nLEVIS QC G6V 1A1")
                     .components();
             assertThat(c.unitNumber()).isEqualTo(unit);
@@ -3808,8 +3812,8 @@ class AddressParserTest {
         @DisplayName("Known limit: a joined unit and a street without a number, under a business name that reads "
                 + "like a street")
         void shouldStillSetAsideJoinedUnitLineUnderBusinessNameThatReadsLikeStreet() {
-            // Main returned street QUEEN ST. Worse than main: the same shape as "APT394 FIRST CANADIAN PLACE"
-            // under a real street line, which must be set aside.
+            // Before #91 the parser returned street QUEEN ST. Worse than before #91: the same shape as "APT394 FIRST
+            // CANADIAN PLACE" under a real street line, which must be set aside.
             var c = parser.parseAddress("24 HOUR PET CENTRE\nAPT394 QUEEN ST\nKITCHENER ON N2G 1B6")
                     .components();
             assertThat(c.unitNumber()).isEqualTo("394");
@@ -3865,7 +3869,7 @@ class AddressParserTest {
                 })
         @DisplayName("Known limit: a unit after a French street that puts the type first is not found")
         void shouldStillMissUnitAfterFrenchStreetWithTypeFirst(String line, String number, String name) {
-            // The same on main: the search for a unit after the street starts at the last street-type word
+            // The same before #91: the search for a unit after the street starts at the last street-type word
             var c = parser.parseAddress("JOHN SMITH\n" + line + "\nMONTREAL QC H2X 1Y4")
                     .components();
             assertThat(c.unitNumber()).isEmpty();
@@ -3966,7 +3970,7 @@ class AddressParserTest {
         @DisplayName("Known limit: a numbered company name with no unit line is read as unit and street number")
         void shouldStillReadNumberedCompanyAsUnit() {
             // "9123-4567" looks like unit 9123 at number 4567. The street line gives the real number, and the unit
-            // from the name line stays. As on main; see issue #96.
+            // from the name line stays. As before #91; see issue #96.
             var c = parser.parseAddress("9123-4567 QUÉBEC INC\n123 RUE PRINCIPALE\nMONTRÉAL QC H3B 1A1")
                     .components();
             assertThat(c.streetNumber()).isEqualTo("123");

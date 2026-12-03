@@ -1,0 +1,261 @@
+# Units and hyphen pairs
+
+How the parser reads a unit that is written away from the street line, and two numbers joined by a hyphen. This file holds the rules, the evidence behind them and the known limits. `CLAUDE.md` holds a short summary and points here.
+
+It describes what the parser does now. What changed between releases is in the release notes.
+
+## Words used here
+
+- **Unit word** (unit designator in the code): `APT`, `SUITE`, `UNIT`, `APP`, `RM`, `PH` and the like. A floor, building, tower or department word counts where the text says so.
+- **Unit-only line**: a line that holds nothing but units (`APT 4`).
+- **Pair**: two numbers joined by a hyphen at the start of a street line (`5-123 MAIN ST`, `10123 - 99 ST NW`).
+- **The register**: Statistics Canada's National Address Register (NAR), 17.3 million addresses. **The municipal files**: the Open Database of Addresses (ODA). Counts in this file come from them.
+
+## The rules in short
+
+These are the repository owner's rulings. The sections below give the detail.
+
+1. A line that holds only units sets the unit and leaves the street alone.
+2. With no unit word anywhere in the address, a pair is a unit and a street number, as Canada Post writes it.
+3. A unit given with a unit word, anywhere in the address, is kept over the first number of a pair. Both numbers then go to the street number, whatever they are.
+4. A hyphen before a numbered street (`10123 - 99 ST NW`) is not Canada Post's form. It is read as a street number and a street only where something definite settles it. Everything else keeps Canada Post's reading and is listed under [Known limits](#known-limits).
+
+## Units written away from the street line
+
+A unit can sit on a line of its own or between commas, not only on the street line.
+
+### A line that holds only units (`unitOnlyLine`)
+
+- It sets the unit and leaves the street fields alone, before or after the street line.
+- It is one or more unit words, each followed by a value: `APT 4`, `APT4`, `SUITE 200 FLOOR 2`, `BLDG 4, UNIT 12`.
+- A floor may be written as a number or ordinal before the floor word: `2ND FLOOR`, `3E ÉTAGE`, `SUITE 100 2ND FLOOR`.
+- The check comes before the look-ahead that the parser uses after a unit word on a street line, which would take the value as the street number.
+
+### What counts as a value (`unitValue`)
+
+- Numbers, single letters and codes that contain a digit: `4`, `A`, `4B`, `A-101`, `4-A`, `405-2`, `1/2`, `12 B`.
+- A second number after a space ends the value, so `APT 6 1236 4E-ET-5E-RANG` stays a street line.
+- The length of a value is not checked, so a telephone number written after a unit word comes back as the unit (`OFFICE 416-555-1234`); the street is left alone.
+
+### Word values (`isUnitValueWord`)
+
+A word is a value only after `APT`, `APARTMENT`, `UNIT`, `SUITE`, `APP` or `APPARTEMENT`, and only if it is one of:
+
+- a word the register uses as a unit (`BSMT`, `UPPR`, `LWR`, `REAR`, `MAIN`, `FRONT`, ...);
+- `BSMT`, `UPPR`, `LWR` or `REAR` with a compass letter (`BSMTW`);
+- a repeated letter (`AA`);
+- another unit word (`UNIT PH`).
+
+Other words are not units: `APARTMENT THERAPY`, `SUITE DREAMS`, `STE ANNE`. The register also writes `SIDE` and `MAIN` with a compass letter (`MAINW`, 34 addresses); those are left out so that `MAINE` stays an ordinary word.
+
+### Penthouse units keep `PH` (`unitAsRecorded`)
+
+- A unit word is normally not part of the unit: `APT 12` gives 12. Penthouse 12 is a different unit from unit 12, so `PH 12`, `PH12`, `PH. 12` and `PENTHOUSE 12` all give `PH12`, on the street line or on a line of their own. The register writes penthouse units the same way (`PH04`).
+- A value that already starts with `PH` is not doubled (`APT PH04`, `PENTHOUSE PH2`).
+- `PH` goes only in front of a value with a digit or of a single letter, so a word after a penthouse word is left alone: `PH APT 123 MAIN ST` gives `APT`, not `PHAPT`. Two letters (`PH AB`) and a unit joined to its word (`PH APT4`) are left alone too.
+- One unit word written in front of another only introduces it, after the street and on a line of its own: `123 MAIN ST UNIT PH 4` gives `PH4` and `123 MAIN ST APT FLOOR 2` gives 2.
+- A penthouse word written first stays the unit word in front of an apartment, suite or unit word (`PENTHOUSE SUITE 4` gives `PH4`), but not in front of a floor, tower or building (`PENTHOUSE FLOOR 30` gives 30).
+- A comma at the end of the line and a period at the end of the value are ignored.
+
+### Which unit is kept (`recordUnitFromOwnLine`, `recordUnitFromStreetLine`)
+
+When an address gives more than one unit, one is kept, in this order:
+
+1. a unit proper with its unit word on the street line (`123 MAIN ST APT 7`);
+2. a unit proper on a unit-only line;
+3. a floor, building, tower or department on the street line (`123 MAIN ST FLOOR 2`);
+4. a floor, building, tower or department on a unit-only line;
+5. the first number of a pair (`5-123 MAIN ST`), which no unit word marks as a unit.
+
+Notes:
+
+- Of two of the same kind on unit-only lines, the first is kept.
+- The order is for one street line and its unit lines. Of two street lines the later is kept with its unit (`100 KING ST W SUITE 500` then `5-123 MAIN ST` gives unit 5), and when the later line has no unit the earlier line's unit stays.
+- A floor or building before the street number does not stop the search for a unit after the street: `BLDG 4 100 MAIN ST UNIT 12` gives unit 12.
+
+### A line that starts with a unit word but holds more than units
+
+Such a line is read as a street line unless two things hold:
+
+- another line before the region line is clearly the street (`isNumberedStreetLine`: it starts with a street number, not an ordinal, and has a street type, as `123 MAIN ST` does);
+- the line gives no street number of its own after its unit (`hasStreetNumberAfterLeadingUnit`).
+
+Then the unit it starts with is kept (`APT 3 BSMT` gives 3, `SUITE 3400 FIRST CANADIAN PLACE` gives 3400) and the street fields are left alone. If it starts with no unit (`TOWER RD`, `OFFICE PARK`) the line goes to care-of, where the parser keeps lines it cannot place. A line that starts with a unit joined to its word (`APT204 BUZZER 1234`) is treated the same way, and a comma may stand between a joined unit and the street number (`APT204, 250 KING ST W`).
+
+- **A unit, then a space or a comma, then a street number and a word** (`UNIT 4 250 KING ST W`, `UNIT B 2200 KINGSWAY`) is always read as a street line. The reason: a business name can pass for the street (`24 HOUR PET CENTRE`, `3M CANADA CO`), because the street-type list holds words that names use, and the real street line below it must not be thrown away.
+- **Not a clear street line:** a name that starts with a number and has no street-type word (`3M CANADA`, `1234567 ONTARIO INC`), a line that starts with an ordinal (`1ST CHOICE AUTO CENTRE`), and a street written without a type (`2200 KINGSWAY`).
+- **What is a street number** (`isStreetNumberToken`): a number, with letters or not (`123A`, `20E`), but not an ordinal (`2ND`, `1ER`, `3EME`). A number with the single letter E can be either; the register has 4,063 street numbers that end in E.
+  - It is an ordinal when a floor word comes next (`3E ÉTAGE`, `14E. FLOOR`), or a street type with nothing after it but a direction (`12E AVENUE`, `12E AVENUE O`).
+  - Otherwise it is a street number: `20E MAPLE CRT`; `250E ST CLAIR AVE W`, where `ST` is part of the name; and `4735E RUE PRINCIPALE`, where the name follows the street type.
+  - After a unit word, a period, comma or hyphen between the number and the word is passed over (`APP 4 14E. FLOOR`). The direction may be written with periods (`12E AVENUE N.E.`).
+
+### A single line with commas (`tryCommaSplit`)
+
+- A unit segment before or after the street becomes a unit-only line: `123 MAIN ST, APT 4, TORONTO ON`; `APT A, 123 MAIN ST, TORONTO ON`.
+- A unit at the start that has no plain number (`APT A`, `2ND FLOOR`) is passed over only when what follows it starts like a delivery line (a number, `PO BOX`, another unit), so `2ND FLOOR, TORONTO, ON M5V 2Y7` gives unit 2 and municipality `TORONTO`.
+- If that reading finds no place to split, the line is read again without passing over the unit, so `APT A, 123, RUE PRINCIPALE TORONTO ON M5V 2Y7` keeps its province and postal code.
+- A unit with a plain number (`APT 4`) is always passed over, by the rule for the French comma after a number.
+
+## Two numbers with a hyphen
+
+### Unit and street number, or a range
+
+Two numbers with a hyphen (`1236-1238 QUEEN PL N`, `5-123 MAIN ST`) are unit and street number, as Canada Post writes them.
+
+The words cannot tell that from a range of street numbers. Count a pair as range-like when the two numbers have the same number of digits (two or more), the same parity, the first below the second and at most 10 apart. The municipal files hold about 2,400 street numbers written that way (`14-16 STRATHEARN AVE`), and the register holds about 15,000 real unit-and-number pairs that fit the same description (unit 512 at 518).
+
+When the address also gives a unit with a unit word, that unit is kept and both numbers go to the street number: `1236-1238 QUEEN PL N` with `RM 710D` is unit 710D at `1236-1238`.
+
+- A floor or building counts too: with `2ND FLOOR` it is unit 2 at `1236-1238`, and `5-123 MAIN ST` with `FLOOR 2` is unit 2 at `5-123`.
+- The unit word may be on a line of its own, between commas on a single line, after the street type on the street line (`1236-1238 QUEEN PL N RM 710D`) or before the pair (`RM 710D 1236-1238 QUEEN PL N`). The order of a unit line and the street line does not matter.
+- This holds for whatever two numbers the pair has, so `5-123 MAIN ST` with `APT 7` is unit 7 at `5-123`.
+- It holds even when the first number repeats the unit: `4-123 MAIN ST` with `APT 4` is unit 4 at `4-123`, because the unit word is the surer sign and the worst case is a street number that repeats the unit.
+- One exception: when a later street line gives the street number, the earlier pair is not put back (`9123-4567 QUÉBEC INC`, `123 RUE PRINCIPALE`, `APP 4B` is unit 4B at 123).
+- A later line that gives a unit with a unit word but no street number leaves both numbers in the street number: `5-123 MAIN` then `APT 5A KING ST W` is unit 5A at `5-123`.
+
+### A hyphen written before a numbered street (`endOfNumberedStreet`)
+
+Canada Post's rules give a hyphen one meaning: it joins a unit to a street number (`5-123 MAIN ST`). A numbered street takes a space and no hyphen (`10123 99 ST NW`), and written that way every form parses with no doubt.
+
+People also write `10123 - 99 ST NW`. By the rules that is unit 10123 at number 99, and the parser reads it so unless one of the three things below settles that the second number is the street's name.
+
+#### 1. The street's type and what follows it
+
+A street type follows the second number and the street ends there: nothing comes after the type but direction words (`NW`, `S`, `N.W.`, `NORTHWEST`, `EST`), and then a unit word whose value starts with a single letter or with a code that has a digit. Read as unit and number, such a street would have no name, so these are street number, then street:
+
+- `10123 - 99 ST NW`
+- `15300 - 68 AVE`
+- `123 - 8 LINE`
+- `10123 - 99 STREET NORTHWEST`
+- `10123 - 99 ST NW SUITE 500`
+
+The type must be one that the register's numbered streets have after their name (`NUMBERED_STREET_TYPES`): `ST`, `STREET`, `AVE`, `AVENUE`, `AV`, `RD`, `ROAD`, `LINE`, `SIDERD`, `SIDEROAD`, `CONC`, `BLVD`, `CRES`, `DR`, `DRIVE`. The register's numbered streets of these types hold 880,000 of the 952,000 addresses on a street named by a number.
+
+- Any other type word keeps Canada Post's reading, because it is often a street's name: `7-9 FRONT O`, `5-123 ESPLANADE`, `5-123 RANG NORD`.
+- So do four long forms that are the names of streets with many addresses, for the writer who leaves such a street's type out: `CRESCENT`, `CONCESSION`, `LOOP`, `BOULEVARD`. `202-1455 CRESCENT` is unit 202 at 1455 rue Crescent. The counts are in the javadoc of `NUMBERED_STREET_TYPES`.
+
+#### 2. An avenue word followed by a single letter that is also a direction
+
+`1237 - 4 AVE S` is number 1237 on 4 Avenue South in Lethbridge, and `5-123 AVENUE N` is unit 5 at 123 on Avenue N in Saskatoon. The words are the same.
+
+What the register shows:
+
+- **Numbered avenues written with a bare number.** Its 12,667 addresses on an avenue whose name is a bare number (`4 AVE S`), with a one-letter direction, are all in Alberta and British Columbia but one. The other provinces write the name as an ordinal (`2ND AVE S`; Saskatchewan has 10,277 such addresses, and British Columbia 125,953 beside its 1,599 bare numbers). An ordinal after a hyphen reads correctly in every province, because it cannot be a street number (`700 - 2ND AVE S`).
+- **Avenues named by a direction letter.** Its 2,013 addresses on an avenue named N, S, E, W or O are in Saskatchewan (1,910), Ontario and Quebec. The letter is the name there: the register keeps a street's name and its direction in separate columns, and Saskatoon, which has an avenue for every letter from A to Y, has 300 addresses with name `AVENUE N` and direction `S` (Avenue N South).
+- **The second direction.** Saskatoon's lettered avenues always carry that direction, so the full form is `5-123 AVENUE N S`. The letter alone is the whole street only in Ottawa (`AVENUE N`, `O` and `S`, 91 addresses) and Mont-Louis QC (12).
+- Municipalities name streets, not Canada Post, and Saskatoon's lettered avenues date from 1903.
+
+What the parser does with it:
+
+- **In Alberta and British Columbia** the letter is a direction and the line is a numbered street (`PROVINCES_WITHOUT_AVENUE_NAMED_BY_DIRECTION`). The province is the one on the region line, or the one its postal code gives.
+- **In every other province, and when the region line gives neither,** two things on the street line settle most lines:
+  - **A second direction after the letter** makes the letter the avenue's name (`secondDirectionFollows`): `512-110 AVENUE S S` is on Avenue S South, and no numbered avenue has two directions. All 1,910 Saskatchewan addresses on these avenues are written that way (Saskatoon, and Avenue E North East in Moose Jaw). Two letters that spell one direction with a space between them (`N W`) do not count.
+  - **A second number below 100** is the avenue's name, and the letter its direction (`isBelowHundred`): `1237 - 4 AVE S` is number 1237 on 4 AVE S in Saskatoon, and so is the same line with no province at all. Where street numbers count blocks in hundreds, a street has none below 100: Saskatoon's 1,894 addresses on these avenues start at 101 and Ottawa's 91 at 1305. Outside Alberta and British Columbia, 37,216 of the 37,548 addresses on a numbered avenue with a one-letter direction are on an avenue numbered below 100.
+  - **Otherwise,** with a number of 100 or more and one letter, the pair stays unit and street number (`5-123 AVENUE N`).
+- A letter that is not a direction is the avenue's name everywhere (`5-123 AVENUE J`).
+
+#### 3. A unit word anywhere in the address
+
+The first number is then not the unit, so the pair is either a street number before a numbered street or a range.
+
+- It is the numbered street when the first check passes, or when the first number is the larger and a street type follows the second. A range goes up, and 98.5% of the register's addresses on a numbered street have a street number above the street's number.
+- Here any street type counts but the six that are whole street names in the register: `ESPLANADE`, `PARKWAY`, `FAIRWAY`, `HIGHLANDS`, `GATEWAY`, `ISLAND`.
+- So `SUITE 5 123 - 8 LANE` is number 123 on 8 LANE, and `APP 4 1236-1238 RANG NORD` is unit 4 at `1236-1238`.
+
+For an avenue word and a direction letter:
+
+- The letter is a direction here in every province, unless a second direction follows it. This check is made only for a pair that goes down, and on an avenue named by the letter such a pair would be a range that goes down. So `SUITE 1 1237 - 4 AVE S` is number 1237 on 4 AVE S in Saskatoon too.
+- A pair that goes up is a numbered avenue when its second number is below 100, by the rule above: `SUITE 7 1 - 8 AVE S` is number 1 on 8 AVE S. Otherwise it stays a range on the lettered avenue: `SUITE 1 5-123 AVENUE N` in Saskatoon is unit 1 at `5-123`.
+- With a second direction after the letter the street is the lettered avenue, and both numbers go to the street number whichever way the pair goes: `APT 3 512-110 AVENUE S S` is unit 3 at `512-110` on Avenue S South.
+
+Where the unit word is written:
+
+- It may be before the pair, on a line of its own before or after the street line, or between commas, with the same result. When the unit line comes later, `giveHyphenPairToStreetNumber` reads the pair's line again.
+- A unit after a numbered street gives that result too: `123 - 8 LANE UNIT 5`, `1237 - 4 AVE S SUITE 1`.
+- After a street whose type comes first, such as a lettered avenue, it is not found, whichever way the pair goes: `5-123 AVENUE N APT 3` gives unit 5 at 123 and name `N APT 3`, and `512-110 AVENUE S S APT 3` gives unit 512 at 110 and name `S S APT 3`. This is the limit on a unit after the street, listed below.
+
+The pair is decided in three places in `AddressComponentVisitor`: `interpretCivicLine` (a pair at the start of a line), `takeStreetNumber` (a pair after a unit at the start of a line) and `giveHyphenPairToStreetNumber` (a unit found after the pair's line was read).
+
+#### Checked against the register
+
+Each of the register's 232,531 streets (counted by province) was written after a unit and street number, `5-123 <street>`, in its own province.
+
+- In the register's word order, none is taken for a numbered street.
+- Written type first, 119 are: 116 English streets named by a direction (`5-123 ST EAST` for East St), Tower St N and Tower St S (`TOWER` is a unit word) and E St.
+- With the type left out, 9 are: `5-123 AVENUE` for Avenue Rd, and streets named `LINE` and `STREET`.
+- Street number 123 never reaches the rule for numbers below 100. With `5-23`, four more are taken for a numbered street: Ottawa's `AVENUE N`, `O` and `S`, whose real street numbers start at 1305, and Mont-Louis's avenue E written type first (`5-23 AV E`).
+
+## Known limits
+
+Each of these is what the parser does today. Most are recorded by a test in `AddressParserTest` whose display name starts with "Known limit", in the nested class "Unit On Its Own Line"; a few examples here have no test with exactly that input. When a limit is fixed or a new one is found, change this list and its test together.
+
+### Units and unit words
+
+- **`#4`.** The lexer drops `#`, so it is a bare 4 and replaces the street number.
+- **A floor in words.** `SECOND FLOOR` goes to care-of.
+- **A street number on its own line after a unit word.** `APT 394` above `QUEEN ST` gives unit 394 and no street number.
+- **A mixed line beside a street written without a type.** `2200 KINGSWAY` then `APT 3 BSMT` replaces the street.
+- **After the street only one unit word is passed over.** `123 MAIN ST UNIT APT PH 4` gives unit `PH 4`. On a line of its own the same words give `PH4`.
+- **A unit after the street is found only straight after a street-type word, other than the line's first word, and its direction.** So it is missed:
+  - after a French street that puts the type first: `123 RUE PRINCIPALE APP 4` gives street name `PRINCIPALE APP 4`, though `123 RUE DE LA PLACE APP 4` works because `PLACE` is a type (issue #100);
+  - after a street with no type: `123 BROADWAY UNIT 3`;
+  - after a number that follows the type: `5-123 HIGHWAY 7 UNIT 3`.
+- **A floor written as an ordinal** is not found after the street (`123 QUEEN ST W 2ND FLOOR`) or in front of the street number (`2ND FLOOR 1236-1238 QUEEN PL N`).
+- **After the street, the first unit word takes everything after it as its value.** `123 QUEEN ST W FLOOR 2 SUITE 9` gives unit `2 SUITE 9`, and `123 QUEEN ST W SUITE 9 FLOOR 2` gives `9 FLOOR 2`.
+- **`STE` after a street-type word inside a French street name is read as a suite** (issue #109). `3755 CH DE LA COTE STE CATHERINE` gives unit `CATHERINE`. A building or floor word in front does not prevent it: `BLDG B 5000 CH DE LA COTE STE CATHERINE` gives `CATHERINE` too, because the search for a unit after the street runs behind a building word.
+- **A unit word, its value, a hyphen with spaces and the street number** (issue #103). `UNIT 5 - 123 MAIN ST` gives no unit, number 5 and street name `123 MAIN`.
+- **A floor written alone with punctuation** (`14E. FLOOR` on its own line), or with a slash after a unit (`APP 4 14E / FLOOR`), replaces the street number.
+- **A unit with a letter before the street number with a hyphen** (issue #93). `PH01-2511 BLOOR ST W` gives unit `PH01-2511` and no street number.
+- **A unit of several letters on a line of its own, with text after it** (issue #98), goes to care-of and the address gets no unit: `APT PHA 2ND FLOOR` above the street. `PH A` on its own line and `APT PHA 123 MAIN ST` give `PHA`.
+- **Two unit words at the start of a street line.** The second is the unit and the first number is the street number, so `UNIT PH 4 123 MAIN ST` gives unit `PH` at number 4. That reading is right when the unit is itself a unit word and the street name starts with a number (`APT APT 14 15E AV`; the register has units `APT` and `OFFICE`, and many streets whose name starts with a number), and the two cannot be told apart from the words alone. With a letter as the value (`UNIT PH A 123 MAIN ST`) the line gives no unit and no street number.
+- **A telephone number after a unit word** is read as the unit when it is written without spaces: `OFFICE 416-555-1234` gives 416-555-1234, and `PH 4165551234` gives PH4165551234. As a unit with a unit word it is kept over the first number of a pair, so `5-123 MAIN ST` with `PH: 416-555-1234` gives unit `PH416-555-1234` at `5-123`. A telephone line with no unit word (`555-1234`) is read as a pair. With spaces only the first group is the unit (`OFFICE 416 555 1234` gives 416); with parentheses the line goes to care-of.
+- **Text after the unit on a unit line is discarded** when another line is clearly the street, whether the unit is joined to its word or not. `APT 204 BUZZER 1234` and `APT204 BUZZER 1234` give unit 204 and the buzzer code is lost, and `SUITE 3400 FIRST CANADIAN PLACE` loses the building name. The result has no field for telephone numbers, buzzer codes or notes (issue #94); a telephone or buzzer line after the region line is taken for the region line.
+
+### Business names and two street lines
+
+- **Under a business name that reads like a street, a unit word and one number is a unit** (issue #99). `24 HOUR PET CENTRE` then `APT 394 QUEEN ST` gives unit 394 and the name as the street. It cannot be told from `100 KING ST W` then `SUITE 3400 FIRST CANADIAN PLACE`. The joined form behaves the same: `APT394 QUEEN ST` under that name gives unit 394 and `QUEEN ST` is lost.
+- **A street number joined to the unit, in parentheses, after a two-part unit or after two unit words** (`UNIT 4-250 KING ST W`, `UNIT 4 (250) KING ST W`, `UNIT 12 B 250 KING ST W`, `UNIT PH A 250 KING ST W`) does not make the line a street line, so under a business name that reads like a street the line gives only its unit, or nothing.
+- **A business name that starts with a unit word and a number, above the street, gives a unit.** `PH 7 SALON` gives `PH7`. A floor or building word does the same, and as a unit with a unit word it is kept over the first number of a pair: `BUILDING 7 MANAGEMENT INC` above `5-123 MAIN ST` gives unit 7 at `5-123`.
+- **A numbered company name with no unit line is read as unit and number** (issue #96). `9123-4567 QUÉBEC INC` above the street gives unit 9123.
+- **Two street lines** (`123 MAIN ST` then `UNIT 4 250 KING ST W`): the later one is kept. The earlier line's direction stays in the result all the same: `100 KING ST W` then `88 QUEEN ST E` gives 88 QUEEN ST with direction W (issue #102). So does its type when the later line gives none: `100 KING ST W` then `88 QUEEN E` gives 88 QUEEN with type ST. The same goes for any unit-word line with two numbers and a word, street or not: `RM 204 3 WEST WING` and `PH 416 555 1234 EXT 5` replace the street.
+
+### Pairs
+
+- **A range of street numbers with no unit word anywhere in the address** is read as unit and number: `1236-1238 QUEEN PL N` alone gives unit 1236 at 1238.
+- **A pair with letters is not read as a pair at all** (`1236A-1238A QUEEN ST` gives number `1236A` and name `1238A QUEEN`), nor is a pair straight after a unit word (`APT 394-396 QUEEN ST` gives number 394).
+
+### The hyphen before a numbered street
+
+Writing the address to the standard, with a space and no hyphen before the numbered street, removes the doubt in every case below.
+
+With no unit word:
+
+- **An avenue numbered 100 or more with one direction letter, outside Alberta and British Columbia,** stays unit and street number. `50 - 111 AVENUE O` in Blainville QC, whose 100e to 111e avenues hold 332 addresses, gives unit 50 at 111.
+- **The same in Alberta when the parser does not see the province as it reads the street line.** Alberta has 1,466 addresses on avenues numbered 146 to 498 with a one-letter direction (Foothills County, `80040 - 306 AVE E`). The province is not seen when none is written, when a province code has a period after a comma (`FOOTHILLS, AB.`), or when the postal code is on a line of its own above the municipality (below the municipality it is seen).
+- **The cost of the rule for numbers below 100.** It misreads the two places where the register has a street number below 100 on an avenue named N, S, E, W or O:
+  - Mont-Louis QC has 12 such addresses, written with no second direction. `3-8 AVENUE E` there gives number 3 on 8 AVENUE E.
+  - Moose Jaw SK has 16 on Avenue E North East, numbered 1 to 23, which read correctly only with the second direction. `5-12 AVENUE E NE` is unit 5 at 12, but `5-12 AVENUE E` gives number 5 on 12 AVENUE E.
+- **A street named `AVENUE`, `LINE` or `STREET` and written without its type** is taken for a numbered street: `5-123 AVENUE` for Avenue Rd gives number 5 on 123 AVENUE. Such streets hold 5,523 addresses; numbered streets of those types hold 871,000.
+- **An English street named by a direction and written type first** is taken for a numbered street (`5-123 ST EAST`).
+- **A numbered street whose type is one that numbered streets rarely have,** or is `CRESCENT`, `CONCESSION`, `LOOP` or `BOULEVARD` written in full, stays unit and number (`123 - 8 LANE`, `123 - 2 LOOP`).
+
+With a unit word:
+
+- **A pair that goes up before such a street is a range.** `SUITE 7 1 - 8 LANE` gives `1-8` on LANE.
+- **A pair that goes up before an avenue numbered 100 or more and one direction letter is a range,** outside Alberta and British Columbia or when the province is not seen. `APP 2 50 - 111 AVENUE O` in Blainville QC gives `50-111` on AVENUE O, and `SUITE 1 25 - 306 AVE E` with `FOOTHILLS, AB.` gives `25-306` on AVE E. Street numbers on Blainville's 100e to 111e avenues run from 1 to 110, so this is how an address there reads when it is written with a hyphen and a unit word. The same words are a real range on a lettered avenue (`SUITE 1 5-123 AVENUE N` in Saskatoon), and nothing on the line tells the two apart.
+- **A pair that goes down before an avenue named by a letter with no second direction is taken for a numbered avenue.** `APT 3 1400-1305 AVENUE S` in Ottawa gives number 1400 on 1305 AVENUE S. So does Avenue S South in Saskatoon written without its direction (`APT 3 512-110 AVENUE S`).
+- **A pair that goes down before a street named by a type word is a numbered street.** `APT 7 123-5 PARK` gives number 123 on 5 PARK.
+
+Either way:
+
+- **One direction written as two letters with a space keeps its first letter in the street name.** `10123 - 99 AVE N W` gives number 10123, name `99 AVE N` and direction W.
+- **A unit after the street is not found** when its value is a word (`10123 - 99 ST NW UNIT BSMT`), when its value is a letter that is also a direction (`1237 - 4 AVE S APT E` gives name `4 AVE S APT` and direction E, though `APT B` gives unit B), or when it is written with `#`, which the lexer drops (`10123 - 99 ST NW #500`). Only the start of a unit's value is looked at, so `10123 - 99 ST NW UNIT 4 MAIN FLOOR` is a numbered street with unit `4 MAIN FLOOR`.
+- **A street whose name is a unit word and a number** (`5-123 AVENUE BUREAU 4`) is taken for a numbered street with a unit.
+- **A direction with a period after two letters, or with one period inside, is not split from the name.** `10123 - 99 ST NW.` gives name `99 ST NW.`; `5-123 ST S.W` stays unit and number with name `ST S.W`.
+
+### Single-line addresses
+
+- **A unit with text after it joins the municipality:** `123 MAIN ST, APT204 BUZZER 1234, TORONTO ON`.
+- **A name before the street** (issue #95): `JOHN SMITH, 123 MAIN ST, TORONTO ON`.
+- **A unit and the region alone.** `APT A, TORONTO ON M5V 2Y7` puts the unit in the municipality; `APT 4, TORONTO ON M5V 2Y7` puts the whole line in the addressee and returns no province or postal code.
+- **A segment after a leading unit that does not start like a delivery line joins the municipality.** `2ND FLOOR, MAIN ST, TORONTO ON` gives unit 2 and municipality `MAIN ST TORONTO`.
