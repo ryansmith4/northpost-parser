@@ -42,6 +42,8 @@ If your change involves the ANTLR grammar (`src/main/antlr/CanadianAddress.g4`),
 - Add tests for new functionality
 - Run the full suite before submitting: `./gradlew build`
 - If you have ODA data available, validate with: `./gradlew cleanTest test -PodaBulk -PodaBulkOnly`
+- If you have NAR data available, validate with: `./gradlew cleanTest test -PnarBulk -PnarBulkOnly`
+- Neither dataset is in the repository. The README says where to download them and where to put them ([ODA](README.md#oda-bulk-validation), [NAR](README.md#nar-bulk-validation))
 
 ## Reporting Issues
 
