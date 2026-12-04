@@ -236,6 +236,8 @@ The parser can also be validated against the [Statistics Canada NAR](https://www
 
 **Setup:** Download a NAR zip from the link above, rename it to `NAR_YYYYMM.zip` (e.g., `NAR_202512.zip`), and place it in `nar-data/` at the project root. The zip contains CSVs organized by numeric province code (e.g., `Address_35.csv` = Ontario) which the test maps automatically. This directory is gitignored. If the directory or zip file is missing, the tests silently skip with no failures.
 
+The NAR figures in this README are for the December 2025 release (`NAR_202512`, 16,375,822 addresses tested). Statistics Canada publishes a new release about twice a year and keeps earlier ones available for download. Another release gives different counts, so download the December 2025 release to reproduce these figures, and compare two versions of the parser on the same file.
+
 ```bash
 # Validate against all provinces
 ./gradlew cleanTest test -PnarBulk -PnarBulkOnly
@@ -255,7 +257,7 @@ Reports are written to `build/reports/nar-bulk/`. Both ODA and NAR bulk tests ru
 
 Validated against **16.4 million** addresses across all 13 provinces/territories from the Statistics Canada [National Address Register (NAR)](https://www150.statcan.gc.ca/n1/pub/46-26-0002/462600022022001-eng.htm), and **9.6 million** from the [Open Database of Addresses (ODA)](https://www.statcan.gc.ca/en/lode/databases/oda). 100% parse success rate on both datasets.
 
-#### NAR Accuracy (16.4M addresses)
+#### NAR Accuracy (16.4M addresses, release `NAR_202512`)
 
 | Field | Accuracy | Notes |
 |-------|----------|-------|
