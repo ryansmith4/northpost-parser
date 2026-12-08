@@ -4114,5 +4114,125 @@ class AddressParserTest {
             assertThat(c.streetNumber()).isEmpty();
             assertThat(c.streetName()).isEqualTo("QUEEN");
         }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // A unit after a French street that puts the type first is not found (issue #100)
+                    "123 RUE PRINCIPALE APP 4           | MONTRÉAL QC H3B 1A1 |    | 123 | PRINCIPALE APP 4 | RUE |",
+                    // After the street, the first unit word takes everything after it as its value
+                    "123 QUEEN ST W SUITE 9 FLOOR 2     | TORONTO ON M5V 2Y7  | 9 FLOOR 2 | 123 | QUEEN | ST | W",
+                    // STE after a street-type word inside a French street name is read as a suite (issue #109)
+                    "3755 CH DE LA COTE STE CATHERINE   | MONTRÉAL QC H3T 1A1 | CATHERINE | 3755 | DE LA COTE | CH |",
+                    // Two unit words and a letter at the start of a street line give no unit and no street number
+                    "UNIT PH A 123 MAIN ST              | TORONTO ON M5V 2Y7  |    |     | PH A 123 MAIN | ST |",
+                    // On a line of its own, several unit words before a penthouse number are all passed over
+                    "123 MAIN ST / UNIT APT PH 4        | TORONTO ON M5V 2Y7  | PH4 | 123 | MAIN | ST |",
+                    // A telephone line with no unit word is read as a pair
+                    "123 MAIN ST / 555-1234             | TORONTO ON M5V 2Y7  | 555 | 1234 | MAIN | ST |",
+                    // Of two street lines the later is kept, but the earlier line's direction stays, and so does
+                    // its type when the later line gives none (issue #102)
+                    "100 KING ST W / 88 QUEEN E         | TORONTO ON M5V 2Y7  |    | 88  | QUEEN | ST | W",
+                    // A pair with letters is not read as a pair
+                    "1236A-1238A QUEEN ST               | TORONTO ON M5V 2Y7  |    | 1236A | 1238A QUEEN | ST |",
+                    // A street named AVENUE, LINE or STREET and written without its type (Avenue Rd) is taken
+                    // for a numbered street
+                    "5-123 AVENUE                       | TORONTO ON M5R 2E3  |    | 5   | 123 | AVENUE |",
+                    "5-123 LINE                         | TORONTO ON M5R 2E3  |    | 5   | 123 | LINE |",
+                    "5-123 STREET                       | TORONTO ON M5R 2E3  |    | 5   | 123 | STREET |",
+                    // An English street named by a direction and written type first (East St) is taken for a
+                    // numbered street
+                    "5-123 ST EAST                      | TORONTO ON M5V 2Y7  |    | 5   | 123 | ST | EAST",
+                    // A numbered street whose type is LOOP written in full stays unit and street number
+                    "123 - 2 LOOP                       | TORONTO ON M5V 2Y7  | 123 | 2  | LOOP | |",
+                    // One direction written as two letters with a space keeps its first letter in the street name
+                    "10123 - 99 AVE N W                 | EDMONTON AB T5J 0N3 |    | 10123 | 99 AVE N | | W",
+                    // Only the start of a unit's value is looked at, so the words after it stay in the unit
+                    "10123 - 99 ST NW UNIT 4 MAIN FLOOR | EDMONTON AB T5J 0N3 | 4 MAIN FLOOR | 10123 | 99 | ST | NW",
+                    // A street whose name is a unit word and a number is taken for a numbered street with a unit
+                    "5-123 AVENUE BUREAU 4              | MONTRÉAL QC H3B 1A1 | 4  | 5   | 123 | AVENUE |"
+                })
+        @DisplayName("Known limit: the examples in docs/units-and-hyphen-pairs.md that no other test reads")
+        void shouldStillReadDocumentedLimitExamplesAsDescribed(
+                String lines, String region, String unit, String number, String name, String type, String direction) {
+            assertStreetFields(lines, region, unit, number, name, type, direction);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // A unit after a French street is found when the name ends in a street-type word
+                    "123 RUE DE LA PLACE APP 4 | MONTRÉAL QC H3B 1A1   | 4   | 123  | DE LA PLACE | RUE |",
+                    // A unit of several letters is read in front of the street number
+                    "APT PHA 123 MAIN ST       | TORONTO ON M5V 2Y7    | PHA | 123  | MAIN | ST |",
+                    // Two unit words at the start of a street line, when the unit is itself a unit word and the
+                    // street name starts with a number
+                    "APT APT 14 15E AV         | TORONTO ON M5V 2Y7    | APT | 14   | 15E | AV |",
+                    // A unit after a numbered street written with a hyphen, when its value is a letter that is
+                    // not a direction
+                    "1237 - 4 AVE S APT B      | LETHBRIDGE AB T1J 0P1 | B   | 1237 | 4 | AVE | S"
+                })
+        @DisplayName("The examples given beside the known limits in docs/units-and-hyphen-pairs.md that read correctly")
+        void shouldReadExamplesGivenBesideKnownLimits(
+                String lines, String region, String unit, String number, String name, String type, String direction) {
+            assertStreetFields(lines, region, unit, number, name, type, direction);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // A telephone or buzzer line after the region line is taken for the region line (issue #94)
+                    "JOHN SMITH / 123 MAIN ST / TORONTO ON M5V 2Y7 / 416-555-1234 |   | 123 | MAIN | 416 - 555 - 1234 |",
+                    "JOHN SMITH / 123 MAIN ST / TORONTO ON M5V 2Y7 / BUZZER 1234  |   | 123 | MAIN | BUZZER 1234 |",
+                    // On a single line, a unit with text after it joins the municipality
+                    "123 MAIN ST, APT204 BUZZER 1234, TORONTO ON |   | 123 | MAIN | APT204 BUZZER 1234 TORONTO | ON",
+                    // On a single line, a name before the street joins the municipality with the street (issue #95)
+                    "JOHN SMITH, 123 MAIN ST, TORONTO ON |   |     |      | JOHN SMITH 123 MAIN ST TORONTO | ON",
+                    // On a single line, a street with no number after a leading unit joins the municipality
+                    "2ND FLOOR, MAIN ST, TORONTO ON      | 2 |     |      | MAIN ST TORONTO | ON"
+                })
+        @DisplayName(
+                "Known limit: the examples in docs/units-and-hyphen-pairs.md where text ends up in the municipality")
+        void shouldStillPutTextInMunicipalityAsDescribed(
+                String lines, String unit, String number, String name, String municipality, String province) {
+            var c = parser.parseAddress(lines.replace(" / ", "\n")).components();
+            assertThat(c.unitNumber()).isEqualTo(unit == null ? "" : unit);
+            assertThat(c.streetNumber()).isEqualTo(number == null ? "" : number);
+            assertThat(c.streetName()).isEqualTo(name == null ? "" : name);
+            assertThat(c.municipality()).isEqualTo(municipality);
+            assertThat(c.province()).isEqualTo(province == null ? "" : province);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // The later line is a street number and a numbered street
+                    "5-123 MAIN ST / 10123 - 99 ST NW / APT 4 | TORONTO ON M5V 2Y7 | 4 | 10123 | 99 | ST | NW",
+                    "5-123 MAIN ST / 123 - 8 LANE UNIT 5      | TORONTO ON M5V 2Y7 | 5 | 123 | 8 | LANE |",
+                    // The later line gives its street number straight after a unit word
+                    "5-123 MAIN / APT 394 QUEEN ST / APT 4     | TORONTO ON M5V 2Y7 | 4 | 394 | QUEEN | ST |"
+                })
+        @DisplayName("A later line's street number ends an earlier line's pair: a unit word does not bring its first"
+                + " number back")
+        void shouldForgetEarlierPairWhenLaterLineGivesStreetNumber(
+                String lines, String region, String unit, String number, String name, String type, String direction) {
+            assertStreetFields(lines, region, unit, number, name, type, direction);
+        }
+
+        /** Parses the lines (separated by " / ") above the region line and compares the unit and street fields. */
+        private void assertStreetFields(
+                String lines, String region, String unit, String number, String name, String type, String direction) {
+            var c = parser.parseAddress("JOHN SMITH\n" + lines.replace(" / ", "\n") + "\n" + region)
+                    .components();
+            assertThat(c.unitNumber()).isEqualTo(unit == null ? "" : unit);
+            assertThat(c.streetNumber()).isEqualTo(number == null ? "" : number);
+            assertThat(c.streetName()).isEqualTo(name == null ? "" : name);
+            assertThat(c.streetType()).isEqualTo(type == null ? "" : type);
+            assertThat(c.streetDirection()).isEqualTo(direction == null ? "" : direction);
+        }
     }
 }
