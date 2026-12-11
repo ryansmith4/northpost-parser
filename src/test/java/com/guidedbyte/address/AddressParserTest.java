@@ -3715,7 +3715,7 @@ class AddressParserTest {
                     "12 AV DU PARC STE BSMT     | MONTRÉAL QC H3T 1A1 | BSMT | 12   | DU PARC    | AV |",
                     "12 AV DU PARC STE PH       | MONTRÉAL QC H3T 1A1 | PH   | 12   | DU PARC    | AV |",
                     // Only STE is also Sainte: after another unit word a word is taken as the unit, as before
-                    "12 AV DU PARC UNIT ANNEX   | MONTRÉAL QC H3T 1A1 | ANNEX | 12  | DU PARC    | AV |"
+                    "12 AV DU PARC BUREAU DIRECTION | MONTRÉAL QC H3T 1A1 | DIRECTION | 12 | DU PARC | AV |"
                 })
         @DisplayName("STE before a unit value is a suite")
         void shouldReadSteBeforeUnitValueAsSuite(
