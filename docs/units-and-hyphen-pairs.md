@@ -48,7 +48,7 @@ A word is a value only after `APT`, `APARTMENT`, `UNIT`, `SUITE`, `APP` or `APPA
 
 Other words are not units: `APARTMENT THERAPY`, `SUITE DREAMS`, `STE ANNE`. The register also writes `SIDE` and `MAIN` with a compass letter (`MAINW`, 34 addresses); those are left out so that `MAINE` stays an ordinary word.
 
-After the street, `STE` before a name is Sainte and the street name goes on: `3755 CH DE LA COTE STE CATHERINE` has no unit, though `COTE` is a street-type word. `STE` is a suite there before a single letter, a value with a digit, one of the words above or another unit word (`STE B`, `STE 200`, `STE BSMT`, `STE PH`).
+After a street that puts its type first, `STE` before a name is Sainte and the street name goes on: `3755 CH DE LA COTE STE CATHERINE` has no unit, though `COTE` is a street-type word. `STE` is a suite there before a single letter, a value with a digit, one of the words above or another unit word (`STE B`, `STE 200`, `STE BSMT`, `STE PH`).
 
 ### Penthouse units keep `PH` (`unitAsRecorded`)
 
@@ -203,6 +203,7 @@ Each of these is what the parser does today. Every example here is read by a tes
   - after a street with no type: `123 BROADWAY UNIT 3`;
   - after a number that follows the type: `5-123 HIGHWAY 7 UNIT 3`.
 - **A floor written as an ordinal** is not found after the street (`123 QUEEN ST W 2ND FLOOR`) or in front of the street number (`2ND FLOOR 1236-1238 QUEEN PL N`).
+- **After a street that ends with its type, `STE` and a name is read as a suite.** `123 MAIN ST STE ANNE` gives unit `ANNE`. The words are not part of the street name either way; they are most often the city, written with no comma (issue #101).
 - **After the street, the first unit word takes everything after it as its value.** `123 QUEEN ST W FLOOR 2 SUITE 9` gives unit `2 SUITE 9`, and `123 QUEEN ST W SUITE 9 FLOOR 2` gives `9 FLOOR 2`.
 - **A unit word, its value, a hyphen with spaces and the street number** (issue #103). `UNIT 5 - 123 MAIN ST` gives no unit, number 5 and street name `123 MAIN`.
 - **A floor written alone with punctuation** (`14E. FLOOR` on its own line), or with a slash after a unit (`APP 4 14E / FLOOR`), replaces the street number.

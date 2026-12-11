@@ -2385,8 +2385,10 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                     }
                     valueFrom++;
                 }
-                if (isSainteBefore(words.get(valueFrom - 1), words.get(valueFrom))) {
-                    // "CH DE LA COTE STE CATHERINE": the street name goes on past the type word COTE
+                if (isFrenchStreetType(words.get(0).toUpperCase())
+                        && isSainteBefore(words.get(valueFrom - 1), words.get(valueFrom))) {
+                    // "CH DE LA COTE STE CATHERINE": the street puts its type first, so the type word COTE is
+                    // part of its name, and the name goes on
                     return 0;
                 }
                 // Collect remaining as unit number (could be "5", "5A", etc.)

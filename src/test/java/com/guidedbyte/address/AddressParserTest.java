@@ -3704,22 +3704,35 @@ class AddressParserTest {
                     // A period after the value stays, as after any unit word after the street
                     "123 MAIN ST STE B.         | TORONTO ON M5V 2Y7  | B.   | 123  | MAIN       | ST |",
                     "123 MAIN ST W STE 200      | TORONTO ON M5V 2Y7  | 200  | 123  | MAIN       | ST | W",
-                    // A word that units are known by, and another unit word
-                    "123 MAIN ST STE BSMT       | TORONTO ON M5V 2Y7  | BSMT | 123  | MAIN       | ST |",
-                    "123 MAIN ST STE PH         | TORONTO ON M5V 2Y7  | PH   | 123  | MAIN       | ST |",
                     "123 MAIN ST STE PH 4       | TORONTO ON M5V 2Y7  | PH4  | 123  | MAIN       | ST |",
                     "123 MAIN ST UNIT STE 5     | TORONTO ON M5V 2Y7  | 5    | 123  | MAIN       | ST |",
-                    // After a street-type word inside a French street name
+                    // After a street-type word inside a French street name: a number, a letter, a word that
+                    // units are known by, another unit word
                     "12 AV DU PARC STE 4        | MONTRÉAL QC H3T 1A1 | 4    | 12   | DU PARC    | AV |",
                     "3755 CH DE LA COTE STE 200 | MONTRÉAL QC H3T 1A1 | 200  | 3755 | DE LA COTE | CH |",
+                    "12 AV DU PARC STE B        | MONTRÉAL QC H3T 1A1 | B    | 12   | DU PARC    | AV |",
+                    "12 AV DU PARC STE B.       | MONTRÉAL QC H3T 1A1 | B.   | 12   | DU PARC    | AV |",
+                    "12 AV DU PARC STE BSMT     | MONTRÉAL QC H3T 1A1 | BSMT | 12   | DU PARC    | AV |",
+                    "12 AV DU PARC STE PH       | MONTRÉAL QC H3T 1A1 | PH   | 12   | DU PARC    | AV |",
                     // Only STE is also Sainte: after another unit word a word is taken as the unit, as before
-                    "100 KING ST W FLOOR MEZZANINE | TORONTO ON M5V 2Y7 | MEZZANINE | 100 | KING | ST | W",
-                    "123 MAIN ST UNIT ANNEX     | TORONTO ON M5V 2Y7  | ANNEX | 123 | MAIN       | ST |"
+                    "12 AV DU PARC UNIT ANNEX   | MONTRÉAL QC H3T 1A1 | ANNEX | 12  | DU PARC    | AV |"
                 })
         @DisplayName("STE before a unit value is a suite")
         void shouldReadSteBeforeUnitValueAsSuite(
                 String lines, String region, String unit, String number, String name, String type, String direction) {
             assertStreetFields(lines, region, unit, number, name, type, direction);
+        }
+
+        @Test
+        @DisplayName("Known limit: after a street that ends with its type, STE and a name is still read as a suite")
+        void shouldStillReadSteAndNameAsSuiteAfterStreetThatEndsWithType() {
+            // The words after MAIN ST are not the street name either way. They are most often the city, written
+            // with no comma (issue #101)
+            var c = parser.parseAddress("JOHN SMITH\n123 MAIN ST STE ANNE\nMB R5H 1A1")
+                    .components();
+            assertThat(c.unitNumber()).isEqualTo("ANNE");
+            assertThat(c.streetName()).isEqualTo("MAIN");
+            assertThat(c.streetType()).isEqualTo("ST");
         }
 
         @Test
