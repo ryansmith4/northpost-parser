@@ -1855,7 +1855,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         pairLineOfNumberedStreet = null;
         if (first == null) return;
         if (line != null && pairLineStreetName.equals(builder.build().streetName())) {
-            builder.streetNumber(first).streetName("").streetType("").streetDirection("");
+            // The name, the type and the direction are this line's already, and reading it again replaces all three
+            builder.streetNumber(first);
             interpretStreetTokens(line, 1);
         } else {
             builder.streetNumber(first + "-" + builder.build().streetNumber());
