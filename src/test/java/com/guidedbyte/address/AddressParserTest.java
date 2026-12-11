@@ -3711,7 +3711,10 @@ class AddressParserTest {
                     "123 MAIN ST UNIT STE 5     | TORONTO ON M5V 2Y7  | 5    | 123  | MAIN       | ST |",
                     // After a street-type word inside a French street name
                     "12 AV DU PARC STE 4        | MONTRÉAL QC H3T 1A1 | 4    | 12   | DU PARC    | AV |",
-                    "3755 CH DE LA COTE STE 200 | MONTRÉAL QC H3T 1A1 | 200  | 3755 | DE LA COTE | CH |"
+                    "3755 CH DE LA COTE STE 200 | MONTRÉAL QC H3T 1A1 | 200  | 3755 | DE LA COTE | CH |",
+                    // Only STE is also Sainte: after another unit word a word is taken as the unit, as before
+                    "100 KING ST W FLOOR MEZZANINE | TORONTO ON M5V 2Y7 | MEZZANINE | 100 | KING | ST | W",
+                    "123 MAIN ST UNIT ANNEX     | TORONTO ON M5V 2Y7  | ANNEX | 123 | MAIN       | ST |"
                 })
         @DisplayName("STE before a unit value is a suite")
         void shouldReadSteBeforeUnitValueAsSuite(

@@ -2437,7 +2437,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     private static boolean isSainteBefore(String unitWord, String next) {
         if (!stripPeriod(unitWord.toUpperCase()).equals("STE")) return false;
         String value = stripTrailingDots(next);
-        if (isSingleLetter(value) || value.chars().anyMatch(Character::isDigit)) return false;
+        if (value.chars().anyMatch(Character::isDigit)) return false;
+        // A single letter counts as a word that units are known by
         return !isUnitValueWord(value) && !isUnitDesignator(value.toUpperCase());
     }
 
