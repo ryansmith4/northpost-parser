@@ -2698,11 +2698,9 @@ class AddressParserTest {
             assertThat(c.streetName()).isEqualTo(name);
             assertThat(c.unitNumber()).isEqualTo(unit);
             assertThat(c.careOf()).isEmpty();
-            if (type != null) {
-                // With no type on the second line, the first line's type is left behind, as before
-                assertThat(c.streetType()).isEqualTo(type);
-                assertThat(c.streetDirection()).isEqualTo(direction == null ? "" : direction);
-            }
+            // The type and the direction are the second line's too, or empty when it gives none
+            assertThat(c.streetType()).isEqualTo(type == null ? "" : type);
+            assertThat(c.streetDirection()).isEqualTo(direction == null ? "" : direction);
         }
 
         @ParameterizedTest(name = "{0}")
@@ -3783,17 +3781,6 @@ class AddressParserTest {
         }
 
         @Test
-        @DisplayName("Known limit: of two street lines the later is kept, but the earlier line's direction stays")
-        void shouldStillKeepDirectionOfEarlierStreetLine() {
-            // As before #91 and on 1.1.0
-            var c = parser.parseAddress("JOHN SMITH\n100 KING ST W\n88 QUEEN ST E" + CITY_LINE)
-                    .components();
-            assertThat(c.streetNumber()).isEqualTo("88");
-            assertThat(c.streetName()).isEqualTo("QUEEN");
-            assertThat(c.streetDirection()).isEqualTo("W");
-        }
-
-        @Test
         @DisplayName("Known limit: a unit of several letters with text after it, above the street, goes to care-of")
         void shouldStillLoseUnitOfSeveralLettersWithTextAfterIt() {
             // Before #91 the parser returned unit PHA. A unit on a line of its own must be a number, a single letter,
@@ -4197,9 +4184,6 @@ class AddressParserTest {
                     "123 MAIN ST / UNIT APT PH 4        | TORONTO ON M5V 2Y7  | PH4 | 123 | MAIN | ST |",
                     // A telephone line with no unit word is read as a pair
                     "123 MAIN ST / 555-1234             | TORONTO ON M5V 2Y7  | 555 | 1234 | MAIN | ST |",
-                    // Of two street lines the later is kept, but the earlier line's direction stays, and so does
-                    // its type when the later line gives none (issue #102)
-                    "100 KING ST W / 88 QUEEN E         | TORONTO ON M5V 2Y7  |    | 88  | QUEEN | ST | W",
                     // A pair with letters is not read as a pair
                     "1236A-1238A QUEEN ST               | TORONTO ON M5V 2Y7  |    | 1236A | 1238A QUEEN | ST |",
                     // A street named AVENUE, LINE or STREET and written without its type (Avenue Rd) is taken
@@ -4286,6 +4270,128 @@ class AddressParserTest {
                 + " number back")
         void shouldForgetEarlierPairWhenLaterLineGivesStreetNumber(
                 String lines, String region, String unit, String number, String name, String type, String direction) {
+            assertStreetFields(lines, region, unit, number, name, type, direction);
+        }
+
+        /** Parses the lines (separated by " / ") above the region line and compares the unit and street fields. */
+        private void assertStreetFields(
+                String lines, String region, String unit, String number, String name, String type, String direction) {
+            var c = parser.parseAddress("JOHN SMITH\n" + lines.replace(" / ", "\n") + "\n" + region)
+                    .components();
+            assertThat(c.unitNumber()).isEqualTo(unit == null ? "" : unit);
+            assertThat(c.streetNumber()).isEqualTo(number == null ? "" : number);
+            assertThat(c.streetName()).isEqualTo(name == null ? "" : name);
+            assertThat(c.streetType()).isEqualTo(type == null ? "" : type);
+            assertThat(c.streetDirection()).isEqualTo(direction == null ? "" : direction);
+        }
+    }
+
+    @Nested
+    @DisplayName("Street Type And Direction Come From The Line That Gives The Street Name")
+    class StreetFieldsFromOneLineTests {
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // The later line has a direction of its own, or none, or no type
+                    "100 KING ST W / 88 QUEEN ST E           | TORONTO ON M5V 2Y7  |   | 88    | QUEEN    | ST  | E",
+                    "100 KING ST W / 88 QUEEN ST             | TORONTO ON M5V 2Y7  |   | 88    | QUEEN    | ST  |",
+                    "100 KING ST W / 88 QUEEN E              | TORONTO ON M5V 2Y7  |   | 88    | QUEEN    |     | E",
+                    "100 KING ST W / 88 BROADWAY             | TORONTO ON M5V 2Y7  |   | 88    | BROADWAY |     |",
+                    // Its direction is between the name and the type, or before a unit after the street
+                    "100 KING ST W / 88 QUEEN E ST           | TORONTO ON M5V 2Y7  |   | 88    | QUEEN    | ST  | E",
+                    "100 KING ST W / 88 MAIN DR NW APT 5     | CALGARY AB T2P 1J9  | 5 | 88    | MAIN     | DR  | NW",
+                    "100 KING ST W / 88 QUEEN ST APT 5       | TORONTO ON M5V 2Y7  | 5 | 88    | QUEEN    | ST  |",
+                    // It starts with its unit
+                    "APT 7 100 KING ST W / 5-123 MAIN ST     | TORONTO ON M5V 2Y7  | 5 | 123   | MAIN     | ST  |",
+                    "100 KING ST W / UNIT 4 250 QUEEN        | TORONTO ON M5V 2Y7  | 4 | 250   | QUEEN    |     |",
+                    "100 KING ST W / APT4 250 QUEEN          | TORONTO ON M5V 2Y7  | 4 | 250   | QUEEN    |     |",
+                    // It has two numbers with a hyphen, or follows a line that has
+                    "100 KING ST W / 10123 - 99 AVE / UNIT 4 | EDMONTON AB T5J 0N3 | 4 | 10123 | 99       | AVE |",
+                    "123 MAIN ST / 5-123 QUEEN / APT 4       | TORONTO ON M5V 2Y7  | 4 | 5-123 | QUEEN    |     |",
+                    "10123 - 99 ST NW / 88 QUEEN             | EDMONTON AB T5J 0N3 |   | 88    | QUEEN    |     |",
+                    // A French street, type first
+                    "100 RUE PRINCIPALE O / 88 CH DU LAC     | MONTRÉAL QC H3B 1A1 |   | 88    | DU LAC   | CH  |"
+                })
+        @DisplayName("Of two street lines the later gives the type and the direction, or they stay empty")
+        void shouldTakeTypeAndDirectionFromLaterStreetLine(
+                String lines, String region, String unit, String number, String name, String type, String direction) {
+            assertStreetFields(lines, region, unit, number, name, type, direction);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // A title that is also a street type (DR), with a surname that is also a direction
+                    "DR PETER NORTH / 123 MAIN ST W            | TORONTO ON M5V 2Y7   |      | 123       | MAIN     | ST | W",
+                    "DR PETER NORTH / 123 MAIN ST              | TORONTO ON M5V 2Y7   |      | 123       | MAIN     | ST |",
+                    // A direction as the first word of a name that has a street-type word
+                    "NORTH PARK HOLDINGS / 123 MAIN ST         | TORONTO ON M5V 2Y7   |      | 123       | MAIN     | ST |",
+                    "NORTH YORK MEDICAL CENTRE / 123 MAIN ST   | TORONTO ON M5V 2Y7   |      | 123       | MAIN     | ST |",
+                    // A surname that is also a street type, above a street written without a type
+                    "JANE LANE / 2200 KINGSWAY                 | VANCOUVER BC V5N 2T2 |      | 2200      | KINGSWAY |    |",
+                    // Above a street line whose pair is read again when the unit line is reached
+                    "NORTH PARK HOLDINGS / 1236-1238 QUEEN PL / RM 710D | TORONTO ON M5V 2Y7 | 710D | 1236-1238 | QUEEN | PL |"
+                })
+        @DisplayName(
+                "A name line with a direction or a street-type word, above the street, leaves neither on the street")
+        void shouldNotLeaveWordsOfNameLineOnStreet(
+                String lines, String region, String unit, String number, String name, String type, String direction) {
+            // Only the street is checked here. The name line itself is kept in no field (issue #121).
+            assertStreetFields(lines, region, unit, number, name, type, direction);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // Under a name line with a direction or a street-type word
+                    "DR PETER NORTH / MAIN STREET     | ELORA ON N0B 1S0   |  |     | MAIN        | STREET |",
+                    "JANE LANE / THE PARKWAY          | ELORA ON N0B 1S0   |  |     | THE PARKWAY |        |",
+                    // The same, with the street number on a line of its own
+                    "WEST PARK CENTRE / 123 / MAIN ST | TORONTO ON M5V 2Y7 |  | 123 | MAIN        | ST     |",
+                    // Two street lines, neither with a number
+                    "KING ST W / QUEEN ST E           | TORONTO ON M5V 2Y7 |  |     | QUEEN       | ST     | E",
+                    "KING ST W / QUEEN ST             | TORONTO ON M5V 2Y7 |  |     | QUEEN       | ST     |"
+                })
+        @DisplayName("A street line with no street number gives the type and the direction as well as the name")
+        void shouldTakeTypeAndDirectionFromStreetLineWithoutNumber(
+                String lines, String region, String unit, String number, String name, String type, String direction) {
+            assertStreetFields(lines, region, unit, number, name, type, direction);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "123 / MAIN ST W | TORONTO ON M5V 2Y7 |  | 123 | MAIN | ST | W",
+                    "MAIN ST W / 123 | TORONTO ON M5V 2Y7 |  | 123 | MAIN | ST | W"
+                })
+        @DisplayName("A street number on a line of its own leaves the street's type and direction alone")
+        void shouldKeepTypeAndDirectionBesideNumberOnItsOwnLine(
+                String lines, String region, String unit, String number, String name, String type, String direction) {
+            assertStreetFields(lines, region, unit, number, name, type, direction);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // A building
+                    "100 KING ST W / FIRST CANADIAN PLACE | TORONTO ON M5X 1A4 |  | 100 | FIRST CANADIAN | PLACE |",
+                    "100 KING ST W / THE BAY              | TORONTO ON M5X 1A4 |  | 100 | THE BAY        |       |",
+                    // A person
+                    "123 MAIN ST W / DR PETER NORTH       | TORONTO ON M5V 2Y7 |  | 123 | DR PETER       |       | NORTH",
+                    "123 MAIN ST / JANE LANE              | TORONTO ON M5V 2Y7 |  | 123 | JANE           | LANE  |"
+                })
+        @DisplayName(
+                "Known limit: a building or a name with a street-type word, below the street, replaces the street name")
+        void shouldStillReplaceStreetNameWithNameLineBelowStreet(
+                String lines, String region, String unit, String number, String name, String type, String direction) {
+            // Issue #121. The lower line is read as a street with no number, so the street number stays and the
+            // name, the type and the direction are the lower line's.
             assertStreetFields(lines, region, unit, number, name, type, direction);
         }
 
