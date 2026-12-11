@@ -2385,6 +2385,12 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                     }
                     valueFrom++;
                 }
+                if (isFrenchStreetType(words.get(0).toUpperCase())
+                        && isSainteBefore(words.get(valueFrom - 1), words.get(valueFrom))) {
+                    // "CH DE LA COTE STE CATHERINE": the street puts its type first, so the type word COTE is
+                    // part of its name, and the name goes on
+                    return 0;
+                }
                 // Collect remaining as unit number (could be "5", "5A", etc.)
                 StringBuilder unitNum = new StringBuilder();
                 for (int i = valueFrom; i < words.size(); i++) {
@@ -2423,6 +2429,19 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         }
 
         return 0;
+    }
+
+    /**
+     * True when {@code STE} is Sainte and not a suite, going by the word after it. After a suite comes a single letter,
+     * a value with a digit, a word that units are known by or another unit word ({@code STE B}, {@code STE 200},
+     * {@code STE 4B}, {@code STE BSMT}, {@code STE PH}). Any other word is a name: {@code STE CATHERINE}.
+     */
+    private static boolean isSainteBefore(String unitWord, String next) {
+        if (!stripPeriod(unitWord.toUpperCase()).equals("STE")) return false;
+        String value = stripTrailingDots(next);
+        if (value.chars().anyMatch(Character::isDigit)) return false;
+        // A single letter counts as a word that units are known by
+        return !isUnitValueWord(value) && !isUnitDesignator(value.toUpperCase());
     }
 
     /**
