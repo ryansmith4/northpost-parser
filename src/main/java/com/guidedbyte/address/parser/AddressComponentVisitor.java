@@ -2278,6 +2278,11 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
         if (words.isEmpty()) return;
 
+        // These words give the street name, so the type and the direction come from them too, or stay empty.
+        // An earlier line read as a street may have left its own: "100 KING ST W" then "88 QUEEN E" is 88 QUEEN
+        // with direction E and no type.
+        builder.streetType("").streetDirection("");
+
         // Direction detection: suffix preferred over prefix (suffix is unambiguously a direction,
         // while prefix letters like E/N/S/W are ambiguous — could be direction, unit, or street name abbreviation)
         String direction = null;
@@ -2327,7 +2332,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
         classifyStreetNameAndType(words);
 
-        // Don't overwrite a direction already set by extractTrailingUnit (e.g., "DR NW APT 5")
+        // A direction this line has already set is kept: the one before a unit after the street ("DR NW APT 5",
+        // from extractTrailingUnit) or between the name and the type ("KING W ST", from classifyStreetNameAndType)
         if (direction != null && !builder.build().hasStreetDirection()) {
             builder.streetDirection(direction);
         }
@@ -2542,6 +2548,11 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
         if (words.isEmpty()) return;
 
+        // As in interpretStreetTokens: the type and the direction come from the line that gives the street name.
+        // "DR PETER NORTH" above "MAIN STREET" must not leave NORTH on the street. The street number is left
+        // alone, because it may be on a line of its own ("123" then "MAIN ST W").
+        builder.streetType("").streetDirection("");
+
         // Direction detection: suffix preferred over prefix
         String direction = null;
         boolean hasPrefixDir =
@@ -2572,7 +2583,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         // Use shared disambiguation logic
         classifyStreetNameAndType(words);
 
-        // Don't overwrite a direction already set elsewhere
+        // A direction between the name and the type ("KING W ST", from classifyStreetNameAndType) is kept
         if (direction != null && !builder.build().hasStreetDirection()) {
             builder.streetDirection(direction);
         }
