@@ -54,15 +54,16 @@ A unit after the street is looked for after the last street-type word on the lin
 
 `STE` is read as Sainte when both of these hold:
 
-- **The type word before it is part of the name.** One of three things shows that:
-  - only French uses the word as a type (`COTE`, `RANG`, `CHEMIN`, `PARC`), and French puts the type before the name;
-  - the word follows `DE`, `DU`, `DES`, `LA`, `LE`, `LES`, `AU` or `AUX` (`CH DU MT STE ANNE`);
-  - the street starts with a French type and the word is one that streets are named with (`AV PARK STE ANNE`).
+- **The type word before it is part of a French name.** The word in front of the type word, or the line's first word, shows that:
+  - `DE`, `DU`, `DES`, `LA`, `LE`, `LES`, `AU` or `AUX` before any type word (`CH DU MT STE ANNE`, `3755 DE LA COTE STE CATHERINE`);
+  - a French ordinal before a type word French uses (`1ER RANG STE CÉCILE`, `1RE AV STE AGATHE`);
+  - `GRAND`, `PETIT`, `VIEUX`, `ANCIEN`, `HAUT`, `BAS`, `NOUVEAU` or the feminine of one of them, before a type word only French uses (`GRAND RANG STE CATHERINE`);
+  - a French type as the line's first word, when the type word is one that streets are named with (`AV PARK STE ANNE`, `CH COTE STE ANNE`).
 - **A name follows.** `STE` is still read as a unit word before a value with a digit, a single letter, one of the words in the list above or another unit word (`STE 200`, `STE B`, `STE BSMT`, `STE PH`).
 
-A street that ends with its type is not read this way, nor is `STE` after a direction or after another unit word: `1235 AVENUE RD STE PHA`, `12 AV DU PARC O STE RC` and `12 AV DU PARC UNIT STE RC` give units `PHA`, `RC` and `RC`.
+A street that ends with its type is not read this way, whether it is English (`1235 AVENUE RD STE PHA`, `100 GRAND AVE STE RC`) or French written name first (`135 SÉVIGNY RUE STE STH`). Nor is `STE` after a direction or after another unit word (`12 AV DU PARC O STE RC`, `12 AV DU PARC UNIT STE RC`). Each of these gives the word after `STE` as the unit.
 
-The register has 14 streets that get a false unit without this rule when they are written by hand, with `STE` and no hyphens (2,839 addresses). Eleven of them are read correctly (2,830 addresses); the other three are a known limit.
+The register has 14 streets that get a false unit without this rule when they are written by hand, with `STE` and no hyphens (2,839 addresses). All 14 are read with no unit.
 
 ### Penthouse units keep `PH` (`unitAsRecorded`)
 
@@ -219,7 +220,6 @@ Each of these is what the parser does today. Every example here is read by a tes
 - **A floor written as an ordinal** is not found after the street (`123 QUEEN ST W 2ND FLOOR`) or in front of the street number (`2ND FLOOR 1236-1238 QUEEN PL N`).
 - **After a street that ends with its type, `STE` and a name is read as a suite.** `123 MAIN ST STE ANNE` gives unit `ANNE`. The words are not part of the street; the parser cannot tell a suite known by a word from a city written with no comma.
 - **After a French street name, `STE` and a word that is a suite or a city joins the name.** A suite known by letters, or by a word that is not listed, gives no unit: `12 AV DU PARC STE PHA` gives street name `DU PARC STE PHA`, and `STE RC` and `STE NO 200` do the same. A city written with no comma joins the name too: `123 RUE DU PARC STE ADELE`.
-- **`STE` after an avenue with an ordinal in front is read as a suite.** `123 1RE AV STE AGATHE` gives unit `AGATHE`. `AV` is a type in English too, and nothing else on the line marks the street as French. The register has three such streets (9 addresses).
 - **After the street, the first unit word takes everything after it as its value.** `123 QUEEN ST W FLOOR 2 SUITE 9` gives unit `2 SUITE 9`, and `123 QUEEN ST W SUITE 9 FLOOR 2` gives `9 FLOOR 2`.
 - **A unit word, its value, a hyphen with spaces and the street number** (issue #103). `UNIT 5 - 123 MAIN ST` gives no unit, number 5 and street name `123 MAIN`.
 - **A floor written alone with punctuation** (`14E. FLOOR` on its own line), or with a slash after a unit (`APP 4 14E / FLOOR`), replaces the street number.

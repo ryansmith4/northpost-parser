@@ -2436,23 +2436,51 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     private static final Set<String> FRENCH_LINKING_WORDS = Set.of("DE", "DU", "DES", "LA", "LE", "LES", "AU", "AUX");
 
     /**
-     * True when the street-type word at {@code typeIdx} is part of the street's name and does not end the street, so
-     * that the name may go on after it. Any one of three things shows it:
+     * The French adjectives that are written in front of a street's type ({@code GRAND RANG}, {@code VIEUX CHEMIN}).
+     */
+    private static final Set<String> FRENCH_ADJECTIVES_BEFORE_TYPE = Set.of(
+            "GRAND",
+            "GRANDE",
+            "PETIT",
+            "PETITE",
+            "VIEUX",
+            "VIEILLE",
+            "ANCIEN",
+            "ANCIENNE",
+            "HAUT",
+            "HAUTE",
+            "BAS",
+            "BASSE",
+            "NOUVEAU",
+            "NOUVELLE");
+
+    /** A French ordinal: {@code 1ER}, {@code 1RE}, {@code 2E}, {@code 3EME}. */
+    private static final Pattern FRENCH_ORDINAL = Pattern.compile("\\d+(E|ER|RE|EME|ÈME|IEME|IÈME)");
+
+    /**
+     * True when the street-type word at {@code typeIdx} is part of a French street name and does not end the street, so
+     * that the name may go on after it. The word before it, or the line's first word, shows it:
      *
      * <ul>
-     *   <li>Only French uses the word as a type ({@code RANG}, {@code COTE}). French puts the type before the name, so
-     *       such a word never ends a street: {@code GRAND RANG STE CATHERINE}, {@code DE LA COTE STE CATHERINE}.
-     *   <li>The word follows a French linking word: {@code CH DU MT STE ANNE}, {@code CH DE LA POINTE STE ANNE}.
-     *   <li>The street starts with a French type and the word is one that streets are named with: {@code AV PARK STE
-     *       ANNE}.
+     *   <li>a French linking word before any type word: {@code CH DU MT STE ANNE}, {@code DE LA COTE STE CATHERINE};
+     *   <li>a French ordinal before a type word French uses: {@code 1ER RANG STE CECILE}, {@code 1RE AV STE AGATHE};
+     *   <li>a French adjective before a type word only French uses: {@code GRAND RANG STE CATHERINE}. {@code GRAND AVE}
+     *       is an English street that ends with its type;
+     *   <li>a French type as the line's first word, when the type word is one that streets are named with: {@code AV
+     *       PARK STE ANNE}, {@code CH COTE STE ANNE}.
      * </ul>
      *
-     * <p>{@code AVENUE RD}, {@code PARC AVE} and {@code COTE ST LUC RD} meet none of them and end with their type.
+     * <p>{@code AVENUE RD}, {@code PARC AVE}, {@code COTE ST LUC RD} and {@code SEVIGNY RUE} meet none of these and end
+     * with their type.
      */
     private static boolean isTypeWordInsideName(List<String> words, int typeIdx) {
         String typeWord = stripPeriod(words.get(typeIdx).toUpperCase());
-        if (STREET_TYPES_FR.contains(typeWord) && !STREET_TYPES_EN.contains(typeWord)) return true;
-        if (FRENCH_LINKING_WORDS.contains(words.get(typeIdx - 1).toUpperCase())) return true;
+        String before = words.get(typeIdx - 1).toUpperCase();
+        if (FRENCH_LINKING_WORDS.contains(before)) return true;
+        if (STREET_TYPES_FR.contains(typeWord)) {
+            if (FRENCH_ORDINAL.matcher(before).matches()) return true;
+            if (!STREET_TYPES_EN.contains(typeWord) && FRENCH_ADJECTIVES_BEFORE_TYPE.contains(before)) return true;
+        }
         return isFrenchStreetType(words.get(0).toUpperCase()) && TYPE_WORDS_USED_AS_NAMES.contains(typeWord);
     }
 

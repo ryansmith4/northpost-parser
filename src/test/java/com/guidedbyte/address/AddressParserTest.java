@@ -3669,11 +3669,14 @@ class AddressParserTest {
                     // A type word after DU or DE LA is part of the name, whatever the word
                     "123 CH DU MT STE ANNE                    | BEAUPRÉ QC G0A 1E0  |   | 123  | DU MT STE ANNE | CH |",
                     "123 CH DE LA POINTE STE ANNE             | SOREL-TRACY QC J3P 1A1 | | 123 | DE LA POINTE STE ANNE | CH |",
-                    // RANG and COTE are types only in French, which puts the type before the name. The register
-                    // records these streets as a name with no type
+                    // A French adjective or ordinal in front of the type. The register records these streets as a
+                    // name with no type
                     "123 GRAND RANG STE CATHERINE             | SAINT-CUTHBERT QC J0K 2C0 | | 123 | GRAND RANG STE CATHERINE | |",
                     "123 PETIT RANG STE CATHERINE             | SAINT-CUTHBERT QC J0K 2C0 | | 123 | PETIT RANG STE CATHERINE | |",
                     "123 1ER RANG STE CÉCILE                  | SAINT-CUTHBERT QC J0K 2C0 | | 123 | 1ER RANG STE CÉCILE | |",
+                    "123 1RE AV STE AGATHE                    | SAINT-CUTHBERT QC J0K 2C0 | | 123 | 1RE AV STE AGATHE | |",
+                    "123 VIEUX CHEMIN STE ANNE                | SAINT-CUTHBERT QC J0K 2C0 | | 123 | VIEUX CHEMIN STE ANNE | |",
+                    // The type left out
                     "3755 DE LA COTE STE CATHERINE            | MONTRÉAL QC H3T 1A1 |   | 3755 | DE LA COTE STE CATHERINE | |",
                     "123 GRAND RANG STE CATHERINE / APP 2     | SAINT-CUTHBERT QC J0K 2C0 | 2 | 123 | GRAND RANG STE CATHERINE | |",
                     "2-123 GRAND RANG STE CATHERINE           | SAINT-CUTHBERT QC J0K 2C0 | 2 | 123 | GRAND RANG STE CATHERINE | |",
@@ -3734,6 +3737,11 @@ class AddressParserTest {
                     "1235 AVENUE RD STE PHA     | TORONTO ON M5N 1A1  | PHA  | 1235 | AVENUE     | RD |",
                     "25 PROMENADE CIR STE PHB   | THORNHILL ON L4J 7Y3 | PHB | 25   | PROMENADE  | CIR |",
                     "5000 PARC AVE STE RC       | MONTRÉAL QC H2V 4G9 | RC   | 5000 | PARC       | AVE |",
+                    // A French street written name first ends with its type, and so does GRAND AVE
+                    "135 SÉVIGNY RUE STE STH    | QUÉBEC QC G1R 3Z2   | STH  | 135  | SÉVIGNY    | RUE |",
+                    "100 GRAND AVE STE RC       | TORONTO ON M5V 2Y7  | RC   | 100  | GRAND      | AVE |",
+                    // An ordinal before a type word French does not use
+                    "250 3E ST STE RC           | TORONTO ON M5V 2Y7  | RC   | 250  | 3E         | ST |",
                     // PARK is a word that streets are named with, but this street does not start with a type
                     "100 QUEENS PARK STE RC     | TORONTO ON M7A 1A1  | RC   | 100  | QUEENS     | PARK |",
                     // RD is not a word that streets are named with, so it ends the street
@@ -3772,17 +3780,6 @@ class AddressParserTest {
         void shouldStillReadSuiteOrCityAfterFrenchStreetNameAsSainte(
                 String lines, String region, String unit, String number, String name, String type, String direction) {
             assertStreetFields(lines, region, unit, number, name, type, direction);
-        }
-
-        @Test
-        @DisplayName("Known limit: STE after an avenue with an ordinal in front is read as a suite")
-        void shouldStillReadSteAsSuiteAfterAvenueWithOrdinalInFront() {
-            // AV is a type in English too, and nothing else on the line marks the street as French
-            var c = parser.parseAddress("JEAN TREMBLAY\n123 1RE AV STE AGATHE\nSAINTE-AGATHE-DES-MONTS QC J8C 1A1")
-                    .components();
-            assertThat(c.unitNumber()).isEqualTo("AGATHE");
-            assertThat(c.streetName()).isEqualTo("1RE");
-            assertThat(c.streetType()).isEqualTo("AV");
         }
 
         @Test
