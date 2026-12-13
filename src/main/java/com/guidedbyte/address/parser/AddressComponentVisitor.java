@@ -2374,6 +2374,13 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         if (afterType + 1 < words.size()) {
             String possibleDesignator = words.get(afterType).toUpperCase();
             if (isUnitDesignator(possibleDesignator)) {
+                if (directionFound == null
+                        && isTypeWordInsideName(words, streetTypeIdx)
+                        && isSteForSainte(possibleDesignator, words.get(afterType + 1))) {
+                    // "CH DE LA COTE STE CATHERINE": COTE is part of the street name, and the name goes on.
+                    // After a direction the name is over, so "AV DU PARC O STE ANNE" is not read this way.
+                    return 0;
+                }
                 int valueFrom = afterType + 1;
                 if (valueFrom + 1 < words.size()
                         && isUnitDesignator(words.get(valueFrom).toUpperCase())) {
@@ -2423,6 +2430,71 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         }
 
         return 0;
+    }
+
+    /** The French words that join a street's type to its name, or one part of the name to the next. */
+    private static final Set<String> FRENCH_LINKING_WORDS = Set.of("DE", "DU", "DES", "LA", "LE", "LES", "AU", "AUX");
+
+    /**
+     * The French adjectives that are written in front of a street's type ({@code GRAND RANG}, {@code VIEUX CHEMIN}).
+     */
+    private static final Set<String> FRENCH_ADJECTIVES_BEFORE_TYPE = Set.of(
+            "GRAND",
+            "GRANDE",
+            "PETIT",
+            "PETITE",
+            "VIEUX",
+            "VIEILLE",
+            "ANCIEN",
+            "ANCIENNE",
+            "HAUT",
+            "HAUTE",
+            "BAS",
+            "BASSE",
+            "NOUVEAU",
+            "NOUVELLE");
+
+    /** A French ordinal: {@code 1ER}, {@code 1RE}, {@code 2E}, {@code 3EME}. */
+    private static final Pattern FRENCH_ORDINAL = Pattern.compile("\\d+(E|ER|RE|EME|ÈME|IEME|IÈME)");
+
+    /**
+     * True when the street-type word at {@code typeIdx} is part of a French street name and does not end the street, so
+     * that the name may go on after it. The word before it, or the line's first word, shows it:
+     *
+     * <ul>
+     *   <li>a French linking word before any type word: {@code CH DU MT STE ANNE}, {@code DE LA COTE STE CATHERINE};
+     *   <li>a French ordinal before a type word French uses: {@code 1ER RANG STE CECILE}, {@code 1RE AV STE AGATHE};
+     *   <li>a French adjective before a type word only French uses: {@code GRAND RANG STE CATHERINE}. {@code GRAND AVE}
+     *       is an English street that ends with its type;
+     *   <li>a French type as the line's first word, when the type word is one that streets are named with: {@code AV
+     *       PARK STE ANNE}, {@code CH COTE STE ANNE}.
+     * </ul>
+     *
+     * <p>{@code AVENUE RD}, {@code PARC AVE}, {@code COTE ST LUC RD} and {@code SEVIGNY RUE} meet none of these and end
+     * with their type.
+     */
+    private static boolean isTypeWordInsideName(List<String> words, int typeIdx) {
+        String typeWord = stripPeriod(words.get(typeIdx).toUpperCase());
+        String before = words.get(typeIdx - 1).toUpperCase();
+        if (FRENCH_LINKING_WORDS.contains(before)) return true;
+        if (STREET_TYPES_FR.contains(typeWord)) {
+            if (FRENCH_ORDINAL.matcher(before).matches()) return true;
+            if (!STREET_TYPES_EN.contains(typeWord) && FRENCH_ADJECTIVES_BEFORE_TYPE.contains(before)) return true;
+        }
+        return isFrenchStreetType(words.get(0).toUpperCase()) && TYPE_WORDS_USED_AS_NAMES.contains(typeWord);
+    }
+
+    /**
+     * True when the unit word is {@code STE} and the word after it shows that it means Sainte and not suite. A suite is
+     * followed by a value with a digit, by a word that {@link #isUnitValueWord} accepts (a single letter is one) or by
+     * another unit word: {@code STE 200}, {@code STE 4B}, {@code STE B}, {@code STE BSMT}, {@code STE PH}. Any other
+     * word is a name: {@code STE CATHERINE}.
+     */
+    private static boolean isSteForSainte(String unitWord, String next) {
+        if (!stripPeriod(unitWord.toUpperCase()).equals("STE")) return false;
+        String value = stripTrailingDots(next);
+        if (value.chars().anyMatch(Character::isDigit)) return false;
+        return !isUnitValueWord(value) && !isUnitDesignator(value.toUpperCase());
     }
 
     /**

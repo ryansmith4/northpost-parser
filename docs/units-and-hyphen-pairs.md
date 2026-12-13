@@ -48,6 +48,23 @@ A word is a value only after `APT`, `APARTMENT`, `UNIT`, `SUITE`, `APP` or `APPA
 
 Other words are not units: `APARTMENT THERAPY`, `SUITE DREAMS`, `STE ANNE`. The register also writes `SIDE` and `MAIN` with a compass letter (`MAINW`, 34 addresses); those are left out so that `MAINE` stays an ordinary word.
 
+### `STE` on the street line: suite or Sainte (`isSteForSainte`, `isTypeWordInsideName`)
+
+A unit after the street is looked for after the last street-type word on the line. In a French street name that word can be part of the name, and `STE` after it is then Sainte: `3755 CH DE LA COTE STE CATHERINE` and `123 GRAND RANG STE CATHERINE` have no unit, and the name is kept whole.
+
+`STE` is read as Sainte when both of these hold:
+
+- **The type word before it is part of a French name.** The word in front of the type word, or the line's first word, shows that:
+  - `DE`, `DU`, `DES`, `LA`, `LE`, `LES`, `AU` or `AUX` before any type word (`CH DU MT STE ANNE`, `3755 DE LA COTE STE CATHERINE`);
+  - a French ordinal before a type word French uses (`1ER RANG STE CÉCILE`, `1RE AV STE AGATHE`);
+  - `GRAND`, `PETIT`, `VIEUX`, `ANCIEN`, `HAUT`, `BAS`, `NOUVEAU` or the feminine of one of them, before a type word only French uses (`GRAND RANG STE CATHERINE`);
+  - a French type as the line's first word, when the type word is one that streets are named with (`AV PARK STE ANNE`, `CH COTE STE ANNE`).
+- **A name follows.** `STE` is still read as a unit word before a value with a digit, a single letter, one of the words in the list above or another unit word (`STE 200`, `STE B`, `STE BSMT`, `STE PH`).
+
+A street that ends with its type is not read this way, whether it is English (`1235 AVENUE RD STE PHA`, `100 GRAND AVE STE RC`) or French written name first (`135 SÉVIGNY RUE STE STH`). Nor is `STE` after a direction or after another unit word (`12 AV DU PARC O STE RC`, `12 AV DU PARC UNIT STE RC`). Each of these gives the word after `STE` as the unit.
+
+The register has 14 streets that get a false unit without this rule when they are written by hand, with `STE` and no hyphens (2,839 addresses). All 14 are read with no unit.
+
 ### Penthouse units keep `PH` (`unitAsRecorded`)
 
 - A unit word is normally not part of the unit: `APT 12` gives 12. Penthouse 12 is a different unit from unit 12, so `PH 12`, `PH12`, `PH. 12` and `PENTHOUSE 12` all give `PH12`, on the street line or on a line of their own. The register writes penthouse units the same way (`PH04`).
@@ -197,12 +214,13 @@ Each of these is what the parser does today. Every example here is read by a tes
 - **A mixed line beside a street written without a type.** `2200 KINGSWAY` then `APT 3 BSMT` replaces the street.
 - **After the street only one unit word is passed over.** `123 MAIN ST UNIT APT PH 4` gives unit `PH 4`. On a line of its own the same words give `PH4`.
 - **A unit after the street is found only straight after a street-type word, other than the line's first word, and its direction.** So it is missed:
-  - after a French street that puts the type first: `123 RUE PRINCIPALE APP 4` gives street name `PRINCIPALE APP 4`, though `123 RUE DE LA PLACE APP 4` works because `PLACE` is a type (issue #100);
+  - after a French street that puts the type first: `123 RUE PRINCIPALE APP 4` gives street name `PRINCIPALE APP 4`, though `123 RUE DE LA PLACE APP 4` works because `PLACE` is a type (issue #100). A unit after a Sainte name is missed the same way: `3755 CH DE LA COTE STE CATHERINE APP 4` gives street name `DE LA COTE STE CATHERINE APP 4`;
   - after a street with no type: `123 BROADWAY UNIT 3`;
   - after a number that follows the type: `5-123 HIGHWAY 7 UNIT 3`.
 - **A floor written as an ordinal** is not found after the street (`123 QUEEN ST W 2ND FLOOR`) or in front of the street number (`2ND FLOOR 1236-1238 QUEEN PL N`).
+- **After a street that ends with its type, `STE` and a name is read as a suite.** `123 MAIN ST STE ANNE` gives unit `ANNE`. The words are not part of the street; the parser cannot tell a suite known by a word from a city written with no comma.
+- **After a French street name, `STE` and a word that is a suite or a city joins the name.** A suite known by letters, or by a word that is not listed, gives no unit: `12 AV DU PARC STE PHA` gives street name `DU PARC STE PHA`, and `STE RC` and `STE NO 200` do the same. After an ordinal or an adjective and a type the street loses its type as well: `2200 12E AVENUE STE STH` gives street name `12E AVENUE STE STH`. A city written with no comma joins the name too: `123 RUE DU PARC STE ADELE`.
 - **After the street, the first unit word takes everything after it as its value.** `123 QUEEN ST W FLOOR 2 SUITE 9` gives unit `2 SUITE 9`, and `123 QUEEN ST W SUITE 9 FLOOR 2` gives `9 FLOOR 2`.
-- **`STE` after a street-type word inside a French street name is read as a suite** (issue #109). `3755 CH DE LA COTE STE CATHERINE` gives unit `CATHERINE`. A building or floor word in front does not prevent it: `BLDG B 5000 CH DE LA COTE STE CATHERINE` gives `CATHERINE` too, because the search for a unit after the street runs behind a building word.
 - **A unit word, its value, a hyphen with spaces and the street number** (issue #103). `UNIT 5 - 123 MAIN ST` gives no unit, number 5 and street name `123 MAIN`.
 - **A floor written alone with punctuation** (`14E. FLOOR` on its own line), or with a slash after a unit (`APP 4 14E / FLOOR`), replaces the street number.
 - **A unit with a letter before the street number with a hyphen** (issue #93). `PH01-2511 BLOOR ST W` gives unit `PH01-2511` and no street number.

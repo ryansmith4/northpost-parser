@@ -3655,15 +3655,142 @@ class AddressParserTest {
             assertThat(c.streetType()).isEqualTo("ST");
         }
 
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // COTE and PARK are street-type words, so the search for a unit after the street starts there
+                    "3755 CH DE LA COTE STE CATHERINE         | MONTRÉAL QC H3T 1A1 |   | 3755 | DE LA COTE STE CATHERINE | CH |",
+                    "3755 CHEMIN DE LA CÔTE STE CATHERINE     | MONTRÉAL QC H3T 1A1 |   | 3755 | DE LA CÔTE STE CATHERINE | CHEMIN |",
+                    "3755 CH DE LA COTE STE. CATHERINE        | MONTRÉAL QC H3T 1A1 |   | 3755 | DE LA COTE STE. CATHERINE | CH |",
+                    "3755 CH DE LA COTE STE CATHERINE O       | MONTRÉAL QC H3T 1A1 |   | 3755 | DE LA COTE STE CATHERINE | CH | O",
+                    "12 AV PARK STE ANNE                      | MONTRÉAL QC H3T 1A1 |   | 12   | PARK STE ANNE | AV |",
+                    "45 MONTEE DU PARC STE ROSE               | LAVAL QC H7L 1A1    |   | 45   | DU PARC STE ROSE | MONTEE |",
+                    // A type word after DU or DE LA is part of the name, whatever the word
+                    "123 CH DU MT STE ANNE                    | BEAUPRÉ QC G0A 1E0  |   | 123  | DU MT STE ANNE | CH |",
+                    "123 CH DE LA POINTE STE ANNE             | SOREL-TRACY QC J3P 1A1 | | 123 | DE LA POINTE STE ANNE | CH |",
+                    // A French adjective or ordinal in front of the type. The register records these streets as a
+                    // name with no type
+                    "123 GRAND RANG STE CATHERINE             | SAINT-CUTHBERT QC J0K 2C0 | | 123 | GRAND RANG STE CATHERINE | |",
+                    "123 PETIT RANG STE CATHERINE             | SAINT-CUTHBERT QC J0K 2C0 | | 123 | PETIT RANG STE CATHERINE | |",
+                    "123 1ER RANG STE CÉCILE                  | SAINT-CUTHBERT QC J0K 2C0 | | 123 | 1ER RANG STE CÉCILE | |",
+                    "123 1RE AV STE AGATHE                    | SAINT-CUTHBERT QC J0K 2C0 | | 123 | 1RE AV STE AGATHE | |",
+                    "123 VIEUX CHEMIN STE ANNE                | SAINT-CUTHBERT QC J0K 2C0 | | 123 | VIEUX CHEMIN STE ANNE | |",
+                    // The type left out
+                    "3755 DE LA COTE STE CATHERINE            | MONTRÉAL QC H3T 1A1 |   | 3755 | DE LA COTE STE CATHERINE | |",
+                    "123 GRAND RANG STE CATHERINE / APP 2     | SAINT-CUTHBERT QC J0K 2C0 | 2 | 123 | GRAND RANG STE CATHERINE | |",
+                    "2-123 GRAND RANG STE CATHERINE           | SAINT-CUTHBERT QC J0K 2C0 | 2 | 123 | GRAND RANG STE CATHERINE | |",
+                    // The unit written elsewhere is the unit
+                    "3755 CH DE LA COTE STE CATHERINE / APP 4 | MONTRÉAL QC H3T 1A1 | 4 | 3755 | DE LA COTE STE CATHERINE | CH |",
+                    "APP 4 / 3755 CH DE LA COTE STE CATHERINE | MONTRÉAL QC H3T 1A1 | 4 | 3755 | DE LA COTE STE CATHERINE | CH |",
+                    "4-3755 CH DE LA COTE STE CATHERINE       | MONTRÉAL QC H3T 1A1 | 4 | 3755 | DE LA COTE STE CATHERINE | CH |",
+                    // A building or a floor in front of the street number
+                    "BLDG B 5000 CH DE LA COTE STE CATHERINE  | MONTRÉAL QC H3T 1A1 | B | 5000 | DE LA COTE STE CATHERINE | CH |",
+                    "FLOOR 2 5000 CH DE LA COTE STE CATHERINE | MONTRÉAL QC H3T 1A1 | 2 | 5000 | DE LA COTE STE CATHERINE | CH |"
+                })
+        @DisplayName("STE before a name is Sainte after a street-type word that is part of a French street name")
+        void shouldReadSteBeforeNameAsSainte(
+                String lines, String region, String unit, String number, String name, String type, String direction) {
+            assertStreetFields(lines, region, unit, number, name, type, direction);
+        }
+
         @Test
-        @DisplayName("Known limit: STE inside a French street name is read as a suite, also behind a building word")
-        void shouldStillReadSteInStreetNameAsSuiteBehindBuildingWord() {
-            // Issue #109: without the building word every version returns unit CATHERINE. Before #91 the parser
-            // returned unit B here, because a building word in front stopped the search for a unit after the street.
-            var c = parser.parseAddress("JOHN SMITH\nBLDG B 5000 CH DE LA COTE STE CATHERINE\nMONTRÉAL QC H3T 1A1")
+        @DisplayName("STE before a name is Sainte on a single line with commas")
+        void shouldReadSteBeforeNameAsSainteOnSingleLine() {
+            var c = parser.parseAddress("3755 CH DE LA COTE STE CATHERINE, APP 4, MONTRÉAL QC H3T 1A1")
                     .components();
-            assertThat(c.unitNumber()).isEqualTo("CATHERINE");
-            assertThat(c.streetName()).isEqualTo("DE LA COTE");
+            assertThat(c.unitNumber()).isEqualTo("4");
+            assertThat(c.streetNumber()).isEqualTo("3755");
+            assertThat(c.streetName()).isEqualTo("DE LA COTE STE CATHERINE");
+            assertThat(c.streetType()).isEqualTo("CH");
+            assertThat(c.municipality()).isEqualTo("MONTRÉAL");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "123 MAIN ST STE 200        | TORONTO ON M5V 2Y7  | 200  | 123  | MAIN       | ST |",
+                    "123 MAIN ST STE. 200       | TORONTO ON M5V 2Y7  | 200  | 123  | MAIN       | ST |",
+                    "123 MAIN ST STE200         | TORONTO ON M5V 2Y7  | 200  | 123  | MAIN       | ST |",
+                    "123 MAIN ST STE B          | TORONTO ON M5V 2Y7  | B    | 123  | MAIN       | ST |",
+                    "123 MAIN ST STE 4B         | TORONTO ON M5V 2Y7  | 4B   | 123  | MAIN       | ST |",
+                    // A period after a letter stays, as after APT
+                    "123 MAIN ST STE B.         | TORONTO ON M5V 2Y7  | B.   | 123  | MAIN       | ST |",
+                    "123 MAIN ST W STE 200      | TORONTO ON M5V 2Y7  | 200  | 123  | MAIN       | ST | W",
+                    "123 MAIN ST STE PH 4       | TORONTO ON M5V 2Y7  | PH4  | 123  | MAIN       | ST |",
+                    "123 MAIN ST UNIT STE 5     | TORONTO ON M5V 2Y7  | 5    | 123  | MAIN       | ST |",
+                    // After a street-type word inside a French street name: a number, a letter, a word that
+                    // units are known by, another unit word
+                    "12 AV DU PARC STE 4        | MONTRÉAL QC H3T 1A1 | 4    | 12   | DU PARC    | AV |",
+                    "3755 CH DE LA COTE STE 200 | MONTRÉAL QC H3T 1A1 | 200  | 3755 | DE LA COTE | CH |",
+                    "12 AV DU PARC STE B        | MONTRÉAL QC H3T 1A1 | B    | 12   | DU PARC    | AV |",
+                    "12 AV DU PARC STE B.       | MONTRÉAL QC H3T 1A1 | B.   | 12   | DU PARC    | AV |",
+                    "12 AV DU PARC STE BSMT     | MONTRÉAL QC H3T 1A1 | BSMT | 12   | DU PARC    | AV |",
+                    "12 AV DU PARC STE PH       | MONTRÉAL QC H3T 1A1 | PH   | 12   | DU PARC    | AV |",
+                    // Only STE is also Sainte: after another unit word a word is taken as the unit
+                    "12 AV DU PARC BUREAU DIRECTION | MONTRÉAL QC H3T 1A1 | DIRECTION | 12 | DU PARC | AV |",
+                    // After a direction the street name is over, and so it is with another unit word in front
+                    "12 AV DU PARC O STE RC     | MONTRÉAL QC H3T 1A1 | RC   | 12   | DU PARC    | AV | O",
+                    "12 AV DU PARC UNIT STE RC  | MONTRÉAL QC H3T 1A1 | RC   | 12   | DU PARC    | AV |",
+                    // An English street that starts with a word French uses as a type ends with its type
+                    "1235 AVENUE RD STE PHA     | TORONTO ON M5N 1A1  | PHA  | 1235 | AVENUE     | RD |",
+                    "25 PROMENADE CIR STE PHB   | THORNHILL ON L4J 7Y3 | PHB | 25   | PROMENADE  | CIR |",
+                    "5000 PARC AVE STE RC       | MONTRÉAL QC H2V 4G9 | RC   | 5000 | PARC       | AVE |",
+                    // A French street written name first ends with its type, and so does GRAND AVE
+                    "135 SÉVIGNY RUE STE STH    | QUÉBEC QC G1R 3Z2   | STH  | 135  | SÉVIGNY    | RUE |",
+                    "100 GRAND AVE STE RC       | TORONTO ON M5V 2Y7  | RC   | 100  | GRAND      | AVE |",
+                    // An ordinal before a type word French does not use
+                    "250 3E ST STE RC           | TORONTO ON M5V 2Y7  | RC   | 250  | 3E         | ST |",
+                    // PARK is a word that streets are named with, but this street does not start with a type
+                    "100 QUEENS PARK STE RC     | TORONTO ON M7A 1A1  | RC   | 100  | QUEENS     | PARK |",
+                    // RD is not a word that streets are named with, so it ends the street
+                    "6900 CH DE LIESSE RD STE RC | MONTRÉAL QC H4T 2A7 | RC  | 6900 | DE LIESSE RD | CH |"
+                })
+        @DisplayName("STE before a unit value is a suite")
+        void shouldReadSteBeforeUnitValueAsSuite(
+                String lines, String region, String unit, String number, String name, String type, String direction) {
+            assertStreetFields(lines, region, unit, number, name, type, direction);
+        }
+
+        @Test
+        @DisplayName("Known limit: after a street that ends with its type, STE and a name is read as a suite")
+        void shouldStillReadSteAndNameAsSuiteAfterStreetThatEndsWithType() {
+            // The words after MAIN ST are not part of the street. The parser cannot tell a suite known by a word
+            // from a city written with no comma
+            var c = parser.parseAddress("JOHN SMITH\n123 MAIN ST STE ANNE\nMB R5H 1A1")
+                    .components();
+            assertThat(c.unitNumber()).isEqualTo("ANNE");
+            assertThat(c.streetName()).isEqualTo("MAIN");
+            assertThat(c.streetType()).isEqualTo("ST");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // A suite known by letters, or by a word that is not listed, gives no unit
+                    "12 AV DU PARC STE PHA      | MONTRÉAL QC H3T 1A1 |   | 12  | DU PARC STE PHA    | AV |",
+                    "12 AV DU PARC STE RC       | MONTRÉAL QC H3T 1A1 |   | 12  | DU PARC STE RC     | AV |",
+                    "12 AV DU PARC STE NO 200   | MONTRÉAL QC H3T 1A1 |   | 12  | DU PARC STE NO 200 | AV |",
+                    // After an ordinal and a type the street loses its type as well
+                    "2200 12E AVENUE STE STH    | MONTRÉAL QC H1T 1A1 |   | 2200 | 12E AVENUE STE STH | |",
+                    // A city written with no comma joins the street name
+                    "123 RUE DU PARC STE ADELE  | QC J8B 1A1          |   | 123 | DU PARC STE ADELE  | RUE |"
+                })
+        @DisplayName("Known limit: after a French street name, STE and a word that is a suite or a city joins the name")
+        void shouldStillReadSuiteOrCityAfterFrenchStreetNameAsSainte(
+                String lines, String region, String unit, String number, String name, String type, String direction) {
+            assertStreetFields(lines, region, unit, number, name, type, direction);
+        }
+
+        @Test
+        @DisplayName("Known limit: a unit after STE and a name is not found, as after most French streets (issue #100)")
+        void shouldStillMissUnitAfterSainteName() {
+            var c = parser.parseAddress("JOHN SMITH\n3755 CH DE LA COTE STE CATHERINE APP 4\nMONTRÉAL QC H3T 1A1")
+                    .components();
+            assertThat(c.unitNumber()).isEmpty();
+            assertThat(c.streetName()).isEqualTo("DE LA COTE STE CATHERINE APP 4");
         }
 
         @Test
@@ -4176,8 +4303,6 @@ class AddressParserTest {
                     "123 RUE PRINCIPALE APP 4           | MONTRÉAL QC H3B 1A1 |    | 123 | PRINCIPALE APP 4 | RUE |",
                     // After the street, the first unit word takes everything after it as its value
                     "123 QUEEN ST W SUITE 9 FLOOR 2     | TORONTO ON M5V 2Y7  | 9 FLOOR 2 | 123 | QUEEN | ST | W",
-                    // STE after a street-type word inside a French street name is read as a suite (issue #109)
-                    "3755 CH DE LA COTE STE CATHERINE   | MONTRÉAL QC H3T 1A1 | CATHERINE | 3755 | DE LA COTE | CH |",
                     // Two unit words and a letter at the start of a street line give no unit and no street number
                     "UNIT PH A 123 MAIN ST              | TORONTO ON M5V 2Y7  |    |     | PH A 123 MAIN | ST |",
                     // On a line of its own, several unit words before a penthouse number are all passed over
