@@ -3773,6 +3773,8 @@ class AddressParserTest {
                     "12 AV DU PARC STE PHA      | MONTRÉAL QC H3T 1A1 |   | 12  | DU PARC STE PHA    | AV |",
                     "12 AV DU PARC STE RC       | MONTRÉAL QC H3T 1A1 |   | 12  | DU PARC STE RC     | AV |",
                     "12 AV DU PARC STE NO 200   | MONTRÉAL QC H3T 1A1 |   | 12  | DU PARC STE NO 200 | AV |",
+                    // After an ordinal and a type the street loses its type as well
+                    "2200 12E AVENUE STE STH    | MONTRÉAL QC H1T 1A1 |   | 2200 | 12E AVENUE STE STH | |",
                     // A city written with no comma joins the street name
                     "123 RUE DU PARC STE ADELE  | QC J8B 1A1          |   | 123 | DU PARC STE ADELE  | RUE |"
                 })
