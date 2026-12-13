@@ -2374,6 +2374,13 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         if (afterType + 1 < words.size()) {
             String possibleDesignator = words.get(afterType).toUpperCase();
             if (isUnitDesignator(possibleDesignator)) {
+                if (directionFound == null
+                        && isTypeWordInsideName(words, streetTypeIdx)
+                        && isSteForSainte(possibleDesignator, words.get(afterType + 1))) {
+                    // "CH DE LA COTE STE CATHERINE": COTE is part of the street name, and the name goes on.
+                    // After a direction the name is over, so "AV DU PARC O STE ANNE" is not read this way.
+                    return 0;
+                }
                 int valueFrom = afterType + 1;
                 if (valueFrom + 1 < words.size()
                         && isUnitDesignator(words.get(valueFrom).toUpperCase())) {
@@ -2384,12 +2391,6 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                         possibleDesignator = words.get(valueFrom).toUpperCase();
                     }
                     valueFrom++;
-                }
-                if (isFrenchStreetType(words.get(0).toUpperCase())
-                        && isSainteBefore(words.get(valueFrom - 1), words.get(valueFrom))) {
-                    // "CH DE LA COTE STE CATHERINE": the street puts its type first, so the type word COTE is
-                    // part of its name, and the name goes on
-                    return 0;
                 }
                 // Collect remaining as unit number (could be "5", "5A", etc.)
                 StringBuilder unitNum = new StringBuilder();
@@ -2431,16 +2432,40 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         return 0;
     }
 
+    /** The French words that join a street's type to its name, or one part of the name to the next. */
+    private static final Set<String> FRENCH_LINKING_WORDS = Set.of("DE", "DU", "DES", "LA", "LE", "LES", "AU", "AUX");
+
     /**
-     * True when {@code STE} is Sainte and not a suite, going by the word after it. After a suite comes a single letter,
-     * a value with a digit, a word that units are known by or another unit word ({@code STE B}, {@code STE 200},
-     * {@code STE 4B}, {@code STE BSMT}, {@code STE PH}). Any other word is a name: {@code STE CATHERINE}.
+     * True when the street-type word at {@code typeIdx} is part of the street's name and does not end the street, so
+     * that the name may go on after it. Any one of three things shows it:
+     *
+     * <ul>
+     *   <li>Only French uses the word as a type ({@code RANG}, {@code COTE}). French puts the type before the name, so
+     *       such a word never ends a street: {@code GRAND RANG STE CATHERINE}, {@code DE LA COTE STE CATHERINE}.
+     *   <li>The word follows a French linking word: {@code CH DU MT STE ANNE}, {@code CH DE LA POINTE STE ANNE}.
+     *   <li>The street starts with a French type and the word is one that streets are named with: {@code AV PARK STE
+     *       ANNE}.
+     * </ul>
+     *
+     * <p>{@code AVENUE RD}, {@code PARC AVE} and {@code COTE ST LUC RD} meet none of them and end with their type.
      */
-    private static boolean isSainteBefore(String unitWord, String next) {
+    private static boolean isTypeWordInsideName(List<String> words, int typeIdx) {
+        String typeWord = stripPeriod(words.get(typeIdx).toUpperCase());
+        if (STREET_TYPES_FR.contains(typeWord) && !STREET_TYPES_EN.contains(typeWord)) return true;
+        if (FRENCH_LINKING_WORDS.contains(words.get(typeIdx - 1).toUpperCase())) return true;
+        return isFrenchStreetType(words.get(0).toUpperCase()) && TYPE_WORDS_USED_AS_NAMES.contains(typeWord);
+    }
+
+    /**
+     * True when the unit word is {@code STE} and the word after it shows that it means Sainte and not suite. A suite is
+     * followed by a value with a digit, by a word that {@link #isUnitValueWord} accepts (a single letter is one) or by
+     * another unit word: {@code STE 200}, {@code STE 4B}, {@code STE B}, {@code STE BSMT}, {@code STE PH}. Any other
+     * word is a name: {@code STE CATHERINE}.
+     */
+    private static boolean isSteForSainte(String unitWord, String next) {
         if (!stripPeriod(unitWord.toUpperCase()).equals("STE")) return false;
         String value = stripTrailingDots(next);
         if (value.chars().anyMatch(Character::isDigit)) return false;
-        // A single letter counts as a word that units are known by
         return !isUnitValueWord(value) && !isUnitDesignator(value.toUpperCase());
     }
 
