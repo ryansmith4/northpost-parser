@@ -4244,21 +4244,49 @@ class AddressParserTest {
         @CsvSource(
                 delimiter = '|',
                 value = {
-                    // After the street, a unit with text the unit-line reader does not accept takes all of it
+                    // After the street, a unit followed by text that a unit-only line cannot hold takes all of it
                     "123 MAIN ST APT 4 BUZZER 12        | TORONTO ON M5V 2Y7  | 4 BUZZER 12 | 123 | MAIN | ST |",
                     "123 MAIN ST APT PHA 2ND FLOOR      | TORONTO ON M5V 2Y7  | PHA 2ND FLOOR | 123 | MAIN | ST |",
-                    // A street with no type whose last word is a unit word loses that word to the unit
-                    "123 CLOCK TOWER APT 4              | TORONTO ON M5V 2Y7  | 4  | 123 | CLOCK | |",
-                    // A direction letter after a building word is the unit, also when the street is written
-                    // type first and TOWER is its name
-                    "123 ST TOWER N                     | TORONTO ON M5V 2Y7  | N  | 123 | ST | |",
-                    // A street that is only a type word, with a unit after it
-                    "123 AVENUE APT 4                   | TORONTO ON M5V 2Y7  |    | 123 | APT 4 | AVENUE |",
-                    // After a street with no type such a unit is not found, nor is a unit of several letters
+                    // A unit joined to its word drops the text
+                    "123 MAIN ST APT5 BUZZER 12         | TORONTO ON M5V 2Y7  | 5  | 123 | MAIN | ST |",
+                    // After a street with no type, or with its type first, such a unit is not found. Nor is a unit
+                    // of several letters, or a penthouse word before a value that starts with PH
                     "123 BROADWAY APT 4 BUZZER 12       | TORONTO ON M5V 2Y7  |    | 123 | BROADWAY APT 4 BUZZER 12 | |",
+                    "123 RUE PRINCIPALE APP 4 SONNETTE 12 | MONTRÉAL QC H3B 1A1 |  | 123 | PRINCIPALE APP 4 SONNETTE 12 | RUE |",
                     "123 BROADWAY APT PHA               | TORONTO ON M5V 2Y7  |    | 123 | BROADWAY APT PHA | |",
+                    "2200 KINGSWAY PENTHOUSE PH2        | TORONTO ON M5V 2Y7  |    | 2200 | KINGSWAY PENTHOUSE PH2 | |",
+                    // A second unit after the text is taken, and the first stays in the street name
+                    "2200 KINGSWAY APT 4 BUZZER 12 SUITE 9 | TORONTO ON M5V 2Y7 | 9 | 2200 | KINGSWAY APT 4 BUZZER 12 | |",
                     // Nor is it found when the line starts with a unit, which is kept
                     "APT 5 123 MAIN ST SUITE 9 BUZZER 12 | TORONTO ON M5V 2Y7 | 5  | 123 | MAIN ST SUITE 9 BUZZER 12 | |",
+                    // A direction in full after the unit, after a street with no type
+                    "11580 HIGHWAY 7 UNIT 4 NORTH       | TORONTO ON M5V 2Y7  |    | 11580 | HIGHWAY 7 UNIT 4 | | NORTH",
+                    // Words between the street and the unit stay in the street name, which loses its type
+                    "123 MAIN ST REAR APT 4             | TORONTO ON M5V 2Y7  | 4  | 123 | MAIN ST REAR | |",
+                    "123 MAIN ST 2ND FLOOR W            | TORONTO ON M5V 2Y7  | W  | 123 | MAIN ST 2ND | |",
+                    // A street that does not end with its type and whose last word is a unit word loses that word
+                    // when a value follows it: a direction letter or a number
+                    "123 CLOCK TOWER N                  | TORONTO ON M5V 2Y7  | N  | 123 | CLOCK | |",
+                    "123 CLOCK TOWER 2                  | TORONTO ON M5V 2Y7  | 2  | 123 | CLOCK | |",
+                    "123 RUE DU VIEUX BUREAU O          | MONTRÉAL QC H3B 1A1 | O  | 123 | DU VIEUX | RUE |",
+                    // The same when an English street named by a unit word is written type first
+                    "123 ST TOWER N                     | TORONTO ON M5V 2Y7  | N  | 123 | ST | |",
+                    // TOWER, OFFICE, PORTE, BUREAU or BUILDING with no value, in front of a unit, joins a street
+                    // name that does not end with its type, a direction, a number, a comma or a hyphen
+                    "123 RUE SAINT-DENIS PORTE APP 4    | MONTRÉAL QC H3B 1A1 | 4  | 123 | SAINT-DENIS PORTE | RUE |",
+                    "2200 KINGSWAY TOWER SUITE 9        | TORONTO ON M5V 2Y7  | 9  | 2200 | KINGSWAY TOWER | |",
+                    // A floor word with no number, after a street that ends in a number, takes that number
+                    "11580 HIGHWAY 7 FLOOR              | TORONTO ON M5V 2Y7  | 7  | 11580 | HIGHWAY | |",
+                    // A street that is only a type word, with a unit after it
+                    "123 AVENUE APT 4                   | TORONTO ON M5V 2Y7  |    | 123 | APT 4 | AVENUE |",
+                    "123 AVENUE - APT 4                 | TORONTO ON M5V 2Y7  |    | 123 | - APT 4 | AVENUE |",
+                    // The street number on a line of its own: the unit after the street is not read
+                    "123 / MAIN ST APT 4                | TORONTO ON M5V 2Y7  |    | 123 | MAIN ST APT 4 | |",
+                    // Of two street lines that each have a unit after the street, the earlier line's unit stays. A
+                    // name that starts with a number and ends with a unit is read as the earlier street line
+                    "100 KING ST W SUITE 500 / 88 QUEEN ST E APT 4 | TORONTO ON M5V 2Y7 | 500 | 88 | QUEEN | ST | E",
+                    "2200 KINGSWAY APT 4 / 123 MAIN ST SUITE 500 | TORONTO ON M5V 2Y7 | 4 | 123 | MAIN | ST |",
+                    "1234567 ONTARIO INC SUITE 5 / 123 MAIN ST APT 9 | TORONTO ON M5V 2Y7 | 5 | 123 | MAIN | ST |",
                     // Two unit words and a letter at the start of a street line give no unit and no street number
                     "UNIT PH A 123 MAIN ST              | TORONTO ON M5V 2Y7  |    |     | PH A 123 MAIN | ST |",
                     // On a line of its own, several unit words before a penthouse number are all passed over
@@ -4279,7 +4307,7 @@ class AddressParserTest {
                     "123 - 2 LOOP                       | TORONTO ON M5V 2Y7  | 123 | 2  | LOOP | |",
                     // One direction written as two letters with a space keeps its first letter in the street name
                     "10123 - 99 AVE N W                 | EDMONTON AB T5J 0N3 |    | 10123 | 99 AVE N | | W",
-                    // Only the start of a unit's value is looked at, so the words after it stay in the unit
+                    // After a numbered street written with a hyphen, text after the unit's value stays in the unit
                     "10123 - 99 ST NW UNIT 4 MAIN FLOOR | EDMONTON AB T5J 0N3 | 4 MAIN FLOOR | 10123 | 99 | ST | NW",
                     // A street whose name is a unit word and a number is taken for a numbered street with a unit
                     "5-123 AVENUE BUREAU 4              | MONTRÉAL QC H3B 1A1 | 4  | 5   | 123 | AVENUE |"
@@ -4383,11 +4411,11 @@ class AddressParserTest {
                     // A floor written as an ordinal
                     "123 QUEEN ST W 2ND FLOOR       | TORONTO ON M5V 2Y7  | 2    | 123   | QUEEN          | ST     | W",
                     "100 RUE KING O 2E ÉTAGE        | MONTRÉAL QC H3B 1A1 | 2    | 100   | KING           | RUE    | O",
-                    // A direction in front of the street is not part of what is checked for a unit left behind:
-                    // without it COTE is the line's first word and STE CATHERINE the name
+                    // A direction in front of the street: COTE is the type and STE CATHERINE the name, and STE is
+                    // not taken for a suite left in the street
                     "2200 E COTE STE CATHERINE PH 4 | CALGARY AB T2P 1A1  | PH4  | 2200  | STE CATHERINE  | COTE   | E",
-                    // Still read after a street that ends with its type
-                    "123 MAIN ST SUITE 9            | TORONTO ON M5V 2Y7  | 9    | 123   | MAIN           | ST     |",
+                    // A street that ends with its type
+                    "123 MAIN ST SUITE 9           | TORONTO ON M5V 2Y7  | 9    | 123   | MAIN           | ST     |",
                     "123 MAIN ST APT B              | TORONTO ON M5V 2Y7  | B    | 123   | MAIN           | ST     |",
                     "123 MAIN ST APT B.             | TORONTO ON M5V 2Y7  | B    | 123   | MAIN           | ST     |"
                 })
@@ -4459,16 +4487,22 @@ class AddressParserTest {
                     // Any number of unit words in front of the last only introduce it
                     "123 MAIN ST UNIT APT PH 4              | TORONTO ON M5V 2Y7 | PH4 | 123       | MAIN  | ST |",
                     "123 MAIN ST UNIT SUITE FLOOR 2         | TORONTO ON M5V 2Y7 | 2   | 123       | MAIN  | ST |",
-                    // A unit that the unit-line reader reads only in part is left to the search after the street
-                    // type, so no unit word stays in the street name
+                    // A unit as long as any that is written, well within the 16 words and marks that are tried
+                    "123 MAIN ST PENTHOUSE SUITE 4, FLOOR 30, TOWER B, BLDG 2 | TORONTO ON M5V 2Y7 | PH4 | 123 | MAIN | ST |",
+                    "2200 KINGSWAY PENTHOUSE SUITE 4, FLOOR 30, TOWER B, BLDG 2 | TORONTO ON M5V 2Y7 | PH4 | 2200 | KINGSWAY | |",
+                    // After a street that ends with its type, a unit of which only the last part is a unit-only
+                    // line is left to the search after the street type, so its unit word does not stay in the
+                    // street name
                     "123 MAIN ST PENTHOUSE PH2              | TORONTO ON M5V 2Y7 | PH2 | 123       | MAIN  | ST |",
                     "123 MAIN ST PH PH2                     | TORONTO ON M5V 2Y7 | PH2 | 123       | MAIN  | ST |",
                     "2875 PANDORA ST, PENTHOUSE PH2         | TORONTO ON M5V 2Y7 | PH2 | 2875      | PANDORA | ST |",
                     // The same with a unit joined to its word after the street type, and a hyphen before the
                     // second unit
-                    "123 MAIN ST APT5 - SUITE 3400          | TORONTO ON M5V 2Y7 | 5   | 123       | MAIN  | ST |"
+                    "123 MAIN ST APT5 - SUITE 3400          | TORONTO ON M5V 2Y7 | 5   | 123       | MAIN  | ST |",
+                    // The same when a character that is part of no word stands between the two unit words
+                    "123 MAIN ST STE ) APT4                 | TORONTO ON M5V 2Y7 | APT4 | 123      | MAIN  | ST |"
                 })
-        @DisplayName("Several units after the street are read as on a unit line, and no unit word stays in the street")
+        @DisplayName("Several units after the street are read as on a unit line")
         void shouldReadSeveralUnitsAfterStreet(
                 String lines, String region, String unit, String number, String name, String type, String direction) {
             assertStreetFields(lines, region, unit, number, name, type, direction);
@@ -4486,9 +4520,47 @@ class AddressParserTest {
                     "123 RUE DE LA PORTE APP 4   | MONTRÉAL QC H3B 1A1 | 4 | 123 | DE LA PORTE | RUE |",
                     "123 RUE DU BUREAU APP 4     | MONTRÉAL QC H3B 1A1 | 4 | 123 | DU BUREAU   | RUE |",
                     "123 CH DU BUREAU DE POSTE APP 4 | MONTRÉAL QC H3B 1A1 | 4 | 123 | DU BUREAU DE POSTE | CH |",
-                    // With no unit after it the street is read as before
+                    // Whatever the unit after it: joined to its word, after a comma or a hyphen, a floor
+                    "123 RUE BUREAU APP5         | MONTRÉAL QC H3B 1A1 | 5 | 123 | BUREAU      | RUE |",
+                    "123 RUE BUREAU, APP 4       | MONTRÉAL QC H3B 1A1 | 4 | 123 | BUREAU      | RUE |",
+                    "123 RUE BUREAU - APP 4      | MONTRÉAL QC H3B 1A1 | 4 | 123 | BUREAU      | RUE |",
+                    "123 RUE BUREAU 2E ÉTAGE     | MONTRÉAL QC H3B 1A1 | 2 | 123 | BUREAU      | RUE |",
+                    "123 RUE DE LA PORTE APP5    | MONTRÉAL QC H3B 1A1 | 5 | 123 | DE LA PORTE | RUE |",
+                    // The same streets with no unit after them
                     "123 RUE BUREAU              | MONTRÉAL QC H3B 1A1 |   | 123 | BUREAU      | RUE |",
                     "123 RUE DE LA PORTE         | MONTRÉAL QC H3B 1A1 |   | 123 | DE LA PORTE | RUE |",
+                    // A direction letter after such a name is the street's direction, with a unit after it or not
+                    "123 RUE BUREAU O            | MONTRÉAL QC H3B 1A1 |   | 123 | BUREAU      | RUE | O",
+                    "123 RUE DE LA PORTE E       | MONTRÉAL QC H3B 1A1 |   | 123 | DE LA PORTE | RUE | E",
+                    "123 RUE DE LA PORTE E APP 4 | MONTRÉAL QC H3B 1A1 | 4 | 123 | DE LA PORTE | RUE | E",
+                    // A unit word with no value of its own is the last word of the name when the street's type
+                    // does not come before it. The register has CH POIRIER OFFICE in New Brunswick
+                    "123 CH POIRIER OFFICE APP 4 | MONCTON NB E1A 1A1  | 4 | 123 | POIRIER OFFICE | CH |",
+                    "123 RUE DU VIEUX BUREAU APP 4 | MONTRÉAL QC H3B 1A1 | 4 | 123 | DU VIEUX BUREAU | RUE |",
+                    "123 CLOCK TOWER APT 4       | TORONTO ON M5V 2Y7  | 4 | 123 | CLOCK TOWER |     |",
+                    "123 OLD POST OFFICE, APT 4  | TORONTO ON M5V 2Y7  | 4 | 123 | OLD POST OFFICE |  |",
+                    "123 OLD POST OFFICE - APT 4 | TORONTO ON M5V 2Y7  | 4 | 123 | OLD POST OFFICE |  |",
+                    "123 OLD POST OFFICE APT4    | TORONTO ON M5V 2Y7  | 4 | 123 | OLD POST OFFICE |  |",
+                    // After the street's type the word belongs to the unit
+                    "123 MAIN ST OFFICE SUITE 4  | TORONTO ON M5V 2Y7  | 4 | 123 | MAIN        | ST  |",
+                    "123 MAIN ST - OFFICE SUITE 4 | TORONTO ON M5V 2Y7 | 4 | 123 | MAIN        | ST  |",
+                    "123 MAIN ST W TOWER SUITE 4 | TORONTO ON M5V 2Y7  | 4 | 123 | MAIN        | ST  | W",
+                    // So it does after a direction, after a number, and after a comma or a hyphen
+                    "4755 RUE SHERBROOKE E BUREAU APP 22 | MONTRÉAL QC H3B 1A1 | 22 | 4755 | SHERBROOKE | RUE | E",
+                    "11580 HIGHWAY 7 BUILDING UNIT 4 | TORONTO ON M5V 2Y7 | 4 | 11580 | HIGHWAY 7 |    |",
+                    "2200 RUE DUPONT, BUILDING RM 12 | MONTRÉAL QC H3B 1A1 | 12 | 2200 | DUPONT | RUE |",
+                    "2200 RUE DUPONT - BUILDING RM 12 | MONTRÉAL QC H3B 1A1 | 12 | 2200 | DUPONT | RUE |",
+                    // Only TOWER, OFFICE, PORTE, BUREAU and BUILDING end a name: not a floor or room word, an
+                    // abbreviation, or an apartment, suite, unit or penthouse word
+                    "1 PLACE VILLE MARIE FLOOR BUREAU 12 | MONTRÉAL QC H3B 1A1 | 12 | 1 | VILLE MARIE | PLACE |",
+                    "2200 KINGSWAY BLDG APT 4B   | TORONTO ON M5V 2Y7  | 4B | 2200 | KINGSWAY   |     |",
+                    "2200 KINGSWAY RM SUITE 4    | TORONTO ON M5V 2Y7  | 4  | 2200 | KINGSWAY   |     |",
+                    "2200 KINGSWAY PENTHOUSE SUITE 4 | TORONTO ON M5V 2Y7 | PH4 | 2200 | KINGSWAY |    |",
+                    "2200 KINGSWAY APT PH 4      | TORONTO ON M5V 2Y7  | PH4 | 2200 | KINGSWAY  |     |",
+                    "2200 KINGSWAY STE PH 4      | TORONTO ON M5V 2Y7  | PH4 | 2200 | KINGSWAY  |     |",
+                    // Nor is a unit joined to its word, or a unit word with a value of its own
+                    "2200 KINGSWAY TOWER2 SUITE 9 | TORONTO ON M5V 2Y7 | 9   | 2200 | KINGSWAY  |     |",
+                    "2200 KINGSWAY TOWER 2 SUITE 9 | TORONTO ON M5V 2Y7 | 9  | 2200 | KINGSWAY  |     |",
                     // A street with no type whose only word is a unit word
                     "123 TOWER APT 4             | TORONTO ON M5V 2Y7  | 4 | 123 | TOWER       |     |",
                     // An English street named by a unit word ends with its type
@@ -4533,10 +4605,7 @@ class AddressParserTest {
                 value = {
                     // A unit in front of the street number is kept
                     "APT 3 11580 HIGHWAY 7 SUITE 9                   | TORONTO ON M5V 2Y7 | 3   | 11580 | HIGHWAY 7 |    |",
-                    "UNIT 3 123 RUE PRINCIPALE APP 4                 | MONTRÉAL QC H3B 1A1 | 3  | 123   | PRINCIPALE | RUE |",
-                    // Known limit: of two street lines the later gives the street, and the earlier line's unit stays
-                    "100 KING ST W SUITE 500 / 88 QUEEN ST E APT 4   | TORONTO ON M5V 2Y7 | 500 | 88    | QUEEN     | ST | E",
-                    "2200 KINGSWAY APT 4 / 123 MAIN ST SUITE 500     | TORONTO ON M5V 2Y7 | 4   | 123   | MAIN      | ST |"
+                    "UNIT 3 123 RUE PRINCIPALE APP 4                 | MONTRÉAL QC H3B 1A1 | 3  | 123   | PRINCIPALE | RUE |"
                 })
         @DisplayName("A unit after the street is left out of the street when another unit is kept")
         void shouldLeaveUnitAfterStreetOutOfStreetWhenAnotherUnitIsKept(
@@ -4548,24 +4617,26 @@ class AddressParserTest {
         @CsvSource(
                 delimiter = '|',
                 value = {
-                    // The unit word's rules still hold: a penthouse word stays, a first unit word only introduces
-                    // the second, and a penthouse word does not stay in front of a tower
+                    // The text joins the value, and the unit word is read by its own rules: a penthouse word
+                    // stays, a first unit word only introduces the second, and a penthouse word does not stay in
+                    // front of a tower
                     "123 MAIN ST PENTHOUSE SUITE 4 BUZZER 12 | TORONTO ON M5V 2Y7  | PH4 BUZZER 12 | 123 | MAIN | ST |",
                     "123 MAIN ST UNIT PH 4 BUZZER 12         | TORONTO ON M5V 2Y7  | PH4 BUZZER 12 | 123 | MAIN | ST |",
                     "123 MAIN ST PH TOWER B BUZZER 12        | TORONTO ON M5V 2Y7  | B BUZZER 12   | 123 | MAIN | ST |",
-                    // A unit on a line of its own is still kept over a tower on the street line
+                    // A unit on a line of its own is kept over a tower on the street line, and the text goes
+                    // with the tower
                     "APT 7 / 123 MAIN ST TOWER 2 BUZZER 12   | TORONTO ON M5V 2Y7  | 7             | 123 | MAIN | ST |",
-                    // STE before a number, or a letter and a period, is still a suite after a French street name
+                    // STE before a number, or a letter and a period, is a suite after a French street name
                     "12 AV DU PARC STE 200 SONNETTE 4        | MONTRÉAL QC H3T 1A1 | 200 SONNETTE 4 | 12 | DU PARC | AV |",
                     "12 AV DU PARC STE B. SONNETTE 4         | MONTRÉAL QC H3T 1A1 | B. SONNETTE 4 | 12  | DU PARC | AV |",
-                    // After a numbered street written with a hyphen: a joined unit, a letter, and a type that
-                    // numbered streets rarely have
+                    // After a numbered street written with a hyphen: a unit joined to its word, which drops the
+                    // text; a letter; and a type that numbered streets rarely have
                     "10123 - 99 ST NW APT5 BUZZER 12         | EDMONTON AB T5J 0N3 | 5             | 10123 | 99 | ST | NW",
                     "10123 - 99 ST NW UNIT B MAIN FLOOR      | EDMONTON AB T5J 0N3 | B MAIN FLOOR  | 10123 | 99 | ST | NW",
                     "123 - 8 LANE UNIT 5 MAIN FLOOR          | TORONTO ON M5V 2Y7  | 5 MAIN FLOOR  | 123 | 8 | LANE |"
                 })
-        @DisplayName("Known limit: after the street, a unit with text that a unit-only line cannot hold keeps the "
-                + "text; the unit word's rules still hold")
+        @DisplayName("Known limit: after the street, text that a unit-only line cannot hold joins the unit's value, "
+                + "or is dropped after a unit joined to its word")
         void shouldStillKeepTextInUnitAfterStreet(
                 String lines, String region, String unit, String number, String name, String type, String direction) {
             assertStreetFields(lines, region, unit, number, name, type, direction);
@@ -4586,6 +4657,22 @@ class AddressParserTest {
         void shouldKeepDirectionLetterAfterUnitValueInUnit(
                 String lines, String region, String unit, String number, String name, String type, String direction) {
             assertStreetFields(lines, region, unit, number, name, type, direction);
+        }
+
+        /**
+         * Each place a unit could start is tried by reading the rest of the line. With no limit on how far back from
+         * the end of the line the parser tries, this line takes over half a minute; with the limit it takes well under
+         * a second. The allowance is wide so that a slow machine does not fail the test.
+         */
+        @Test
+        @DisplayName("A very long street line is read in time in proportion to its length")
+        void shouldReadVeryLongStreetLineQuickly() {
+            String line = "123 MAIN" + " 2 FLOOR".repeat(2000) + " ZED";
+            var c = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
+                    java.time.Duration.ofSeconds(10),
+                    () -> parser.parseAddress("JOHN SMITH\n" + line + CITY_LINE).components());
+            assertThat(c.streetNumber()).isEqualTo("123");
+            assertThat(c.unitNumber()).isEmpty();
         }
 
         /** Parses the lines (separated by " / ") above the region line and compares the unit and street fields. */

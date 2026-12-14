@@ -701,6 +701,13 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     private static final Set<String> WORD_VALUE_DESIGNATORS =
             Set.of("APT", "APARTMENT", "UNIT", "SUITE", "APP", "APPARTEMENT");
 
+    /**
+     * The unit words that end the name of a street in the National Address Register ("RADIO TOWER RD", "CH POIRIER
+     * OFFICE", "RUE DE LA PORTE", "TOURIST BUREAU RD", "SHIP BUILDING RD"). No register street name ends with a floor
+     * or room word or with an abbreviated unit word.
+     */
+    private static final Set<String> NAME_ENDING_UNIT_WORDS = Set.of("TOWER", "OFFICE", "PORTE", "BUREAU", "BUILDING");
+
     /** Words that follow a number or an ordinal to name a floor ("2ND FLOOR", "3E ÉTAGE", "2 FLR"). */
     private static final Set<String> FLOOR_WORDS = Set.of("FLOOR", "FL", "FLR", "ÉTAGE", "ETAGE");
 
@@ -1577,9 +1584,10 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * space and no hyphen ("10123 99 ST NW"), so by its rules two numbers with a hyphen are unit and street number.
      * People also write the hyphen before a numbered street ("10123 - 99 ST NW"). The number is read as a street's name
      * when a street type comes next and the street ends there: nothing follows the type but direction words, and then a
-     * unit word whose value starts with a single letter or with a code that has a digit ("99 ST NW", "68 AVE", "8
-     * LINE", "99 STREET NORTHWEST", "99 ST NW SUITE 500"). Read as a street number, it would leave the street with no
-     * name.
+     * unit ("99 ST NW", "68 AVE", "8 LINE", "99 STREET NORTHWEST", "99 ST NW SUITE 500", "99 ST NW 2ND FLOOR"). The
+     * unit is anything a line that holds only units may hold ({@link #unitOnlyLine}), or a unit word whose value starts
+     * with a single letter or with a code that has a digit. Read as a street number, the number would leave the street
+     * with no name.
      *
      * <p>Which type words count depends on {@code unitKnown}. When no unit word gives the unit, the two numbers may be
      * unit and street number, and only a type that numbered streets use is trusted ({@link #NUMBERED_STREET_TYPES}):
@@ -2201,11 +2209,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      *
      * @param tokens the full token list
      * @param startIdx index to start collecting from
-     * @param wordIndices optional list to track original token indices (for trailing unit detection); pass null if not
-     *     needed
      * @return the collected words
      */
-    private static List<String> collectStreetWords(List<TokenInfo> tokens, int startIdx, List<Integer> wordIndices) {
+    private static List<String> collectStreetWords(List<TokenInfo> tokens, int startIdx) {
         List<String> words = new ArrayList<>();
         for (int i = startIdx; i < tokens.size(); i++) {
             TokenInfo t = tokens.get(i);
@@ -2223,15 +2229,12 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                         // or "36" + "/" + "37" → "36/37"
                         String prev = words.remove(words.size() - 1);
                         words.add(prev + sep.text + t.text);
-                        // wordIndices stays pointing to the first token of the compound
                         continue;
                     }
                 }
                 words.add(t.text);
-                if (wordIndices != null) wordIndices.add(i);
             } else if (t.type == CanadianAddressParser.AMPERSAND) {
                 words.add("&");
-                if (wordIndices != null) wordIndices.add(i);
             } else if (t.type == CanadianAddressParser.LPAREN) {
                 // Collect parenthesized group: (THE), (A-13), etc.
                 // Attach to previous word: "DRIVEWAY" + " (THE)" → "DRIVEWAY (THE)"
@@ -2264,7 +2267,6 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 boolean adjacentToNext = i + 1 < tokens.size() && areAdjacent(t, tokens.get(i + 1));
                 if (!adjacentToPrev && !adjacentToNext) {
                     words.add("-");
-                    if (wordIndices != null) wordIndices.add(i);
                 }
             }
             // Skip other punctuation tokens (COMMA, DOT, non-spaced SLASH)
@@ -2275,12 +2277,11 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     private void interpretStreetTokens(List<TokenInfo> tokens, int startIdx) {
         if (startIdx >= tokens.size()) return;
 
-        // A unit is looked for after the street only if this line has not already given a unit with its unit word.
-        // A unit that came from a line of its own ("TOWER 2" above "100 KING ST W SUITE 500") does not stop the
-        // search: without it the trailing "SUITE 500" would be read as part of the street name. When one is found
-        // it replaces the earlier unit. The first number of a hyphen pair does not stop the search either ("5-123
-        // MAIN ST APT 7"), nor does a floor or building ("BLDG 4 100 MAIN ST UNIT 12"): a unit proper is kept over
-        // both.
+        // A unit after the street is recorded unless a unit with its unit word is already kept, from the start of
+        // this line ("APT 3 11580 HIGHWAY 7 SUITE 9") or from an earlier street line. A unit that came from a line
+        // of its own ("TOWER 2" above "100 KING ST W SUITE 500") is replaced by the one after the street. So is
+        // the first number of a hyphen pair ("5-123 MAIN ST APT 7"), and so is a floor or building ("BLDG 4 100
+        // MAIN ST UNIT 12"): a unit proper is kept over both.
         boolean unitWanted =
                 !builder.build().hasUnitNumber() || unitFromOwnLine || unitWithoutWord || unitIsBuildingPart;
 
@@ -2300,7 +2301,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             tokens = tokens.subList(0, streetEnd);
         }
 
-        List<String> words = collectStreetWords(tokens, startIdx, null);
+        List<String> words = collectStreetWords(tokens, startIdx);
 
         if (words.isEmpty()) return;
 
@@ -2314,8 +2315,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         if (unitAfterStreet != null) {
             recordUnitFromStreetLine(unitAfterStreet);
         } else if (unitWanted && words.size() >= 3) {
-            // The unit-line reader found no unit, or one it could not read whole ("APT 4 BUZZER 12"): look for a
-            // unit word after the street type
+            // No end of the line reads as a unit-only line, or one does and leaves a unit in front of it ("APT 4
+            // BUZZER 12"): look for a unit word after the street type
             extractTrailingUnit(words);
         }
 
@@ -2387,49 +2388,62 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         return token.type == CanadianAddressParser.COMMA || token.type == CanadianAddressParser.HYPHEN;
     }
 
+    private static boolean isStreetWord(TokenInfo token) {
+        return token.type == CanadianAddressParser.WORD
+                || token.type == CanadianAddressParser.NUMBER
+                || token.type == CanadianAddressParser.ALPHANUMERIC;
+    }
+
+    /**
+     * How many tokens at the end of a street line are tried as a unit after the street. No unit comes near it
+     * ({@code PENTHOUSE SUITE 4, FLOOR 30, TOWER B, BLDG 2} is twelve), and without it the time a line takes would grow
+     * much faster than its length: each token tried reads the rest of the line.
+     */
+    private static final int MAX_TOKENS_OF_UNIT_AFTER_STREET = 16;
+
     /**
      * Finds a unit written after the street on a street line and returns the index of its first token, or -1 when the
-     * line has none that can be read this way. The unit is the longest end of the line that {@link #unitOnlyLine}
-     * accepts, so a unit is read after the street by the rules that read it on a line of its own: {@code 11580 HIGHWAY
-     * 7 SUITE 9}, {@code 123 RUE PRINCIPALE APP 4}, {@code 123 MAIN ST APT E}, {@code 123 QUEEN ST W 2ND FLOOR},
-     * {@code 123 QUEEN ST W FLOOR 2 SUITE 9}. It does not depend on the street having a type, or on where the type is
-     * written.
+     * line has none that can be read this way. The unit is an end of the line that {@link #unitOnlyLine} accepts, the
+     * longest one that leaves a street in front of it. So a unit is read after the street by the rules that read it on
+     * a line of its own: {@code 11580 HIGHWAY 7 SUITE 9}, {@code 123 RUE PRINCIPALE APP 4}, {@code 123 MAIN ST APT E},
+     * {@code 123 QUEEN ST W 2ND FLOOR}, {@code 123 QUEEN ST W FLOOR 2 SUITE 9}. It does not depend on the street having
+     * a type, or on where the type is written.
      *
      * <p>Two things must hold for what is left in front of the unit.
      *
      * <ul>
-     *   <li><b>It is a street.</b> It has at least one word, it is more than a French type standing alone, and it does
-     *       not end in a French linking word. Otherwise the unit word is the street's name and the unit starts later:
-     *       {@code 123 RUE BUREAU APP 4} is unit 4 on rue Bureau, and {@code 123 RUE DE LA PORTE APP 4} is unit 4 on
-     *       rue de la Porte.
-     *   <li><b>No unit is left in it.</b> {@code unitOnlyLine} may accept only the last part of what follows the
-     *       street: of {@code 123 MAIN ST PENTHOUSE PH2} it accepts {@code PH2}, and of {@code 123 MAIN ST APT PHA 2ND
-     *       FLOOR} it accepts {@code 2ND FLOOR}. Taking that part alone would leave a unit word in the street name, so
-     *       the line is left to {@link #extractTrailingUnit}.
+     *   <li><b>It is a street.</b> A unit word that no street comes before is part of the street's name, and the unit
+     *       starts later. That is so for the street's first word ({@code 123 TOWER APT 4}), after a French type
+     *       standing alone ({@code 123 RUE BUREAU APP 4} is unit 4 on rue Bureau) and after a French linking word
+     *       ({@code 123 RUE DE LA PORTE APP 4}). It is also so for the last word of a name that the street's type does
+     *       not follow; see {@link #isLastWordOfName}.
+     *   <li><b>No unit word is left at its end.</b> {@code unitOnlyLine} may accept only the last part of what follows
+     *       the street: of {@code 123 MAIN ST PENTHOUSE PH2} it accepts {@code PH2}, and of {@code 123 MAIN ST APT PHA
+     *       2ND FLOOR} it accepts {@code 2ND FLOOR}. Taking that part alone would leave a unit word in the street name,
+     *       so the line is left to {@link #extractTrailingUnit}. {@link #isUnitLeftInStreet} says what is checked.
      * </ul>
      *
      * @param startIdx the index of the first street token, after the street number
      */
     private static int unitStartAfterStreet(List<TokenInfo> tokens, int startIdx) {
         boolean streetWordSeen = false;
-        // The index of the last unit word known to be part of the street's name: the street's first word ("TOWER" in
-        // "123 TOWER APT 4"), or one that was passed over because no street came before it ("BUREAU" in "RUE BUREAU")
+        // The index of the last unit word known to be part of the street's name
         int nameWord = -1;
+        int firstTried = tokens.size() - MAX_TOKENS_OF_UNIT_AFTER_STREET;
         for (int k = startIdx; k < tokens.size(); k++) {
             TokenInfo t = tokens.get(k);
             if (streetWordSeen
+                    && k >= firstTried
                     && t.type != CanadianAddressParser.COMMA
-                    && startsUnitPart(tokens, k, tokens.size())
-                    && unitOnlyLine(tokens.subList(k, tokens.size())) != null) {
-                List<String> street = collectStreetWords(tokens.subList(0, k), startIdx, null);
-                if (isStreetBeforeUnit(street)) {
+                    && startsUnitPart(tokens, k, tokens.size())) {
+                List<String> street = streetWordsBefore(tokens, startIdx, k);
+                if (!isStreetBeforeUnit(street) || isLastWordOfName(tokens, k, street)) {
+                    nameWord = k;
+                } else if (unitOnlyLine(tokens.subList(k, tokens.size())) != null) {
                     return isUnitLeftInStreet(tokens, k, nameWord, street) ? -1 : k;
                 }
-                nameWord = k;
             }
-            if (t.type == CanadianAddressParser.WORD
-                    || t.type == CanadianAddressParser.NUMBER
-                    || t.type == CanadianAddressParser.ALPHANUMERIC) {
+            if (isStreetWord(t)) {
                 if (!streetWordSeen) {
                     nameWord = k;
                 }
@@ -2437,6 +2451,16 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             }
         }
         return -1;
+    }
+
+    /** The street words from {@code startIdx} up to the token at {@code end}, without a hyphen left at their end. */
+    private static List<String> streetWordsBefore(List<TokenInfo> tokens, int startIdx, int end) {
+        List<String> street = collectStreetWords(tokens.subList(0, end), startIdx);
+        while (!street.isEmpty() && street.get(street.size() - 1).equals("-")) {
+            // "123 MAIN ST - APT 4"
+            street.remove(street.size() - 1);
+        }
+        return street;
     }
 
     /**
@@ -2450,18 +2474,51 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     }
 
     /**
-     * True when the street words in front of the unit at {@code unitStart} still hold a unit, so that the unit-line
-     * reader has not read the whole unit: the word straight before it is a unit word that is not the street's name
-     * ({@code MAIN ST PENTHOUSE} before {@code PH2}), or a unit word and its value follow the street type ({@code MAIN
-     * ST APT PHA} before {@code 2ND FLOOR}).
+     * True when the unit word at {@code k} is the last word of the street's name and not the start of the unit. Three
+     * things must hold. The word has no value of its own: another unit comes straight after it ({@code OFFICE} in
+     * {@code 123 OLD POST OFFICE APT 4}, {@code BUREAU} in {@code 123 RUE DU VIEUX BUREAU APP 4}). The street is not
+     * already complete in front of it: the words before it do not end with the street's type, a direction or a number,
+     * and no comma or hyphen stands before it ({@code 123 MAIN ST OFFICE SUITE 4}, {@code 11580 HIGHWAY 7 BUILDING UNIT
+     * 4} and {@code 2200 RUE DUPONT, BUILDING RM 12} have their unit start at the word). And it is one of the
+     * {@link #NAME_ENDING_UNIT_WORDS}: {@code 2200 KINGSWAY PENTHOUSE SUITE 4} is a penthouse on Kingsway, and {@code 1
+     * PLACE VILLE MARIE FLOOR BUREAU 12} is office 12 at Place Ville Marie.
+     *
+     * @param street the street words in front of the word; they are not changed
+     */
+    private static boolean isLastWordOfName(List<TokenInfo> tokens, int k, List<String> street) {
+        TokenInfo t = tokens.get(k);
+        if (t.type != CanadianAddressParser.WORD) return false;
+        if (!NAME_ENDING_UNIT_WORDS.contains(t.text.toUpperCase())) return false;
+        int next = k + 1;
+        while (next < tokens.size() && isCommaOrHyphen(tokens.get(next))) {
+            next++;
+        }
+        if (next >= tokens.size() || !startsUnitPart(tokens, next, tokens.size())) return false;
+        // "2200 RUE DUPONT, BUILDING RM 12": the comma ends the street
+        if (isCommaOrHyphen(tokens.get(k - 1))) return false;
+        List<String> words = new ArrayList<>(street);
+        takeStreetDirection(words);
+        // A direction taken off the end leaves the words before it: "4755 RUE SHERBROOKE E BUREAU APP 22"
+        boolean endsWithDirection = words.size() < street.size() && words.equals(street.subList(0, words.size()));
+        String last = stripPeriod(words.get(words.size() - 1).toUpperCase());
+        return !endsWithDirection && !isStreetType(last) && !last.chars().allMatch(Character::isDigit);
+    }
+
+    /**
+     * True when the street words in front of the unit at {@code unitStart} still hold a unit, so that the end of the
+     * line that reads as a unit-only line is not the whole unit. Two cases are seen: the word straight before it is a
+     * unit word that is not the street's name ({@code MAIN ST PENTHOUSE} before {@code PH2}), or a unit word and its
+     * value follow the street type ({@code MAIN ST APT PHA} before {@code 2ND FLOOR}). A unit further back in a street
+     * that does not end with its type is not seen ({@code KINGSWAY APT 4 BUZZER 12} before {@code SUITE 9}).
      *
      * @param nameWord the index of the last word known to be part of the street's name, or -1
      * @param street the street words in front of the unit; they are not changed
      */
     private static boolean isUnitLeftInStreet(
             List<TokenInfo> tokens, int unitStart, int nameWord, List<String> street) {
+        // Commas, hyphens and characters that are not part of any word are passed over: "STE ) APT4"
         int last = unitStart - 1;
-        while (last > 0 && isCommaOrHyphen(tokens.get(last))) {
+        while (last > 0 && !isStreetWord(tokens.get(last))) {
             last--;
         }
         TokenInfo before = tokens.get(last);
@@ -2478,7 +2535,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     /**
      * Looks for a unit after the street type with {@link #findTrailingUnit} and, when there is one, records it and
      * takes its words, and the direction before them, off the street words. This is the search used when
-     * {@link #unitStartAfterStreet} finds no unit that the unit-line reader can read whole.
+     * {@link #unitStartAfterStreet} finds no end of the line that reads whole as a unit-only line.
      */
     private void extractTrailingUnit(List<String> words) {
         TrailingUnit unit = findTrailingUnit(words);
@@ -2501,9 +2558,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     private record TrailingUnit(int removeFrom, String designator, String value, String direction) {}
 
     /**
-     * Plan 5: Scan for a trailing unit designator + number after the street type. E.g., words = [MAIN, ST, APT, 5] →
-     * finds APT 5, which leaves [MAIN, ST]. Also handles concatenated form via tryExtractUnitPrefix (e.g., [MAIN, ST,
-     * APT5]). Returns null if no trailing unit is found. Changes nothing.
+     * Scans for a unit designator and its value after the street type. E.g., words = [MAIN, ST, APT, 5] → finds APT 5,
+     * which leaves [MAIN, ST]. Also handles concatenated form via tryExtractUnitPrefix (e.g., [MAIN, ST, APT5]).
+     * Returns null if no trailing unit is found. Changes nothing.
      */
     private static TrailingUnit findTrailingUnit(List<String> words) {
         // Need at least: streetName + streetType + unitDesignator + unitNumber = 4 words
@@ -2761,7 +2818,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     private void interpretStreetOnlyLine(List<TokenInfo> tokens) {
         // Line with words that look like a street (contains a street type but no civic number)
-        List<String> words = collectStreetWords(tokens, 0, null);
+        List<String> words = collectStreetWords(tokens, 0);
 
         if (words.isEmpty()) return;
 
