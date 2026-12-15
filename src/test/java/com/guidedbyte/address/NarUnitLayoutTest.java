@@ -21,9 +21,10 @@ import org.junit.jupiter.params.provider.EnumSource;
  *
  * <p>Every address in {@code nar_sample_addresses.csv} that has a unit writes it at the start of the street line
  * ({@code APT 8 55 GRANDE ALLÉE E}), because that is how the NAR bulk test builds addresses. Real input also puts the
- * unit on a line of its own or between commas. Each {@link Layout} moves the unit to one of those places; the street,
- * municipality, province, postal code and the unit itself must come out exactly as recorded for the original. About
- * 1,100 real unit values and street names go through each layout, which hand-written cases cannot match for variety.
+ * unit on a line of its own, between commas or after the street. Each {@link Layout} moves the unit to one of those
+ * places; the street, municipality, province, postal code and the unit itself must come out exactly as recorded for the
+ * original. About 1,100 real unit values and street names go through each layout, which hand-written cases cannot match
+ * for variety.
  *
  * <p>Three sample rows with a unit are left out. In two the recorded unit is empty although the address has one (a
  * known weakness, see the compound-unit section of the sample file), so the recorded value is not the right answer. In
@@ -68,6 +69,30 @@ class NarUnitLayoutTest {
             @Override
             String write(String name, String unit, String street, String region) {
                 return street + ", APT " + unit + ", " + region;
+            }
+        },
+        UNIT_AFTER_THE_STREET {
+            @Override
+            String write(String name, String unit, String street, String region) {
+                return name + "\n" + street + " APT " + unit + "\n" + region;
+            }
+        },
+        UNIT_AFTER_THE_STREET_WITH_THE_WORD_UNIT {
+            @Override
+            String write(String name, String unit, String street, String region) {
+                return name + "\n" + street + " UNIT " + unit + "\n" + region;
+            }
+        },
+        UNIT_AFTER_THE_STREET_AND_A_COMMA {
+            @Override
+            String write(String name, String unit, String street, String region) {
+                return name + "\n" + street + ", APT " + unit + "\n" + region;
+            }
+        },
+        UNIT_AFTER_THE_STREET_ON_A_SINGLE_LINE {
+            @Override
+            String write(String name, String unit, String street, String region) {
+                return street + " APT " + unit + ", " + region;
             }
         };
 
