@@ -43,7 +43,7 @@ implementation("com.guidedbyte:northpost-parser:1.1.0")
 - **English and French** — recognizes ~110 English and ~25 French street types, bilingual directionals (N/S/E/W, NORD/SUD/EST/OUEST), and French linking particles (DE, DU, DES, etc.)
 - **Smart disambiguation** — French type-first detection (RUE PRINCIPALE), lettered avenues (AVENUE P), opposing direction pairs (EAST WEST RD), French article prefixes (GRANDE ALLEE), type-as-name guard (AVENUE RD → name=AVENUE, type=RD)
 - **Preserves what you write** — hyphens (2E-ET-3E), slashes (36/37), ampersands (6 & 10), spaced dashes (RD - RTE 113), and parentheses (DRIVEWAY (THE)) retained in street names
-- **All delivery types** — civic addresses, PO boxes (PO BOX / CP / C.P.), rural routes (RR), general delivery (GD), and mixed
+- **All delivery types** — civic addresses, PO boxes (PO BOX / CP / C.P.), rural routes (RR), general delivery (GD / GENERAL DELIVERY / PR / POSTE RESTANTE), and mixed
 - **Flexible input** — handles multi-line (Canada Post format), single-line with commas, lowercase, extra whitespace, accented characters, and various abbreviations
 - **Three parsing modes** — `LENIENT` (extract what's available), `STRICT` (reject incomplete addresses), and `AUTO` (try strict, fall back to lenient)
 - **Zero framework dependencies** — depends only on ANTLR runtime and SLF4J
@@ -167,13 +167,15 @@ Lines are classified using **anchor-based detection** rather than fixed position
 | Classification | Rule |
 |----------------|------|
 | Region | Last line (positional — Canada Post convention) |
-| Delivery | Lines starting with a civic number, PO/CP/BOX, RR, GD, GENERAL, or unit designator |
+| Delivery | Lines starting with a civic number, PO/CP/BOX, RR, or unit designator, and general delivery lines (below) |
 | Care-of | Lines matching C/O or A/S pattern |
 | Site info | Lines starting with SITE, COMP, or EMPL |
 | Addressee | First line with no recognized delivery anchor |
 | Subsequent unanchored | Routed through delivery interpretation |
 
 This approach correctly handles addresses with or without an addressee line, regardless of the number of lines.
+
+**General delivery** is `GD`, `GENERAL DELIVERY`, `PR` or `POSTE RESTANTE`, alone or before a station (`GD STN A`, `PR SUCC A`). With other words after it, the line is general delivery only when no other line can be the delivery line: `GD MAIN` under a name is, and `GD HOLDINGS LTD` above `123 MAIN ST` is a name. A line that starts with `GENERAL` and is not `GENERAL DELIVERY` is an ordinary line (`GENERAL HOSPITAL`, `GENERAL CURRIE RD`).
 
 ## Testing
 

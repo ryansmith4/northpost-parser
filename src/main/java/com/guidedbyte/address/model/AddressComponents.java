@@ -386,10 +386,16 @@ public record AddressComponents(
                 isComplete);
     }
 
-    /** Validates that the address has minimum required components for mailing */
+    /**
+     * Validates that the address has minimum required components for mailing: a name, something to deliver to (a
+     * street, a PO box, a rural route or general delivery), a municipality, a province and a postal code.
+     */
     public boolean isMailingValid() {
         return hasAddressee()
-                && (hasStreetName() || hasPostalBoxNumber() || hasRuralRoute())
+                && (hasStreetName()
+                        || hasPostalBoxNumber()
+                        || hasRuralRoute()
+                        || addressType == AddressType.GENERAL_DELIVERY)
                 && hasMunicipality()
                 && hasProvince()
                 && hasPostalCode();
