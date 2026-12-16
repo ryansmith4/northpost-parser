@@ -2230,12 +2230,12 @@ class AddressParserTest {
         }
 
         @Test
-        @DisplayName("Should handle bare designator with no civic number")
+        @DisplayName("A unit word with no value and no street number is the first word of the street's name")
         void shouldHandleBareDesignatorNoCivic() {
             var result = parser.parseAddress("APT QUEEN ST\nTORONTO ON M5V 2Y7");
             assertThat(result.components().unitNumber()).isEmpty();
             assertThat(result.components().streetNumber()).isEmpty();
-            assertThat(result.components().streetName()).isEqualTo("QUEEN");
+            assertThat(result.components().streetName()).isEqualTo("APT QUEEN");
             assertThat(result.components().streetType()).isEqualTo("ST");
         }
 
@@ -2498,12 +2498,12 @@ class AddressParserTest {
         @CsvSource(
                 delimiter = '|',
                 value = {
-                    "STE CATHERINE ST W      | 3M  | CATHERINE  | ST  |",
-                    "TOWER HILL RD           | 3M  | HILL       | RD  |",
-                    "APT 394 QUEEN ST        | 394 | QUEEN      | ST  |",
-                    "SUITE 200 300 TARTAN DR | 300 | TARTAN     | DR  | 200",
-                    "APT 5 123 BROADWAY      | 123 | BROADWAY   |     | 5",
-                    "APP 5 RUE PRINCIPALE    | 5   | PRINCIPALE | RUE |"
+                    "STE CATHERINE ST W      | 3M  | STE CATHERINE | ST  |",
+                    "TOWER HILL RD           | 3M  | TOWER HILL    | RD  |",
+                    "APT 394 QUEEN ST        | 394 | QUEEN         | ST  |",
+                    "SUITE 200 300 TARTAN DR | 300 | TARTAN        | DR  | 200",
+                    "APT 5 123 BROADWAY      | 123 | BROADWAY      |     | 5",
+                    "APP 5 RUE PRINCIPALE    | 5   | PRINCIPALE    | RUE |"
                 })
         @DisplayName("A street line that starts with a unit word is read as a street even beside a numbered line")
         void shouldReadStreetThatStartsWithUnitWord(
@@ -4114,17 +4114,19 @@ class AddressParserTest {
         @Test
         @DisplayName("A postal code on its own line does not make the municipality line a street line")
         void shouldNotCountRegionLineAsNumberedStreetLine() {
-            // "100 MILE HOUSE BC" starts with a number but is the region line, so TOWER RD is read as before
+            // "100 MILE HOUSE BC" starts with a number but is the region line, so TOWER RD is the street
             var c = parser.parseAddress("JOHN SMITH\nTOWER RD\n100 MILE HOUSE BC\nV0K 2E0")
                     .components();
-            assertThat(c.streetName()).isEqualTo("RD");
+            assertThat(c.streetName()).isEqualTo("TOWER");
+            assertThat(c.streetType()).isEqualTo("RD");
             assertThat(c.careOf()).isEmpty();
             assertThat(c.municipality()).isEqualTo("100 MILE HOUSE");
 
             // The same when the municipality's name ends in a word that is also a street type (an invented place)
             var park = parser.parseAddress("JOHN SMITH\nTOWER RD\n12 MILE PARK BC\nV0K 2E0")
                     .components();
-            assertThat(park.streetName()).isEqualTo("RD");
+            assertThat(park.streetName()).isEqualTo("TOWER");
+            assertThat(park.streetType()).isEqualTo("RD");
             assertThat(park.careOf()).isEmpty();
             assertThat(park.municipality()).isEqualTo("12 MILE PARK");
         }
@@ -4181,18 +4183,100 @@ class AddressParserTest {
             assertThat(c.municipality()).contains("JOHN SMITH");
         }
 
-        @Test
-        @DisplayName("Known limit: with no numbered street line, a unit word and a longer word is read as a street")
-        void shouldStillReadUnitWordLineAsStreetWhenNoOtherStreet() {
-            var c = parser.parseAddress("JOHN SMITH\nTOWER RD" + CITY_LINE).components();
-            assertThat(c.unitNumber()).isEmpty();
-            assertThat(c.streetName()).isEqualTo("RD");
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // Streets from the register, written with no street number on the line
+                    "STE ANNE RD                 | WINNIPEG MB R2M 4Z2      |    |      | STE ANNE        | RD   |",
+                    "STE. ANNE RD                | WINNIPEG MB R2M 4Z2      |    |      | STE. ANNE       | RD   |",
+                    "TOWER HILL RD               | RICHMOND HILL ON L4E 0K6 |    |      | TOWER HILL      | RD   |",
+                    "BUR OAK AVE                 | MARKHAM ON L6C 0A2       |    |      | BUR OAK         | AVE  |",
+                    "BUILDING SUPPLY RD          | TORONTO ON M5V 2Y7       |    |      | BUILDING SUPPLY | RD   |",
+                    // The unit word is the whole name
+                    "TOWER RD                    | HALIFAX NS B3H 2Y3       |    |      | TOWER           | RD   |",
+                    "OFFICE ST                   | TORONTO ON M5V 2Y7       |    |      | OFFICE          | ST   |",
+                    "PORTE RD                    | TORONTO ON M5V 2Y7       |    |      | PORTE           | RD   |",
+                    "APARTMENT AVE               | TORONTO ON M5V 2Y7       |    |      | APARTMENT       | AVE  |",
+                    "UNIT ST                     | TORONTO ON M5V 2Y7       |    |      | UNIT            | ST   |",
+                    // A direction after the type, and a street with no type
+                    "TOWER ST N                  | TORONTO ON M5V 2Y7       |    |      | TOWER           | ST   | N",
+                    "STE CATHERINE ST W          | TORONTO ON M5V 2Y7       |    |      | STE CATHERINE   | ST   | W",
+                    "STE ANNE                    | TORONTO ON M5V 2Y7       |    |      | STE ANNE        |      |",
+                    // The street number, or a unit and a street number, on the line above
+                    "1001 / BUR OAK AVE          | MARKHAM ON L6C 0A2       |    | 1001 | BUR OAK         | AVE  |",
+                    "5-123 / TOWER HILL RD       | RICHMOND HILL ON L4E 0K6 | 5  | 123  | TOWER HILL      | RD   |",
+                    // A unit line above or below
+                    "STE MARIE RD / APT 4        | TORONTO ON M5V 2Y7       | 4  |      | STE MARIE       | RD   |",
+                    "APT 4 / STE CATHERINE ST W  | TORONTO ON M5V 2Y7       | 4  |      | STE CATHERINE   | ST   | W",
+                    // A floor line starts with a number but is not a street line
+                    "TOWER RD / 2ND FLOOR        | TORONTO ON M5V 2Y7       | 2  |      | TOWER           | RD   |",
+                    // A unit after the street
+                    "TOWER RD SUITE 9            | TORONTO ON M5V 2Y7       | 9  |      | TOWER           | RD   |",
+                    "STE ANNE RD UNIT 4          | WINNIPEG MB R2M 4Z2      | 4  |      | STE ANNE        | RD   |",
+                    // The rule is the same for a unit word that starts no register street
+                    "PH MAIN ST                  | TORONTO ON M5V 2Y7       |    |      | PH MAIN         | ST   |",
+                    "TOWER MAIN ST               | TORONTO ON M5V 2Y7       |    |      | TOWER MAIN      | ST   |"
+                })
+        @DisplayName("A unit word with no value and no street number after it is the first word of the street's name")
+        void shouldKeepUnitWordThatStartsStreetName(
+                String lines, String region, String unit, String number, String name, String type, String direction) {
+            assertStreetFields(lines, region, unit, number, name, type, direction);
+        }
 
-            // A floor line starts with a number but is not a street line, so the result is the same with one
-            var withFloor = parser.parseAddress("JOHN SMITH\nTOWER RD\n2ND FLOOR" + CITY_LINE)
-                    .components();
-            assertThat(withFloor.unitNumber()).isEqualTo("2");
-            assertThat(withFloor.streetName()).isEqualTo("RD");
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // A word that is a unit's value after an apartment, suite or unit word
+                    "APT MAIN ST     | MAIN  | ST",
+                    "APT. MAIN ST    | MAIN  | ST",
+                    "UNIT FRONT ST   | FRONT | ST",
+                    // Another unit word
+                    "OFFICE TOWER    | TOWER |",
+                    // A comma or a hyphen
+                    "STE, ANNE RD    | ANNE  | RD",
+                    "APT - QUEEN ST  | QUEEN | ST"
+                })
+        @DisplayName("A unit word followed by a value it can have, a unit word or punctuation stays out of the name")
+        void shouldLeaveUnitWordOutOfStreetNameBeforeValueOrUnitWord(String line, String name, String type) {
+            assertStreetFields(line, "TORONTO ON M5V 2Y7", null, null, name, type, null);
+        }
+
+        @Test
+        @DisplayName("A word between the unit word and the street number is the unit, and the unit word is not part "
+                + "of the street name")
+        void shouldLeaveUnitWordOutOfStreetNameWhenWordUnitAndStreetNumberFollow() {
+            assertStreetFields("BLDG EAST 123 MAIN ST", "TORONTO ON M5V 2Y7", "EAST", "123", "MAIN", "ST", null);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {"APT B QUEEN ST | B QUEEN", "TOWER B MAIN ST | B MAIN", "SUITE BSMT QUEEN ST | BSMT QUEEN"})
+        @DisplayName("Known limit: a unit word, its value and a street with no number gives no unit; the value joins "
+                + "the street name")
+        void shouldStillPutUnitValueInNameOfStreetWithNoNumber(String line, String name) {
+            assertStreetFields(line, "TORONTO ON M5V 2Y7", null, null, name, "ST", null);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"BUREAU RUE PRINCIPALE", "APP RUE PRINCIPALE"})
+        @DisplayName("Known limit: a unit word with no value before a French street with no number joins the street "
+                + "name, and the street has no type")
+        void shouldStillJoinUnitWordToFrenchStreetWithNoNumber(String line) {
+            assertStreetFields(line, "MONTRÉAL QC H3B 1A1", null, null, line, null, null);
+        }
+
+        @ParameterizedTest(name = "{0} above {1}")
+        @CsvSource(
+                delimiter = '|',
+                value = {"DEPARTMENT OF JUSTICE | PO BOX 123", "OFFICE DEPOT | PO BOX 123", "TOWER RECORDS | RR 2"})
+        @DisplayName("Known limit: with no numbered street line, a name that starts with a unit word is read as a "
+                + "street")
+        void shouldStillReadNameThatStartsWithUnitWordAsStreet(String name, String deliveryLine) {
+            // Issue #99
+            assertStreetFields(name + " / " + deliveryLine, "OTTAWA ON K1A 0H8", null, null, name, null, null);
         }
 
         @Test

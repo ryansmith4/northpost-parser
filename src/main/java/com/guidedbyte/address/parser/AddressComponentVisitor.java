@@ -1532,7 +1532,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 idx = afterCandidate;
             }
             // else: single NUMBER with no following civic → it IS the civic (APT 394 QUEEN ST)
-            // else: WORD with no following civic → fall through to street parsing (APT QUEEN ST)
+            // else: WORD with no following civic → street parsing, from the unit word or after it (see below)
         }
 
         // Next should be the civic/street number
@@ -1552,8 +1552,30 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             idx = handlePostCivicSlashPattern(tokens, idx);
         }
 
+        if (idx == 1 && unitWordStartsStreetName(tokens)) {
+            // "TOWER HILL RD", "STE ANNE RD": neither a unit value nor a street number came after the unit word
+            idx = 0;
+        }
+
         // Remaining: street name, type, direction
         interpretStreetTokens(tokens, idx);
+    }
+
+    /**
+     * True when the unit word a line starts with is the first word of the street's name: the token after it is a word
+     * that is neither a value this unit word can have nor another unit word ({@code TOWER HILL RD}, {@code STE ANNE
+     * RD}, {@code BUR OAK AVE}, {@code TOWER RD}). The caller has already found that no street number follows.
+     *
+     * <p>A letter after the unit word is a value it can have ({@code APT B QUEEN ST}), and so is a word from
+     * {@link #isUnitValueWord} after an apartment, suite or unit word ({@code APT MAIN ST}). On those lines the unit
+     * word is not part of the name.
+     */
+    private static boolean unitWordStartsStreetName(List<TokenInfo> tokens) {
+        TokenInfo next = tokens.get(1);
+        if (next.type != CanadianAddressParser.WORD || isUnitDesignator(next.text.toUpperCase())) return false;
+        boolean wordValueAllowed =
+                WORD_VALUE_DESIGNATORS.contains(stripPeriod(tokens.get(0).text.toUpperCase()));
+        return unitValue(tokens, 1, 2, wordValueAllowed) == null;
     }
 
     /**
