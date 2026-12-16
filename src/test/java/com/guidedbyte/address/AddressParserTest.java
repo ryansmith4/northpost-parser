@@ -4261,6 +4261,20 @@ class AddressParserTest {
         }
 
         @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "APT GAS BAR 115 MARQUIS DR W  | SASKATOON SK S7R 1C4 | APT GAS BAR 115 MARQUIS  | DR | W",
+                    "APT ACC BLDG 3022 LOUISE ST   | SASKATOON SK S7J 3L8 | APT ACC BLDG 3022 LOUISE | ST |"
+                })
+        @DisplayName("Known limit: a unit of several words before the street number is not read, and the line up to "
+                + "the street type is the street name")
+        void shouldStillReadUnitOfSeveralWordsBeforeStreetNumberAsStreetName(
+                String line, String region, String name, String type, String direction) {
+            assertStreetFields(line, region, null, null, name, type, direction);
+        }
+
+        @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"BUREAU RUE PRINCIPALE", "APP RUE PRINCIPALE"})
         @DisplayName("Known limit: a unit word with no value before a French street with no number joins the street "
                 + "name, and the street has no type")

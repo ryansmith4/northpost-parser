@@ -238,6 +238,7 @@ Each of these is what the parser does today. Every example here is read by a tes
 - **A floor in words.** `SECOND FLOOR` goes to care-of.
 - **A street number on its own line after a unit word.** `APT 394` above `QUEEN ST` gives unit 394 and no street number.
 - **A unit word, its value and a street with no number** gives no unit, and the value joins the street name: `APT B QUEEN ST` gives street name `B QUEEN`, and `SUITE BSMT QUEEN ST` gives `BSMT QUEEN`.
+- **A unit of several words before the street number** is not read. The line up to the street type is the street name, and there is no street number: `APT GAS BAR 115 MARQUIS DR W` gives street name `APT GAS BAR 115 MARQUIS`. The register has units written this way (`GAS BAR`, `ACC BLDG`, `DET ACC`).
 - **A unit word with no value before a French street with no number** joins the street name, and the street has no type: `BUREAU RUE PRINCIPALE` gives street name `BUREAU RUE PRINCIPALE`.
 - **A mixed line beside a street written without a type.** `2200 KINGSWAY` then `APT 3 BSMT` replaces the street.
 - **After the street, a unit followed by text that a unit-only line cannot hold takes all of it as its value.** `123 MAIN ST APT 4 BUZZER 12` gives unit `4 BUZZER 12`, and `123 MAIN ST APT PHA 2ND FLOOR` gives `PHA 2ND FLOOR`. A unit joined to its word drops the text: `123 MAIN ST APT5 BUZZER 12` gives unit 5.
