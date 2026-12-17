@@ -175,7 +175,7 @@ Lines are classified using **anchor-based detection** rather than fixed position
 
 This approach correctly handles addresses with or without an addressee line, regardless of the number of lines.
 
-**General delivery** is `GD`, `GENERAL DELIVERY`, `PR` or `POSTE RESTANTE`, alone or before a station (`GD STN A`, `PR SUCC A`). With other words after it, the line is general delivery only when no other line can be the delivery line: `GD MAIN` under a name is, and `GD HOLDINGS LTD` above `123 MAIN ST` is a name. After the French `PR` and `POSTE RESTANTE` a French station word is needed (`SUCC`, `SUCCURSALE` or `COP`): `POSTE RESTANTE CAFE` and `PR STATION INC` are names. A line that starts with `GENERAL` and is not `GENERAL DELIVERY` is an ordinary line (`GENERAL HOSPITAL`, `GENERAL CURRIE RD`).
+**General delivery** is `GD`, `GENERAL DELIVERY`, `PR` or `POSTE RESTANTE`, alone or before a station (`GD STN A`, `PR SUCC A`). With other words after it, the line is general delivery only when no other line can be the delivery line: `GD MAIN` under a name is, and `GD HOLDINGS LTD` above `123 MAIN ST` is a name. After the French `PR` and `POSTE RESTANTE` a French station word is needed (`SUCC`, `SUCCURSALE` or `COP`): `POSTE RESTANTE CAFE` and `PR STATION INC` are names. `G.D.`, `GEN. DEL.` and `GEN DELIVERY` are read alone or before `STN`, `RPO` or a French station word; `G.D. STATION CAFE` is a name. A line that starts with `GENERAL` and is not `GENERAL DELIVERY` is an ordinary line (`GENERAL HOSPITAL`, `GENERAL CURRIE RD`).
 
 ## Testing
 

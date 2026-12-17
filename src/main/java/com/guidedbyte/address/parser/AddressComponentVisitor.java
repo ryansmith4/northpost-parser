@@ -931,6 +931,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     /** The French ones, the only station words after {@code PR} and {@code POSTE RESTANTE} */
     private static final Set<String> FRENCH_STATION_WORDS = Set.of("SUCC", "SUCCURSALE", "COP");
 
+    /** Station words that a name can have too ({@code G.D. STATION CAFE}, {@code G.D. LCD DISPLAYS}) */
+    private static final Set<String> STATION_WORDS_IN_NAMES = Set.of("STATION", "LCD");
+
     /** Postal code pattern: A1A 1A1 or A1A1A1 */
     private static final Pattern POSTAL_CODE_FSA = Pattern.compile("[A-Z]\\d[A-Z]");
 
@@ -3033,8 +3036,16 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         return token.text.replace(".", "");
     }
 
-    private static boolean isInitialsGd(TokenInfo token) {
-        return token.text.equals("G.D.") || token.text.equals("G.D");
+    /**
+     * True for a general delivery identifier written with periods ({@code G.D.}, {@code GEN. DEL.}) or as {@code GEN
+     * DELIVERY}. These are read as general delivery only where nothing points to a name, since {@code G.D.} is also a
+     * person's initials.
+     */
+    private static boolean isLooseIdentifier(List<TokenInfo> tokens) {
+        if (generalDeliveryIdentifierLength(tokens) == 0) return false;
+        String first = tokens.get(0).text;
+        return first.contains(".")
+                || (first.equals("GEN") && withoutPeriods(tokens.get(1)).equals("DELIVERY"));
     }
 
     private static boolean isStationWord(TokenInfo token) {
@@ -3052,9 +3063,11 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             next++;
         }
         if (next == tokens.size()) return true;
+        String word = withoutPeriods(tokens.get(next));
         // STATION and LCD are English, so PR STATION INC and PR LCD DISPLAYS are names
-        if (isFrenchIdentifier(tokens)) return FRENCH_STATION_WORDS.contains(withoutPeriods(tokens.get(next)));
-        return isStationWord(tokens.get(next));
+        if (isFrenchIdentifier(tokens)) return FRENCH_STATION_WORDS.contains(word);
+        if (isLooseIdentifier(tokens) && STATION_WORDS_IN_NAMES.contains(word)) return false;
+        return STATION_WORDS.contains(word);
     }
 
     /** True for a line that starts with {@code PR} or {@code POSTE RESTANTE}. */
@@ -3064,27 +3077,26 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     /**
      * True for a line that starts with a general delivery identifier and goes on with words that can be a post office
-     * or a name: {@code GD MAIN}, {@code GD HOLDINGS LTD}, {@code POSTE RESTANTE CAFE}. Not {@code PR}, which then
-     * starts a street ({@code PR 206}, {@code PR DES ERABLES}), and not {@code G.D.}, which is then a person's initials
-     * ({@code G.D. SMITH}).
+     * or a name: {@code GD MAIN}, {@code GD HOLDINGS LTD}, {@code POSTE RESTANTE CAFE}, {@code G.D. SMITH}. Not
+     * {@code PR}, which then starts a street ({@code PR 206}, {@code PR DES ERABLES}).
      */
     private static boolean isIdentifierWithOtherWords(List<TokenInfo> tokens) {
         return generalDeliveryIdentifierLength(tokens) > 0
                 && !isGeneralDeliveryForm(tokens)
-                && !withoutPeriods(tokens.get(0)).equals("PR")
-                && !isInitialsGd(tokens.get(0));
+                && !withoutPeriods(tokens.get(0)).equals("PR");
     }
 
     /**
      * True when a line is general delivery. Canada Post's form always is. An identifier with other words is only when
      * no other line can be the delivery line: {@code GD MAIN} is, under a name, and {@code GD HOLDINGS LTD} above
-     * {@code 123 MAIN ST} is a name. After the French identifiers other words are always a name ({@code POSTE RESTANTE
-     * CAFE}).
+     * {@code 123 MAIN ST} is a name. After a French identifier or a loose spelling other words are always a name
+     * ({@code POSTE RESTANTE CAFE}, {@code G.D. SMITH}, {@code GEN DELIVERY SERVICES INC}).
      */
     private boolean isGeneralDeliveryLine(List<TokenInfo> tokens) {
         return isGeneralDeliveryForm(tokens)
                 || (isIdentifierWithOtherWords(tokens)
                         && !isFrenchIdentifier(tokens)
+                        && !isLooseIdentifier(tokens)
                         && !anotherLineCanBeDelivery(tokens));
     }
 
@@ -3100,7 +3112,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             return linesBeforeRegion.stream()
                     .anyMatch(other -> isClearlyDeliveryLine(other) || startsWithNumber(other));
         }
-        return isInitialsGd(tokens.get(0)) || isIdentifierWithOtherWords(tokens);
+        return isIdentifierWithOtherWords(tokens);
     }
 
     /**
