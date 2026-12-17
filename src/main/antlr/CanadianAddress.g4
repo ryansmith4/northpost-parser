@@ -23,7 +23,7 @@ grammar CanadianAddress;
 //              Civic:    [unit] civicNumber streetName [streetType] [direction]
 //              PO Box:   PO BOX number [STN stationName]
 //              Rural:    RR number [STN stationName]
-//              General:  GD [STN stationName]
+//              General:  GD [STN stationName] | PR [SUCC stationName]
 //   Line 4:  Municipality  Province  PostalCode
 //            (1 space between municipality and province,
 //             2 spaces between province and postal code;
@@ -48,7 +48,7 @@ grammar CanadianAddress;
 //       3. C/O or A/S pattern                   → care-of
 //       4. SITE, COMP, EMPL                     → site/compartment info
 //       5. Starts with NUMBER/ALPHANUMERIC      → delivery (civic address)
-//       6. Starts with PO|CP|BOX|RR|GD|GENERAL  → delivery (non-civic)
+//       6. PO|CP|BOX|RR, or general delivery    → delivery (non-civic)
 //       7. Starts with unit designator           → delivery
 //       8. No recognized anchor                 → addressee (first), delivery (subsequent)
 //

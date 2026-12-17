@@ -577,6 +577,474 @@ class AddressParserTest {
     }
 
     @Nested
+    @DisplayName("General Delivery")
+    class GeneralDeliveryTests {
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(
+                strings = {
+                    "GD",
+                    "GD STN A",
+                    "GD RPO MARKET MALL",
+                    "GD LCD MAIN",
+                    "GD STATION A",
+                    "GD, STN A",
+                    "GD - STN A",
+                    "G.D.",
+                    "G.D. STN. A",
+                    "G.D. RPO MARKET MALL",
+                    "G.D. SUCC A",
+                    "G.D. SUCCURSALE A",
+                    "G.D. COP PLACE DU PARC",
+                    "GD.",
+                    "GENERAL DELIVERY",
+                    "GENERAL DELIVERY STN MAIN",
+                    "GENERAL DEL",
+                    "GEN DEL",
+                    "GEN. DEL.",
+                    "GEN DELIVERY",
+                    "GEN DELIVERY STN A",
+                    "GD. RPO MARKET MALL",
+                    "PR",
+                    "P.R.",
+                    "PR SUCC A",
+                    "PR SUCCURSALE A",
+                    "PR COP PLACE DU PARC",
+                    "POSTE RESTANTE",
+                    "POSTE RESTANTE SUCC CENTRE-VILLE",
+                    "POSTE RESTANTE SUCCURSALE A",
+                    "poste restante"
+                })
+        @DisplayName(
+                "An identifier alone or with a station is general delivery, complete, and accepted by strict parsing")
+        void shouldReadGeneralDelivery(String line) {
+            String address = "JOHN JONES\n" + line + "\nCALGARY AB T0H 1A0";
+
+            var lenient = parser.parseAddress(address, AddressParserService.ParsingStrategy.LENIENT);
+            assertNameAndCareOf(lenient.components(), "JOHN JONES", "");
+            assertGeneralDeliveryOnly(lenient.components());
+            assertThat(lenient.components().municipality()).isEqualTo("CALGARY");
+            assertThat(lenient.components().isComplete()).isTrue();
+            assertThat(lenient.warnings()).isEmpty();
+
+            var strict = parser.parseAddress(address, AddressParserService.ParsingStrategy.STRICT);
+            assertThat(strict.successful()).isTrue();
+            assertThat(strict.errors()).isEmpty();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"GD", "GD STN A", "GENERAL DELIVERY", "PR", "PR SUCC A", "POSTE RESTANTE"})
+        @DisplayName("With no name line, only the name is missing")
+        void shouldReportOnlyTheMissingName(String line) {
+            var strict =
+                    parser.parseAddress(line + "\nMONTREAL QC H2X 1Y4", AddressParserService.ParsingStrategy.STRICT);
+
+            assertGeneralDeliveryOnly(strict.components());
+            assertThat(strict.components().addressee()).isEmpty();
+            assertThat(strict.successful()).isFalse();
+            assertThat(strict.errors())
+                    .containsExactly("Address is not complete for mailing purposes", "Missing addressee");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(
+                strings = {
+                    "GENERAL HOSPITAL",
+                    "GENERAL MOTORS OF CANADA",
+                    "GENERAL DELIVERY SERVICES LTD",
+                    "GEN DEL TRUCKING",
+                    "GD HOLDINGS LTD",
+                    "GD SMITH",
+                    "G.D. SMITH",
+                    "G.D SMITH",
+                    "G.D. STATION CAFE",
+                    "GD. LCD DISPLAYS",
+                    "GEN. DEL. TRUCKING",
+                    "GEN DELIVERY SERVICES INC",
+                    "GEN DELIVERY STATION INC",
+                    "POSTE RESTANTE CAFE",
+                    "POSTE RESTANTE STATION CAFE",
+                    "PR HOLDINGS LTD",
+                    "PR STATION INC",
+                    "PR LCD DISPLAYS",
+                    "P.R. SMITH",
+                    "GENERAL",
+                    "TORONTO GENERAL HOSPITAL"
+                })
+        @DisplayName("A name that starts like general delivery is kept above every kind of delivery line")
+        void shouldKeepNameAboveDeliveryLine(String name) {
+            for (String delivery : List.of(
+                    "123 MAIN ST",
+                    "10-123 MAIN ST NW",
+                    "123 MAIN ST APT 4",
+                    "APT 4 123 MAIN ST",
+                    "APT4 123 MAIN ST",
+                    "123 RUE PRINCIPALE",
+                    "123 AVENUE P S",
+                    "2200 KINGSWAY",
+                    "5-2200 KINGSWAY",
+                    "A-655 THE QUEENSWAY",
+                    "11580 HIGHWAY 7",
+                    "MAIN ST",
+                    "7180 GENERAL CURRIE RD",
+                    "PO BOX 4001 STN A",
+                    "CP 4001 SUCC A",
+                    "RR 6 STN MAIN",
+                    "SITE 6 COMP 10 RR 8",
+                    "SITE 6 COMP 10\nRR 8",
+                    "GD STN A",
+                    "POSTE RESTANTE")) {
+                // The delivery fields must be those the same address gives under an ordinary name
+                var ordinary = parse("ACME WIDGETS", delivery);
+                var c = parse(name, delivery);
+                assertThat(c).as(name + " / " + delivery).isEqualTo(withAddressee(ordinary, name));
+            }
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(
+                strings = {
+                    "GENERAL MANAGER",
+                    "GENERAL HOSPITAL",
+                    "GENERAL CENTRE",
+                    "GD HOLDINGS LTD",
+                    "G.D. SMITH",
+                    "G.D. PARK",
+                    "GENERAL DELIVERY PARK PLACE",
+                    "POSTE RESTANTE CAFE"
+                })
+        @DisplayName("Below a person's name, such a line goes to care-of and leaves the delivery fields alone")
+        void shouldKeepSecondNameAsCareOf(String name) {
+            for (String delivery :
+                    List.of("123 MAIN ST", "APT 4 123 MAIN ST", "2200 KINGSWAY", "PO BOX 100", "RR 2", "GD STN A")) {
+                var ordinary = parse("JOHN SMITH", delivery);
+                var c = parse("JOHN SMITH", name + "\n" + delivery);
+                assertNameAndCareOf(c, "JOHN SMITH", name);
+                assertSameDelivery(c, ordinary);
+            }
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"GD MAIN", "GD HOLDINGS LTD", "GENERAL DELIVERY MAIN POST OFFICE", "GENERAL CENTRE"})
+        @DisplayName("Below the street, box or route, such a line does not replace it")
+        void shouldNotReplaceDeliveryLineAbove(String line) {
+            for (String delivery : List.of(
+                    "123 MAIN ST",
+                    "APT 4 123 MAIN ST",
+                    "APT4 123 MAIN ST",
+                    "PO BOX 100",
+                    "RR 2",
+                    "SITE 6 COMP 10 RR 8")) {
+                var ordinary = parse("JOHN SMITH", delivery);
+                var c = parse("JOHN SMITH", delivery + "\n" + line);
+                assertNameAndCareOf(c, "JOHN SMITH", line);
+                assertSameDelivery(c, ordinary);
+            }
+        }
+
+        @Test
+        @DisplayName("A line starting with GENERAL does not replace a numbered street that has no type")
+        void shouldNotReplaceStreetWithNoType() {
+            var c = parse("JOHN SMITH", "2200 KINGSWAY\nGENERAL CENTRE");
+
+            assertNameAndCareOf(c, "JOHN SMITH", "GENERAL CENTRE");
+            assertSameDelivery(c, parse("JOHN SMITH", "2200 KINGSWAY"));
+        }
+
+        @Test
+        @DisplayName("A street that starts with GENERAL keeps the street number written on the line above")
+        void shouldKeepStreetBelowItsNumber() {
+            var c = parse("JOHN SMITH", "123\nGENERAL CURRIE RD");
+
+            assertThat(c.streetNumber()).isEqualTo("123");
+            assertThat(c.streetName()).isEqualTo("GENERAL CURRIE");
+            assertThat(c.streetType()).isEqualTo("RD");
+            assertThat(c.careOf()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("GENERAL DELIVERY in a name above a street with no number is not read as the street")
+        void shouldKeepNameAboveStreetWithoutNumber() {
+            var c = parse("JOHN SMITH", "GENERAL DELIVERY PARK PLACE\nMAIN ST");
+
+            assertNameAndCareOf(c, "JOHN SMITH", "GENERAL DELIVERY PARK PLACE");
+            assertSameDelivery(c, parse("JOHN SMITH", "MAIN ST"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"G.D. SMITH", "G.D SMITH"})
+        @DisplayName("G.D. before another word is a person's initials even when there is no delivery line")
+        void shouldReadInitialsAsName(String name) {
+            var alone = parser.parseAddress(name + "\nTORONTO ON M5V 2Y7").components();
+            assertNameAndCareOf(alone, name, "");
+            assertThat(alone.addressType()).isEqualTo(AddressType.INCOMPLETE);
+
+            var second = parse("JOHN SMITH", name);
+            assertNameAndCareOf(second, "JOHN SMITH", name);
+            assertThat(second.addressType()).isEqualTo(AddressType.INCOMPLETE);
+        }
+
+        @Test
+        @DisplayName("A care-of already given is not replaced by a line the parser cannot place")
+        void shouldKeepCareOfAlreadyGiven() {
+            var c = parse("JOHN SMITH", "C/O JANE DOE\nGD HOLDINGS LTD\n123 MAIN ST");
+
+            assertNameAndCareOf(c, "JOHN SMITH", "JANE DOE");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"GD MAIN", "GD BANFF", "GD PO", "GENERAL DELIVERY MAIN POST OFFICE", "GEN DEL BANFF"})
+        @DisplayName("An identifier with other words is general delivery when no other line can be the delivery line")
+        void shouldReadIdentifierWithOtherWords(String line) {
+            // The names hold a street-type word (DR), a number and a box word. None of them is a delivery
+            // line. 1234567 ONTARIO INC is itself read as a street (#96), so only the address type is checked
+            for (String name : List.of("JOHN SMITH", "DR JOHN SMITH", "1234567 ONTARIO INC", "CP HOTELS")) {
+                assertThat(parse(name, line).addressType()).as(name).isEqualTo(AddressType.GENERAL_DELIVERY);
+            }
+            assertGeneralDeliveryOnly(parse("JOHN SMITH", line));
+            // Nor is a unit, a site with no route, or a care-of line with a street-type word
+            assertThat(parse("JOHN SMITH", line + "\n2ND FLOOR").addressType()).isEqualTo(AddressType.GENERAL_DELIVERY);
+            assertThat(parse("JOHN SMITH", line + "\nSITE 6 COMP 10").addressType())
+                    .isEqualTo(AddressType.GENERAL_DELIVERY);
+            assertThat(parse("JOHN SMITH", line + "\nC/O DR JANE DOE").addressType())
+                    .isEqualTo(AddressType.GENERAL_DELIVERY);
+            assertThat(parse("JOHN SMITH", line).isComplete()).isTrue();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // GENERAL is an ordinary word of a street's name
+                    "GENERAL CURRIE RD | GENERAL CURRIE | RD",
+                    "GENERAL AVE       | GENERAL        | AVE",
+                    // PR is a Manitoba provincial road before a number, and promenade before a name
+                    "PR 206            | PR 206         |",
+                    "PR DES ERABLES    | PR DES ERABLES |"
+                })
+        @DisplayName("A street with no number that starts with GENERAL or PR is still a street")
+        void shouldKeepStreetWithoutNumber(String line, String streetName, String streetType) {
+            var c = parse("JOHN SMITH", line);
+
+            assertThat(c.addressType()).isEqualTo(AddressType.CIVIC);
+            assertThat(c.streetName()).isEqualTo(streetName);
+            assertThat(c.streetType()).isEqualTo(streetType == null ? "" : streetType);
+            assertThat(c.careOf()).isEmpty();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "GD, CALGARY AB T0H 1A0                           | CALGARY  |",
+                    "GD STN A, CALGARY AB T0H 1A0                     | CALGARY  |",
+                    "GD, STN A, CALGARY AB T0H 1A0                    | CALGARY  |",
+                    "GD STATION A, CALGARY AB T0H 1A0                 | CALGARY  |",
+                    "GD LCD MAIN, CALGARY AB T0H 1A0                  | CALGARY  |",
+                    "GENERAL DELIVERY, CALGARY, AB, T0H 1A0           | CALGARY  |",
+                    "PR, MONTREAL QC H2X 1Y4                          | MONTREAL |",
+                    "POSTE RESTANTE SUCC A, MONTREAL QC H2X 1Y4       | MONTREAL |",
+                    "APT 4, GD, CALGARY AB T0H 1A0                    | CALGARY  | 4",
+                    "2ND FLOOR, PR, MONTREAL QC H2X 1Y4               | MONTREAL | 2"
+                })
+        @DisplayName("On one line with commas, general delivery is not part of the city")
+        void shouldReadGeneralDeliveryOnOneLine(String address, String city, String unit) {
+            var c = parser.parseAddress(address).components();
+
+            assertThat(c.addressType()).isEqualTo(AddressType.GENERAL_DELIVERY);
+            assertThat(c.municipality()).isEqualTo(city);
+            assertThat(c.unitNumber()).isEqualTo(unit == null ? "" : unit);
+            assertThat(c.streetName()).isEmpty();
+            assertThat(c.careOf()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("On one line, a name starting with GENERAL after a unit is not part of the city")
+        void shouldKeepGeneralOutOfCityOnOneLine() {
+            var c = parser.parseAddress("2ND FLOOR, GENERAL HOSPITAL, TORONTO ON M5V 2Y7")
+                    .components();
+
+            assertThat(c.municipality()).isEqualTo("TORONTO");
+            assertThat(c.unitNumber()).isEqualTo("2");
+            assertThat(c.careOf()).isEqualTo("GENERAL HOSPITAL");
+        }
+
+        @Test
+        @DisplayName("On one line, a name that starts like general delivery is not general delivery")
+        void shouldNotReadNameOnOneLineAsGeneralDelivery() {
+            var c = parser.parseAddress("GD HOLDINGS LTD, 123 MAIN ST, TORONTO ON M5V 2Y7")
+                    .components();
+
+            assertThat(c.addressType()).isNotEqualTo(AddressType.GENERAL_DELIVERY);
+            assertThat(c.isComplete()).isFalse();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(
+                strings = {
+                    "POSTE RESTANTE CAFE",
+                    "POSTE RESTANTE STATION CAFE",
+                    "PR STATION INC",
+                    "PR LCD DISPLAYS",
+                    "G.D. SMITH",
+                    "G.D. STATION CAFE",
+                    "GD. HOLDINGS LTD",
+                    "GEN DELIVERY SERVICES INC",
+                    "GEN DELIVERY STATION INC"
+                })
+        @DisplayName(
+                "A name that starts with a French identifier or a loose spelling is kept below the delivery line too")
+        void shouldKeepNameBelowDeliveryLine(String name) {
+            for (String delivery : List.of(
+                    "123 MAIN ST",
+                    "2200 KINGSWAY",
+                    "5-2200 KINGSWAY",
+                    "2200 KINGSWAY\nSUITE 400",
+                    "PO BOX 100",
+                    "RR 2",
+                    "SITE 6 COMP 10 RR 8",
+                    "GD STN A")) {
+                var c = parse(delivery, name);
+
+                assertThat(c).as(delivery).isEqualTo(withAddressee(parse(delivery, "ACME WIDGETS"), name));
+            }
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"POSTE RESTANTE CAFE", "G.D. STATION CAFE", "GEN DELIVERY SERVICES INC"})
+        @DisplayName("Below a person's name and a street with no type or no number, such a name goes to care-of")
+        void shouldKeepNameBelowUnclearStreet(String name) {
+            for (String street : List.of("2200 KINGSWAY", "MAIN ST", "A-28 RIVERS DR", "BSMT-30 SANDMERE AVE")) {
+                var c = parse("JOHN SMITH", street + "\n" + name);
+
+                assertNameAndCareOf(c, "JOHN SMITH", name);
+                assertSameDelivery(c, parse("JOHN SMITH", street));
+            }
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(
+                strings = {
+                    "POSTE RESTANTE CAFE",
+                    "POSTE RESTANTE STATION CAFE",
+                    "G.D. STATION CAFE",
+                    "GD. HOLDINGS LTD",
+                    "GEN. DEL. TRUCKING",
+                    "GEN DELIVERY SERVICES INC"
+                })
+        @DisplayName("With no delivery line, such a name is still a name")
+        void shouldNotReadNameAsGeneralDelivery(String name) {
+            var strict = parser.parseAddress(
+                    "JOHN SMITH\n" + name + "\nMONTREAL QC H2X 1Y4", AddressParserService.ParsingStrategy.STRICT);
+
+            assertNameAndCareOf(strict.components(), "JOHN SMITH", name);
+            assertThat(strict.components().addressType()).isEqualTo(AddressType.INCOMPLETE);
+            assertThat(strict.successful()).isFalse();
+            assertThat(strict.errors()).contains("Missing delivery address");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"POSTE RESTANTE CENTRE-VILLE", "GEN DELIVERY MAIN", "G.D. STATION A"})
+        @DisplayName("Known limit: these post offices are not read as general delivery, since a name can look the same")
+        void shouldStillNotReadPostOfficeThatLooksLikeName(String line) {
+            // POSTE RESTANTE CAFE, GEN DELIVERY SERVICES, G.D. STATION CAFE. Canada Post writes POSTE RESTANTE SUCC
+            // CENTRE-VILLE and GD STN A
+            var c = parse("JOHN SMITH", line);
+
+            assertNameAndCareOf(c, "JOHN SMITH", line);
+            assertThat(c.addressType()).isEqualTo(AddressType.INCOMPLETE);
+        }
+
+        @Test
+        @DisplayName(
+                "Known limit: a name that starts like general delivery, with no delivery line, is general delivery")
+        void shouldStillReadNameWithoutDeliveryLineAsGeneralDelivery() {
+            // Nothing on the line tells GD HOLDINGS LTD from GD MAIN, and no other line can be the delivery line
+            var c = parse("JOHN SMITH", "GD HOLDINGS LTD");
+
+            assertGeneralDeliveryOnly(c);
+            assertNameAndCareOf(c, "JOHN SMITH", "");
+            // So strict parsing accepts an address that has no delivery line
+            assertThat(c.isComplete()).isTrue();
+        }
+
+        @Test
+        @DisplayName(
+                "Known limit: such a name below a street with no type, no number or a lettered unit is general delivery")
+        void shouldStillReadNameBelowUnclearStreetAsGeneralDelivery() {
+            // Above general delivery, 2200 KINGSWAY and MAIN ST look the same as the names 1234567 ONTARIO INC and
+            // DR JOHN SMITH, and A-28 RIVERS DR looks like A-1 AUTO CENTRE. The street fields are still right
+            for (String street : List.of("2200 KINGSWAY", "MAIN ST", "A-28 RIVERS DR")) {
+                var c = parse("JOHN SMITH", street + "\nGD HOLDINGS LTD");
+
+                assertThat(c.addressType()).isEqualTo(AddressType.GENERAL_DELIVERY);
+                assertNameAndCareOf(c, "JOHN SMITH", "");
+                assertThat(c.streetName()).isEqualTo(parse("JOHN SMITH", street).streetName());
+            }
+        }
+
+        @Test
+        @DisplayName("Known limit: of two lines that start like general delivery, neither is read as the name")
+        void shouldStillReadBothLinesAsGeneralDelivery() {
+            // GD HOLDINGS LTD would be the name if GD MAIN were known to be the delivery line
+            var c = parse("GD HOLDINGS LTD", "GD MAIN");
+
+            assertGeneralDeliveryOnly(c);
+            assertNameAndCareOf(c, "", "");
+        }
+
+        private AddressComponents parse(String name, String lines) {
+            return parser.parseAddress(name + "\n" + lines + "\nTORONTO ON M5V 2Y7")
+                    .components();
+        }
+
+        private void assertNameAndCareOf(AddressComponents c, String addressee, String careOf) {
+            assertThat(c.addressee()).isEqualTo(addressee);
+            assertThat(c.careOf()).isEqualTo(careOf);
+        }
+
+        private void assertGeneralDeliveryOnly(AddressComponents c) {
+            assertThat(c.addressType()).isEqualTo(AddressType.GENERAL_DELIVERY);
+            assertThat(c.careOf()).isEmpty();
+            assertThat(c.unitNumber()).isEmpty();
+            assertThat(c.streetNumber()).isEmpty();
+            assertThat(c.streetName()).isEmpty();
+            assertThat(c.streetType()).isEmpty();
+            assertThat(c.postalBoxNumber()).isEmpty();
+            assertThat(c.ruralRoute()).isEmpty();
+        }
+
+        /** Every field but the addressee and care-of. */
+        private void assertSameDelivery(AddressComponents c, AddressComponents expected) {
+            assertThat(c)
+                    .usingRecursiveComparison()
+                    .ignoringFields("addressee", "careOf")
+                    .isEqualTo(expected);
+        }
+
+        private AddressComponents withAddressee(AddressComponents c, String addressee) {
+            return new AddressComponents(
+                    addressee,
+                    c.careOf(),
+                    c.unitNumber(),
+                    c.streetNumber(),
+                    c.streetName(),
+                    c.streetType(),
+                    c.streetDirection(),
+                    c.postalBoxNumber(),
+                    c.ruralRoute(),
+                    c.siteInfo(),
+                    c.municipality(),
+                    c.province(),
+                    c.postalCode(),
+                    c.country(),
+                    c.addressType(),
+                    c.parsingMode(),
+                    c.isComplete());
+        }
+    }
+
+    @Nested
     @DisplayName("Rural Address Parsing")
     class RuralAddressTests {
 

@@ -924,6 +924,16 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     /** PO Box keywords (English and French) */
     private static final Set<String> PO_BOX_KEYWORDS = Set.of("PO", "P.O.", "CP", "C.P", "C.P.", "BOX");
 
+    /** Words that name the post office after a general delivery identifier ({@code GD STN A}, {@code PR SUCC A}) */
+    private static final Set<String> STATION_WORDS =
+            Set.of("STN", "STATION", "RPO", "LCD", "SUCC", "SUCCURSALE", "COP");
+
+    /** The French ones, the only station words after {@code PR} and {@code POSTE RESTANTE} */
+    private static final Set<String> FRENCH_STATION_WORDS = Set.of("SUCC", "SUCCURSALE", "COP");
+
+    /** Station words that a name can have too ({@code G.D. STATION CAFE}, {@code G.D. LCD DISPLAYS}) */
+    private static final Set<String> STATION_WORDS_IN_NAMES = Set.of("STATION", "LCD");
+
     /** Postal code pattern: A1A 1A1 or A1A1A1 */
     private static final Pattern POSTAL_CODE_FSA = Pattern.compile("[A-Z]\\d[A-Z]");
 
@@ -967,6 +977,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     /** True when a line before the region line is clearly the street line; see {@link #isNumberedStreetLine}. */
     private boolean addressHasNumberedStreetLine;
+
+    /** The lines before the region line; empty for an address written on one line. */
+    private final List<List<TokenInfo>> linesBeforeRegion = new ArrayList<>();
 
     public AddressComponentVisitor() {
         this(ParsingMode.LENIENT);
@@ -1061,7 +1074,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
             // Last remaining line → region
             interpretRegionLine(parsedLines.get(regionLineIndex));
-            noteNumberedStreetLine(parsedLines, regionLineIndex);
+            noteLinesBeforeRegion(parsedLines, regionLineIndex);
 
             // ---- Phase 2: Classify pre-region lines by content anchors ----
             List<ClassifiedLine> classified = new ArrayList<>();
@@ -1331,14 +1344,22 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             return;
         }
 
-        // Check for General Delivery: GD, GENERAL DELIVERY, GEN DEL
-        if (firstText.equals("GD") || firstText.equals("GENERAL") || isGenDel(firstText, tokens)) {
+        if (isGeneralDeliveryLine(tokens)) {
             interpretGeneralDeliveryLine();
             return;
         }
 
+        if (isNameLikeGeneralDelivery(tokens)) {
+            // Kept where the parser keeps lines it cannot place. GD is also a street type, so without this the line
+            // would be read as a street and replace the one the street line gives
+            if (!builder.build().hasCareOf()) {
+                builder.careOf(line.text);
+            }
+            return;
+        }
+
         // Check for site info: starts with SITE or COMP
-        if (firstText.equals("SITE") || firstText.equals("COMP") || firstText.equals("EMPL")) {
+        if (isSiteLine(tokens)) {
             interpretSiteLine(line);
             return;
         }
@@ -2211,9 +2232,10 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         return false;
     }
 
-    /** Records whether a line before the region line is clearly the street line. */
-    private void noteNumberedStreetLine(List<LineTokens> lines, int regionLineIndex) {
+    /** Records the lines before the region line, and whether one of them is clearly the street line. */
+    private void noteLinesBeforeRegion(List<LineTokens> lines, int regionLineIndex) {
         for (int i = 0; i < regionLineIndex; i++) {
+            linesBeforeRegion.add(lines.get(i).tokens);
             if (isNumberedStreetLine(lines.get(i).tokens)) {
                 addressHasNumberedStreetLine = true;
             }
@@ -2921,18 +2943,31 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     private void interpretSiteLine(LineTokens line) {
         List<TokenInfo> tokens = line.tokens;
+        int route = ruralRouteAfterSite(tokens);
+        if (route < 0) {
+            builder.siteInfo(line.text);
+            return;
+        }
+        builder.siteInfo(buildText(tokens.subList(0, route)));
+        interpretRuralRouteLine(tokens.subList(route, tokens.size()));
+    }
+
+    /** Where a numbered rural route starts after the site on a line ({@code SITE 6 COMP 10 RR 2}); -1 without one. */
+    private static int ruralRouteAfterSite(List<TokenInfo> tokens) {
         for (int i = 1; i < tokens.size(); i++) {
-            List<TokenInfo> routeTokens = tokens.subList(i, tokens.size());
-            int prefixLength = ruralRoutePrefixLength(routeTokens);
+            int prefixLength = ruralRoutePrefixLength(tokens.subList(i, tokens.size()));
             if (prefixLength > 0
                     && i + prefixLength < tokens.size()
                     && tokens.get(i + prefixLength).type == CanadianAddressParser.NUMBER) {
-                builder.siteInfo(buildText(tokens.subList(0, i)));
-                interpretRuralRouteLine(routeTokens);
-                return;
+                return i;
             }
         }
-        builder.siteInfo(line.text);
+        return -1;
+    }
+
+    private static boolean isSiteLine(List<TokenInfo> tokens) {
+        String first = tokens.get(0).text;
+        return first.equals("SITE") || first.equals("COMP") || first.equals("EMPL");
     }
 
     private static boolean isPostalBoxLine(List<TokenInfo> tokens) {
@@ -2979,13 +3014,152 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         return sb.toString().trim();
     }
 
-    private static boolean isGenDel(String firstWord, List<TokenInfo> tokens) {
-        if (!firstWord.equals("GEN")) return false;
-        if (tokens.size() >= 2) {
-            String second = tokens.get(1).text.toUpperCase();
-            return second.equals("DEL") || second.equals("DEL.");
+    /**
+     * How many tokens the general delivery identifier at the start of a line takes; 0 without one. Canada Post's
+     * identifiers are {@code GD} and, in French, {@code PR}; the words they stand for are read too. Periods do not
+     * matter ({@code G.D.}, {@code GEN. DEL.}).
+     */
+    private static int generalDeliveryIdentifierLength(List<TokenInfo> tokens) {
+        if (tokens.isEmpty()) return 0;
+        String first = withoutPeriods(tokens.get(0));
+        if (first.equals("GD") || first.equals("PR")) return 1;
+        if (tokens.size() < 2) return 0;
+        String second = withoutPeriods(tokens.get(1));
+        return switch (first) {
+            case "GENERAL", "GEN" -> second.equals("DELIVERY") || second.equals("DEL") ? 2 : 0;
+            case "POSTE" -> second.equals("RESTANTE") ? 2 : 0;
+            default -> 0;
+        };
+    }
+
+    private static String withoutPeriods(TokenInfo token) {
+        return token.text.replace(".", "");
+    }
+
+    /**
+     * True for a general delivery identifier written with periods ({@code G.D.}, {@code GEN. DEL.}) or as {@code GEN
+     * DELIVERY}. These are read as general delivery only where nothing points to a name, since {@code G.D.} is also a
+     * person's initials.
+     */
+    private static boolean isLooseIdentifier(List<TokenInfo> tokens) {
+        if (generalDeliveryIdentifierLength(tokens) == 0) return false;
+        String first = tokens.get(0).text;
+        return first.contains(".")
+                || (first.equals("GEN") && withoutPeriods(tokens.get(1)).equals("DELIVERY"));
+    }
+
+    private static boolean isStationWord(TokenInfo token) {
+        return STATION_WORDS.contains(withoutPeriods(token));
+    }
+
+    /**
+     * True for Canada Post's form of a general delivery line: the identifier alone, or before a station ({@code GD},
+     * {@code GD STN A}, {@code PR SUCC A}). A comma or hyphen may stand between the two.
+     */
+    private static boolean isGeneralDeliveryForm(List<TokenInfo> tokens) {
+        int next = generalDeliveryIdentifierLength(tokens);
+        if (next == 0) return false;
+        while (next < tokens.size() && isPunctuation(tokens.get(next))) {
+            next++;
+        }
+        if (next == tokens.size()) return true;
+        String word = withoutPeriods(tokens.get(next));
+        // STATION and LCD are English, so PR STATION INC and PR LCD DISPLAYS are names
+        if (isFrenchIdentifier(tokens)) return FRENCH_STATION_WORDS.contains(word);
+        if (isLooseIdentifier(tokens) && STATION_WORDS_IN_NAMES.contains(word)) return false;
+        return STATION_WORDS.contains(word);
+    }
+
+    /** True for a line that starts with {@code PR} or {@code POSTE RESTANTE}. */
+    private static boolean isFrenchIdentifier(List<TokenInfo> tokens) {
+        return generalDeliveryIdentifierLength(tokens) > 0 && tokens.get(0).text.startsWith("P");
+    }
+
+    /**
+     * True for a line that starts with a general delivery identifier and goes on with words that can be a post office
+     * or a name: {@code GD MAIN}, {@code GD HOLDINGS LTD}, {@code POSTE RESTANTE CAFE}, {@code G.D. SMITH}. Not
+     * {@code PR}, which then starts a street ({@code PR 206}, {@code PR DES ERABLES}).
+     */
+    private static boolean isIdentifierWithOtherWords(List<TokenInfo> tokens) {
+        return generalDeliveryIdentifierLength(tokens) > 0
+                && !isGeneralDeliveryForm(tokens)
+                && !withoutPeriods(tokens.get(0)).equals("PR");
+    }
+
+    /**
+     * True when a line is general delivery. Canada Post's form always is. An identifier with other words is only when
+     * no other line can be the delivery line: {@code GD MAIN} is, under a name, and {@code GD HOLDINGS LTD} above
+     * {@code 123 MAIN ST} is a name. After a French identifier or a loose spelling other words are always a name
+     * ({@code POSTE RESTANTE CAFE}, {@code G.D. SMITH}, {@code GEN DELIVERY SERVICES INC}).
+     */
+    private boolean isGeneralDeliveryLine(List<TokenInfo> tokens) {
+        return isGeneralDeliveryForm(tokens)
+                || (isIdentifierWithOtherWords(tokens)
+                        && !isFrenchIdentifier(tokens)
+                        && !isLooseIdentifier(tokens)
+                        && !anotherLineCanBeDelivery(tokens));
+    }
+
+    /**
+     * True when a line starts like general delivery, is not general delivery, and must not be read as a street:
+     * {@code GD HOLDINGS LTD} and {@code G.D. SMITH}, and a line starting with {@code GENERAL} when another line has
+     * the street number, box or route ({@code GENERAL CENTRE} beside {@code 123 MAIN ST}). Without such a line,
+     * {@code GENERAL CURRIE RD} is the street.
+     */
+    private boolean isNameLikeGeneralDelivery(List<TokenInfo> tokens) {
+        String first = tokens.get(0).text;
+        if (first.equals("GENERAL") && generalDeliveryIdentifierLength(tokens) == 0) {
+            return linesBeforeRegion.stream()
+                    .anyMatch(other -> isClearlyDeliveryLine(other) || startsWithNumber(other));
+        }
+        return isIdentifierWithOtherWords(tokens);
+    }
+
+    /**
+     * True when a line other than this one is clearly the delivery line, or a line below it can be. Names come before
+     * the delivery line, so below a name a street with no number ({@code MAIN ST}) or no type ({@code 2200 KINGSWAY},
+     * {@code A-655 THE QUEENSWAY}) counts. Above, it does not: {@code DR JOHN SMITH} and {@code 1234567 ONTARIO INC}
+     * look the same.
+     */
+    private boolean anotherLineCanBeDelivery(List<TokenInfo> line) {
+        boolean below = false;
+        for (List<TokenInfo> other : linesBeforeRegion) {
+            if (other == line) {
+                below = true;
+            } else if (isClearlyDeliveryLine(other) || (below && canBeStreetLine(other))) {
+                return true;
+            }
         }
         return false;
+    }
+
+    /** True for a numbered street, with or without a unit before it, a PO box, a rural route or general delivery. */
+    private boolean isClearlyDeliveryLine(List<TokenInfo> tokens) {
+        if (isNumberedStreetLine(tokens) || isGeneralDeliveryForm(tokens)) return true;
+        if (isPostalBoxLine(tokens) || isRuralRouteLine(tokens)) {
+            // "CP HOTELS" is a name
+            return tokens.stream().anyMatch(AddressComponentVisitor::hasDigit);
+        }
+        if (isSiteLine(tokens)) return ruralRouteAfterSite(tokens) > 0;
+        String first = tokens.get(0).text;
+        if (isUnitDesignator(first)) return hasStreetNumberAfterLeadingUnit(tokens);
+        return tryExtractUnitPrefix(first) != null && startsWithStreetNumberAndWord(tokens, 1);
+    }
+
+    private boolean canBeStreetLine(List<TokenInfo> tokens) {
+        return !isCareOfLine(tokens)
+                && !isIdentifierWithOtherWords(tokens)
+                && unitOnlyLine(tokens) == null
+                && (startsWithNumber(tokens) || looksLikeStreetLine(tokens));
+    }
+
+    /** True when a line starts with a number, alone or joined to a unit ({@code A-655}), and has a word after it. */
+    private static boolean startsWithNumber(List<TokenInfo> tokens) {
+        return hasDigit(tokens.get(0)) && tokens.stream().skip(1).anyMatch(t -> t.type == CanadianAddressParser.WORD);
+    }
+
+    private static boolean hasDigit(TokenInfo token) {
+        return token.text.chars().anyMatch(Character::isDigit);
     }
 
     /**
@@ -3067,17 +3241,23 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             // ("123 MAIN ST, APT 4, TORONTO ON"), and the comma after it can be the boundary.
             // A unit written before the street ("APT A, 123 MAIN ST, TORONTO ON") is passed over the same way,
             // but only when what follows starts like a delivery line: in "APT A, TORONTO ON M5V 2Y7, CANADA"
-            // it does not.
+            // it does not. No city starts with GENERAL, so "2ND FLOOR, GENERAL HOSPITAL, TORONTO ON" counts too.
             int segmentStart = ci == 0 ? 0 : commaPositions.get(ci - 1) + 1;
             List<TokenInfo> segmentBefore = tokens.subList(segmentStart, commaIdx);
+            int nextComma = ci + 1 < commaPositions.size() ? commaPositions.get(ci + 1) : tokens.size();
+            List<TokenInfo> segmentAfter = tokens.subList(afterIdx, Math.max(afterIdx + 1, nextComma));
             if (onlyNumberSegmentsSoFar
                     && (isCivicNumberSegment(segmentBefore)
                             || (unitMayComeFirst
                                     && unitOnlyLine(segmentBefore) != null
-                                    && looksLikeDeliveryLine(tokens.subList(afterIdx, tokens.size()))))) {
+                                    && (looksLikeDeliveryLine(segmentAfter)
+                                            || segmentAfter.get(0).text.equals("GENERAL"))))) {
                 continue;
             }
             onlyNumberSegmentsSoFar = false;
+
+            // "GD, STN A, CALGARY AB": the comma stands between the identifier and its station
+            if (isGeneralDeliveryForm(segmentBefore) && isStationWord(segmentAfter.get(0))) continue;
 
             // A unit between two commas ("123 MAIN ST, APT 4, TORONTO ON"): the segment after this comma is a
             // unit, so the region starts at a later comma.
@@ -3140,7 +3320,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             // A delivery line must contain a street number (NUMBER or ALPHANUMERIC).
             // Without a number, it's likely a municipality name and the whole line
             // is really a region line (e.g., "ST. JOHN'S, NL A1A 1A1" — "ST." is
-            // not a street type here, it's part of the city name).
+            // not a street type here, it's part of the city name). General delivery
+            // in Canada Post's form needs no number ("GD STN A, CALGARY AB").
             boolean hasNumber = false;
             for (TokenInfo dt : deliveryTokens) {
                 if (dt.type == CanadianAddressParser.NUMBER || dt.type == CanadianAddressParser.ALPHANUMERIC) {
@@ -3148,7 +3329,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                     break;
                 }
             }
-            if (!hasNumber) {
+            if (!hasNumber && !isGeneralDeliveryForm(deliveryTokens)) {
                 // Treat as region-only: municipality is before comma, rest is province/postal
                 List<TokenInfo> combinedRegion = new ArrayList<>(deliveryTokens);
                 combinedRegion.addAll(regionTokens);
@@ -3243,15 +3424,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             return true;
         }
         String firstText = first.text.toUpperCase();
-        // Starts with PO Box, RR, GD, or unit designator → delivery line
-        if (isPostalBoxLine(tokens) || isRuralRouteLine(tokens) || firstText.equals("GD")) {
-            return true;
-        }
-        // "GENERAL DELIVERY" or "GEN DEL" patterns
-        if (firstText.equals("GENERAL")) {
-            return true;
-        }
-        if (isGenDel(firstText, tokens)) {
+        // Starts with PO Box, RR, general delivery, or unit designator → delivery line
+        if (isPostalBoxLine(tokens) || isRuralRouteLine(tokens) || isGeneralDeliveryLine(tokens)) {
             return true;
         }
         if (isUnitDesignator(firstText)) {
@@ -3303,10 +3477,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         if (isCareOfLine(tokens)) return LineRole.CARE_OF;
 
         // 4. Site/compartment/employer info
-        String firstText = tokens.get(0).text.toUpperCase();
-        if (firstText.equals("SITE") || firstText.equals("COMP") || firstText.equals("EMPL")) {
-            return LineRole.SITE_INFO;
-        }
+        if (isSiteLine(tokens)) return LineRole.SITE_INFO;
 
         // 5. Delivery line (civic number, PO box, RR, GD, general delivery, unit designator, etc.)
         if (looksLikeDeliveryLine(tokens)) return LineRole.DELIVERY;

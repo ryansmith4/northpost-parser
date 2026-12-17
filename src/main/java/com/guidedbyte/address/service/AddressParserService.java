@@ -175,7 +175,10 @@ public class AddressParserService {
         List<String> errors = new ArrayList<>();
         errors.add("Address is not complete for mailing purposes");
         if (!components.hasAddressee()) errors.add("Missing addressee");
-        if (!components.hasStreetNumber() && !components.hasPostalBoxNumber() && !components.hasRuralRoute())
+        if (!components.hasStreetNumber()
+                && !components.hasPostalBoxNumber()
+                && !components.hasRuralRoute()
+                && components.addressType() != AddressComponents.AddressType.GENERAL_DELIVERY)
             errors.add("Missing delivery address");
         if (!components.hasMunicipality()) errors.add("Missing municipality");
         if (!components.hasProvince()) errors.add("Missing province");
