@@ -595,6 +595,9 @@ class AddressParserTest {
                     "G.D. STATION A",
                     "G.D. RPO MARKET MALL",
                     "G.D. LCD MAIN",
+                    "G.D. SUCC A",
+                    "G.D. SUCCURSALE A",
+                    "G.D. COP PLACE DU PARC",
                     "GD.",
                     "GENERAL DELIVERY",
                     "GENERAL DELIVERY STN MAIN",
@@ -655,7 +658,10 @@ class AddressParserTest {
                     "G.D. SMITH",
                     "G.D SMITH",
                     "POSTE RESTANTE CAFE",
+                    "POSTE RESTANTE STATION CAFE",
                     "PR HOLDINGS LTD",
+                    "PR STATION INC",
+                    "PR LCD DISPLAYS",
                     "P.R. SMITH",
                     "GENERAL",
                     "TORONTO GENERAL HOSPITAL"
@@ -782,15 +788,7 @@ class AddressParserTest {
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(
-                strings = {
-                    "GD MAIN",
-                    "GD BANFF",
-                    "GD PO",
-                    "GENERAL DELIVERY MAIN POST OFFICE",
-                    "GEN DEL BANFF",
-                    "POSTE RESTANTE CENTRE-VILLE"
-                })
+        @ValueSource(strings = {"GD MAIN", "GD BANFF", "GD PO", "GENERAL DELIVERY MAIN POST OFFICE", "GEN DEL BANFF"})
         @DisplayName("An identifier with other words is general delivery when no other line can be the delivery line")
         void shouldReadIdentifierWithOtherWords(String line) {
             // The names hold a street-type word (DR), a number and a box word. None of them is a delivery
@@ -874,6 +872,60 @@ class AddressParserTest {
             assertThat(c.isComplete()).isFalse();
         }
 
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(
+                strings = {"POSTE RESTANTE CAFE", "POSTE RESTANTE STATION CAFE", "PR STATION INC", "PR LCD DISPLAYS"})
+        @DisplayName("A name that starts with a French identifier is kept below the delivery line too")
+        void shouldKeepFrenchNameBelowDeliveryLine(String name) {
+            for (String delivery : List.of(
+                    "123 MAIN ST",
+                    "2200 KINGSWAY",
+                    "5-2200 KINGSWAY",
+                    "2200 KINGSWAY\nSUITE 400",
+                    "PO BOX 100",
+                    "RR 2",
+                    "SITE 6 COMP 10 RR 8",
+                    "GD STN A")) {
+                var c = parse(delivery, name);
+
+                assertThat(c).as(delivery).isEqualTo(withAddressee(parse(delivery, "ACME WIDGETS"), name));
+            }
+        }
+
+        @Test
+        @DisplayName("Below a person's name and a street with no type or no number, such a name goes to care-of")
+        void shouldKeepFrenchNameBelowUnclearStreet() {
+            for (String street : List.of("2200 KINGSWAY", "MAIN ST", "A-28 RIVERS DR", "BSMT-30 SANDMERE AVE")) {
+                var c = parse("JOHN SMITH", street + "\nPOSTE RESTANTE CAFE");
+
+                assertNameAndCareOf(c, "JOHN SMITH", "POSTE RESTANTE CAFE");
+                assertSameDelivery(c, parse("JOHN SMITH", street));
+            }
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"POSTE RESTANTE CAFE", "POSTE RESTANTE STATION CAFE"})
+        @DisplayName("With no delivery line, a name that starts with POSTE RESTANTE is still a name")
+        void shouldNotReadFrenchNameAsGeneralDelivery(String name) {
+            var strict = parser.parseAddress(
+                    "JOHN SMITH\n" + name + "\nMONTREAL QC H2X 1Y4", AddressParserService.ParsingStrategy.STRICT);
+
+            assertNameAndCareOf(strict.components(), "JOHN SMITH", name);
+            assertThat(strict.components().addressType()).isEqualTo(AddressType.INCOMPLETE);
+            assertThat(strict.successful()).isFalse();
+            assertThat(strict.errors()).contains("Missing delivery address");
+        }
+
+        @Test
+        @DisplayName("Known limit: POSTE RESTANTE before a post office with no station word is not general delivery")
+        void shouldStillNotReadPosteRestanteWithoutStationWord() {
+            // Nothing tells it from POSTE RESTANTE CAFE. Canada Post's form is POSTE RESTANTE SUCC CENTRE-VILLE
+            var c = parse("JOHN SMITH", "POSTE RESTANTE CENTRE-VILLE");
+
+            assertNameAndCareOf(c, "JOHN SMITH", "POSTE RESTANTE CENTRE-VILLE");
+            assertThat(c.addressType()).isEqualTo(AddressType.INCOMPLETE);
+        }
+
         @Test
         @DisplayName(
                 "Known limit: a name that starts like general delivery, with no delivery line, is general delivery")
@@ -883,16 +935,18 @@ class AddressParserTest {
 
             assertGeneralDeliveryOnly(c);
             assertNameAndCareOf(c, "JOHN SMITH", "");
+            // So strict parsing accepts an address that has no delivery line
+            assertThat(c.isComplete()).isTrue();
         }
 
-        @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"GD HOLDINGS LTD", "POSTE RESTANTE CAFE"})
-        @DisplayName("Known limit: such a name below a street that has no type or no number is general delivery")
-        void shouldStillReadNameBelowUnclearStreetAsGeneralDelivery(String name) {
+        @Test
+        @DisplayName(
+                "Known limit: such a name below a street with no type, no number or a lettered unit is general delivery")
+        void shouldStillReadNameBelowUnclearStreetAsGeneralDelivery() {
             // Above general delivery, 2200 KINGSWAY and MAIN ST look the same as the names 1234567 ONTARIO INC and
-            // DR JOHN SMITH. The street fields are still right
-            for (String street : List.of("2200 KINGSWAY", "MAIN ST")) {
-                var c = parse("JOHN SMITH", street + "\n" + name);
+            // DR JOHN SMITH, and A-28 RIVERS DR looks like A-1 AUTO CENTRE. The street fields are still right
+            for (String street : List.of("2200 KINGSWAY", "MAIN ST", "A-28 RIVERS DR")) {
+                var c = parse("JOHN SMITH", street + "\nGD HOLDINGS LTD");
 
                 assertThat(c.addressType()).isEqualTo(AddressType.GENERAL_DELIVERY);
                 assertNameAndCareOf(c, "JOHN SMITH", "");

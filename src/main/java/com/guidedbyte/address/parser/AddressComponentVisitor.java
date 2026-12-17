@@ -928,6 +928,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     private static final Set<String> STATION_WORDS =
             Set.of("STN", "STATION", "RPO", "LCD", "SUCC", "SUCCURSALE", "COP");
 
+    /** The French ones, the only station words after {@code PR} and {@code POSTE RESTANTE} */
+    private static final Set<String> FRENCH_STATION_WORDS = Set.of("SUCC", "SUCCURSALE", "COP");
+
     /** Postal code pattern: A1A 1A1 or A1A1A1 */
     private static final Pattern POSTAL_CODE_FSA = Pattern.compile("[A-Z]\\d[A-Z]");
 
@@ -3048,7 +3051,15 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         while (next < tokens.size() && isPunctuation(tokens.get(next))) {
             next++;
         }
-        return next == tokens.size() || isStationWord(tokens.get(next));
+        if (next == tokens.size()) return true;
+        // STATION and LCD are English, so PR STATION INC and PR LCD DISPLAYS are names
+        if (isFrenchIdentifier(tokens)) return FRENCH_STATION_WORDS.contains(withoutPeriods(tokens.get(next)));
+        return isStationWord(tokens.get(next));
+    }
+
+    /** True for a line that starts with {@code PR} or {@code POSTE RESTANTE}. */
+    private static boolean isFrenchIdentifier(List<TokenInfo> tokens) {
+        return generalDeliveryIdentifierLength(tokens) > 0 && tokens.get(0).text.startsWith("P");
     }
 
     /**
@@ -3067,11 +3078,14 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     /**
      * True when a line is general delivery. Canada Post's form always is. An identifier with other words is only when
      * no other line can be the delivery line: {@code GD MAIN} is, under a name, and {@code GD HOLDINGS LTD} above
-     * {@code 123 MAIN ST} is a name.
+     * {@code 123 MAIN ST} is a name. After the French identifiers other words are always a name ({@code POSTE RESTANTE
+     * CAFE}).
      */
     private boolean isGeneralDeliveryLine(List<TokenInfo> tokens) {
         return isGeneralDeliveryForm(tokens)
-                || (isIdentifierWithOtherWords(tokens) && !anotherLineCanBeDelivery(tokens));
+                || (isIdentifierWithOtherWords(tokens)
+                        && !isFrenchIdentifier(tokens)
+                        && !anotherLineCanBeDelivery(tokens));
     }
 
     /**
