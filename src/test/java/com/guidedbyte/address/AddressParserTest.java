@@ -8,12 +8,14 @@ import com.guidedbyte.address.model.AddressComponents.ParsingMode;
 import com.guidedbyte.address.model.NormalizationStrategy;
 import com.guidedbyte.address.service.AddressParserService;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** Comprehensive test suite for the Canadian Address Parser */
@@ -3653,7 +3655,9 @@ class AddressParserTest {
                     // is a known limit: a unit line with text beside a street written without a type
                     "1236-1238 KINGSWAY / UNIT 5A UPPER LEVEL | 5A | 1236-1238 | UPPER LEVEL",
                     // Another line gave the street its name after the pair's line: that name is kept
-                    "123 - 8 LANE / MAIN ST / UNIT 5          | 5  | 123-8     | MAIN",
+                    "123 - 8 COURT / MAIN ST / UNIT 5         | 5  | 123-8     | MAIN",
+                    // After a pair that is certainly a street, the other line is a name and goes to care-of
+                    "123 - 8 LANE / MAIN ST / UNIT 5          | 5  | 123       | 8",
                     // A second pair took the street number: the first pair's line is not read again
                     "123 - 8 LANE / 5-7 LANE / UNIT 9         | 9  | 5-7       | LANE"
                 })
@@ -5307,7 +5311,7 @@ class AddressParserTest {
                 "A name line with a direction or a street-type word, above the street, leaves neither on the street")
         void shouldNotLeaveWordsOfNameLineOnStreet(
                 String lines, String region, String unit, String number, String name, String type, String direction) {
-            // Only the street is checked here. The name line itself is kept in no field (issue #121).
+            // Only the street is checked here. NameBesideDeliveryLineTests checks where the name goes.
             assertStreetFields(lines, region, unit, number, name, type, direction);
         }
 
@@ -5343,26 +5347,6 @@ class AddressParserTest {
             assertStreetFields(lines, region, unit, number, name, type, direction);
         }
 
-        @ParameterizedTest(name = "{0}")
-        @CsvSource(
-                delimiter = '|',
-                value = {
-                    // A building
-                    "100 KING ST W / FIRST CANADIAN PLACE | TORONTO ON M5X 1A4 |  | 100 | FIRST CANADIAN | PLACE |",
-                    "100 KING ST W / THE BAY              | TORONTO ON M5X 1A4 |  | 100 | THE BAY        |       |",
-                    // A person
-                    "123 MAIN ST W / DR PETER NORTH       | TORONTO ON M5V 2Y7 |  | 123 | DR PETER       |       | NORTH",
-                    "123 MAIN ST / JANE LANE              | TORONTO ON M5V 2Y7 |  | 123 | JANE           | LANE  |"
-                })
-        @DisplayName(
-                "Known limit: a building or a name with a street-type word, below the street, replaces the street name")
-        void shouldStillReplaceStreetNameWithNameLineBelowStreet(
-                String lines, String region, String unit, String number, String name, String type, String direction) {
-            // Issue #121. The lower line is read as a street with no number, so the street number stays and the
-            // name, the type and the direction are the lower line's.
-            assertStreetFields(lines, region, unit, number, name, type, direction);
-        }
-
         /** Parses the lines (separated by " / ") above the region line and compares the unit and street fields. */
         private void assertStreetFields(
                 String lines, String region, String unit, String number, String name, String type, String direction) {
@@ -5370,6 +5354,320 @@ class AddressParserTest {
                     .components();
             assertThat(c.unitNumber()).isEqualTo(unit == null ? "" : unit);
             assertThat(c.streetNumber()).isEqualTo(number == null ? "" : number);
+            assertThat(c.streetName()).isEqualTo(name == null ? "" : name);
+            assertThat(c.streetType()).isEqualTo(type == null ? "" : type);
+            assertThat(c.streetDirection()).isEqualTo(direction == null ? "" : direction);
+        }
+    }
+
+    @Nested
+    @DisplayName("Name With A Street-Type Word Beside The Delivery Line")
+    class NameBesideDeliveryLineTests {
+
+        /** Lines that have a street-type word and are names wherever they are beside another delivery line. */
+        private static final List<String> NAMES = List.of(
+                "TOWN CENTRE",
+                "FIRST CANADIAN PLACE",
+                "MAPLE COURT",
+                "MARKET SQUARE",
+                "GREEN PARK",
+                "ROYAL GARDENS",
+                "FOREST HEIGHTS",
+                "COMMERCE COURT WEST",
+                "MAIN STREET BAKERY",
+                "LANE & ASSOCIATES",
+                "PR HOLDINGS LTD",
+                "SMITH & CO",
+                "PARC SAFARI",
+                "GARAGE DU PONT",
+                "THE BAY",
+                "DR PETER SMITH",
+                // The type word is written with a period
+                "MAPLE COURT.",
+                // A number or a letter at the end, after a building word or a word that is not a street type
+                "COMMERCE COURT 2",
+                "MARKET SQUARE B",
+                "LANE MOTORS 2000",
+                // Like a concession or a French street at the start
+                "CONCESSION STREET BAKERY",
+                "GRAND PLACE BAKERY",
+                "GRAND HOTEL COURT",
+                "JARDIN BOTANIQUE",
+                "PONT ROUGE INC",
+                "GENERAL CENTRE",
+                "ATTN JANE LANE",
+                "ATT JANE LANE",
+                "ATTENTION JANE LANE");
+
+        /** Street-type words that end the names of buildings, businesses and farms. */
+        private static final List<String> WORDS_THAT_END_NAMES = List.of(
+                "CENTRE", "CTR", "PLAZA", "MALL", "SQUARE", "PLACE", "COURT", "PARK", "PARC", "GARDENS", "VILLAGE",
+                "ESTATES", "HEIGHTS", "TOWERS", "FARM", "ORCHARD", "CO", "LP", "CA");
+
+        static Stream<String> names() {
+            return Stream.concat(NAMES.stream(), WORDS_THAT_END_NAMES.stream().map(word -> "MAPLE " + word));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("names")
+        @DisplayName("Above or below a street with a number, a name goes to care-of and the street stays")
+        void shouldKeepNameAndStreetBesideNumberedStreet(String name) {
+            for (String street : List.of("100 KING ST W", "APT 5 100 KING ST W", "5-100 KING ST W")) {
+                for (String lines : List.of(name + "\n" + street, street + "\n" + name)) {
+                    var c = parse(lines);
+                    assertThat(c.careOf()).as(lines).isEqualTo(name);
+                    assertThat(c.streetNumber()).as(lines).isEqualTo("100");
+                    assertStreet(c, "KING", "ST", "W");
+                }
+            }
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("names")
+        @DisplayName("Above or below a box, a route or general delivery, a name goes to care-of and there is no street")
+        void shouldReadNameBesideBoxRouteOrGeneralDelivery(String name) {
+            for (String delivery : List.of("PO BOX 100", "RR 2", "SITE 6 COMP 10 RR 2", "GD STN A")) {
+                for (String lines : List.of(name + "\n" + delivery, delivery + "\n" + name)) {
+                    var c = parse(lines);
+                    assertThat(c.careOf()).as(lines).isEqualTo(name);
+                    assertStreet(c, "", "", "");
+                }
+            }
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // Below a line that is the street, or may be, a name that ends in a street type goes to care-of too
+                    "123 MAIN ST W / DR PETER NORTH        | DR PETER NORTH | 123  | MAIN     | ST    | W",
+                    "123 MAIN ST / JANE LANE               | JANE LANE      | 123  | MAIN     | ST    |",
+                    "A-100 KING ST W / JANE LANE           | JANE LANE      |      | A-100 KING | ST  | W",
+                    "APT 5 100 KING ST W / JANE LANE       | JANE LANE      | 100  | KING     | ST    | W",
+                    "123 ESPLANADE / JANE LANE             | JANE LANE      | 123  | ESPLANADE |      |",
+                    "JANE LANE / 2200 KINGSWAY             | JANE LANE      | 2200 | KINGSWAY |       |",
+                    "2200 KINGSWAY / GENERAL CURRIE RD     | GENERAL CURRIE RD | 2200 | KINGSWAY |    |",
+                    "JANE LANE / 123 MAPLE COURT           | JANE LANE      | 123  | MAPLE    | COURT |",
+                    "2200 KINGSWAY / TOWN CENTRE           | TOWN CENTRE    | 2200 | KINGSWAY |       |",
+                    "123 MAPLE COURT / TOWN CENTRE         | TOWN CENTRE    | 123  | MAPLE    | COURT |",
+                    // Of two lines with no number beside a box, the one that reads like a street is the street
+                    "TOWN CENTRE / MAIN ST / PO BOX 100    | TOWN CENTRE    |      | MAIN     | ST    |",
+                    "MAIN ST / TOWN CENTRE / PO BOX 100    | TOWN CENTRE    |      | MAIN     | ST    |",
+                    // A unit on a line of its own is not a street number
+                    "APT 4 / TOWN CENTRE / PO BOX 100      | TOWN CENTRE    |      |          |       |",
+                    // Care-of is taken: the name is dropped and does not become the street
+                    "C/O BOB JONES / TOWN CENTRE / PO BOX 100 | BOB JONES   |      |          |       |",
+                    "C/O BOB JONES / TOWN CENTRE / 123 MAIN ST | BOB JONES  | 123  | MAIN     | ST    |"
+                })
+        @DisplayName("A name with a street-type word never takes the street fields from the delivery line")
+        void shouldKeepNameOutOfStreetFields(
+                String lines, String careOf, String number, String name, String type, String direction) {
+            var c = parse(lines);
+            assertThat(c.careOf()).isEqualTo(careOf);
+            assertThat(c.streetNumber()).isEqualTo(number == null ? "" : number);
+            assertStreet(c, name, type, direction);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // The type is last, with a direction or a unit after it or not
+                    "MAIN ST                    | MAIN            | ST        |",
+                    "MAIN ST W                  | MAIN            | ST        | W",
+                    "MAPLE CRT                  | MAPLE           | CRT       |",
+                    "MAIN ST NORTH WEST         | MAIN ST NORTH   |           | WEST",
+                    "AVENUE N                   | AVENUE N        | AVENUE    |",
+                    "GENERAL CURRIE RD          | GENERAL CURRIE  | RD        |",
+                    // After a word that is also a French linking word
+                    "HUA DU AVE                 | HUA DU          | AVE       |",
+                    "SHANGRI LA LANE            | SHANGRI LA      | LANE      |",
+                    "LA MONTÉE                  | LA MONTÉE       |           |",
+                    "HARVEST HILLS PLACE NE     | HARVEST HILLS   | PLACE     | NE",
+                    "MAIN ST APT 4              | MAIN ST APT 4   |           |",
+                    // A road number
+                    "HIGHWAY 7                  | HIGHWAY 7       |           |",
+                    "HWY 7 & 12                 | HWY 7 & 12      |           |",
+                    "HIGHWAY NO 18              | HIGHWAY NO 18   |           |",
+                    "PR 206                     | PR 206          |           |",
+                    "CONCESSION 6 WALPOLE       | CONCESSION 6 WALPOLE |      |",
+                    "CONC 6 WALPOLE             | CONC 6 WALPOLE  |           |",
+                    // The type is first
+                    "RUE PRINCIPALE             | PRINCIPALE      | RUE       |",
+                    "PLACE DU COMMERCE          | DU COMMERCE     | PLACE     |",
+                    "PROM DES ÎLES              | PROM DES ÎLES   |           |",
+                    "PASS DU LAC                | PASS DU LAC     |           |",
+                    "ESPL RAVEL                 | ESPL RAVEL      |           |",
+                    "PR DES ÉRABLES             | PR DES ÉRABLES  |           |",
+                    "GRAND RANG SAINT-FRANÇOIS  | GRAND RANG SAINT-FRANÇOIS | |",
+                    // The type word is the whole name, or a word that is not read as a type ends it
+                    "THE PARKWAY                | THE PARKWAY     |           |",
+                    "THE WEST MALL              | THE WEST        | MALL      |",
+                    "FOREST LANEWAY             | FOREST LANEWAY  |           |",
+                    "FOREST GREENWAY            | FOREST GREENWAY |           |"
+                })
+        @DisplayName("Beside a box, a route or general delivery, a line that reads like a street stays the street")
+        void shouldKeepStreetBesideBoxRouteOrGeneralDelivery(
+                String street, String name, String type, String direction) {
+            for (String delivery : List.of("PO BOX 100", "RR 2", "SITE 6 COMP 10 RR 2", "GD STN A")) {
+                for (String lines : List.of(street + "\n" + delivery, delivery + "\n" + street)) {
+                    var c = parse(lines);
+                    assertThat(c.careOf()).as(lines).isEmpty();
+                    assertStreet(c, name, type, direction);
+                }
+            }
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(
+                strings = {
+                    "123 / MAPLE COURT",
+                    "MAPLE COURT / 123",
+                    "123 / MAPLE COURT / PO BOX 100",
+                    "MAPLE COURT / 123 / PO BOX 100",
+                    "PO BOX 100 / 123 / MAPLE COURT",
+                    "123 APT 4 / MAPLE COURT / PO BOX 100",
+                    "123, APT 4 / MAPLE COURT / PO BOX 100",
+                    "APT 4 123 / MAPLE COURT / PO BOX 100",
+                    "123 MAPLE COURT / PO BOX 100",
+                    "123 MAPLE COURT / GD STN A"
+                })
+        @DisplayName("With a street number on a line of its own, or on the line itself, the line is the street")
+        void shouldKeepStreetWhenAnotherLineGivesOnlyItsNumber(String lines) {
+            var c = parse(lines);
+            assertThat(c.careOf()).isEmpty();
+            assertThat(c.streetNumber()).isEqualTo("123");
+            assertStreet(c, "MAPLE", "COURT", "");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"24 HOUR PET CENTRE / 123 / MAIN ST", "24 HOUR LANE / 123 / MAIN ST"})
+        @DisplayName("A number on its own line gives its street even under a business name that starts with a number")
+        void shouldGiveNumberItsStreetUnderBusinessNameWithNumber(String lines) {
+            var c = parse(lines);
+            assertThat(c.streetNumber()).isEqualTo("123");
+            assertStreet(c, "MAIN", "ST", "");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(
+                strings = {
+                    "MAPLE COURT",
+                    "MAPLE COURT / APT 4",
+                    "APT 4 / MAPLE COURT",
+                    "MAPLE COURT / 2ND FLOOR",
+                    "2ND FLOOR / MAPLE COURT",
+                    "BOB JONES / MAPLE COURT"
+                })
+        @DisplayName(
+                "With no other delivery line, the line is the street, and a unit or a floor is not a delivery line")
+        void shouldKeepStreetWithNoOtherDeliveryLine(String lines) {
+            assertStreet(parse(lines), "MAPLE", "COURT", "");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"A1 AUTO PARTS", "K9 GROOMING", "B2B SOLUTIONS", "BOB JONES"})
+        @DisplayName("A name that starts with a letter and a digit is not a delivery line")
+        void shouldKeepStreetBesideNameThatStartsWithLetterAndDigit(String name) {
+            for (String street : List.of("MAPLE COURT", "MAPLE ST")) {
+                for (String lines : List.of(name + "\n" + street, street + "\n" + name)) {
+                    var c = parse(lines);
+                    assertThat(c.careOf()).as(lines).isEqualTo(name);
+                    assertThat(c.isComplete()).as(lines).isTrue();
+                    assertStreet(c, "MAPLE", street.substring(6), "");
+                }
+            }
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"A1 GLASS LANE", "A-1 GLASS LANE"})
+        @DisplayName("With no person above it, a name like a street that starts with a letter is the addressee")
+        void shouldKeepStreetBelowAddresseeThatStartsWithLetterAndDigit(String name) {
+            var c = parser.parseAddress(name + "\nMAIN ST\nTORONTO ON M5V 2Y7").components();
+            assertThat(c.addressee()).isEqualTo(name);
+            assertThat(c.isComplete()).isTrue();
+            assertStreet(c, "MAIN", "ST", "");
+        }
+
+        @Test
+        @DisplayName("With no person above it, a unit joined to the street number is still the street")
+        void shouldKeepNameBelowFirstLineWithUnitJoinedToNumber() {
+            var c = parser.parseAddress("PH01-2511 BLOOR ST W\nJANE LANE\nTORONTO ON M5V 2Y7")
+                    .components();
+            assertStreet(c, "BLOOR", "ST", "W");
+        }
+
+        @Test
+        @DisplayName("A name that starts with a letter and a digit and ends like a street is not a street")
+        void shouldKeepStreetBelowNameWithLetterAndDigitLikeStreet() {
+            assertStreet(parse("A1 GLASS LANE / MAIN ST"), "MAIN", "ST", "");
+        }
+
+        @Test
+        @DisplayName("An ordinal with other words is not a street with a number")
+        void shouldKeepStreetBesideOrdinalWithOtherWords() {
+            assertStreet(parse("2ND FLOOR REAR / MAPLE COURT"), "MAPLE", "COURT", "");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "JANE LANE / PO BOX 100           | JANE        | LANE",
+                    "PETER HILL / RR 2                | PETER       | HILL",
+                    "PLACE VILLE MARIE / PO BOX 100   | VILLE MARIE | PLACE",
+                    "2200 KINGSWAY / JANE LANE        | JANE        | LANE",
+                    "123 MAPLE COURT / JANE LANE      | JANE        | LANE",
+                    "24 HOUR PET CENTRE / MAIN STREET | MAIN        | STREET"
+                })
+        @DisplayName(
+                "Known limit: a name written exactly like a street is the street, with no certain street beside it")
+        void shouldStillReadNameWrittenLikeStreetAsStreet(String lines, String name, String type) {
+            var c = parse(lines);
+            assertThat(c.careOf()).isEmpty();
+            assertStreet(c, name, type, "");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(
+                strings = {
+                    "WESBROOK MALL",
+                    "GOSLING GARDENS",
+                    "SANDALWOOD PLACE",
+                    "FIRST LINE NASSAGAWEYA",
+                    "MAIN STREET OF DELHI"
+                })
+        @DisplayName("Known limit: a street written like a name, with no street number beside a box, goes to care-of")
+        void shouldStillReadStreetWrittenLikeNameAsName(String street) {
+            var c = parse(street + " / PO BOX 100");
+            assertThat(c.careOf()).isEqualTo(street);
+            assertStreet(c, "", "", "");
+        }
+
+        @Test
+        @DisplayName("Known limit: of two name lines only the first is kept")
+        void shouldStillKeepOnlyFirstOfTwoNameLines() {
+            // Issue #94: care-of holds one line
+            var c = parse("TOWN CENTRE / BOB JONES / 123 MAIN ST");
+            assertThat(c.careOf()).isEqualTo("TOWN CENTRE");
+            assertStreet(c, "MAIN", "ST", "");
+        }
+
+        @Test
+        @DisplayName("Known limit: a unit after a building's name stays with the name")
+        void shouldStillKeepUnitInBuildingName() {
+            var c = parse("FIRST CANADIAN PLACE SUITE 3400 / 100 KING ST W");
+            assertThat(c.careOf()).isEqualTo("FIRST CANADIAN PLACE SUITE 3400");
+            assertThat(c.unitNumber()).isEmpty();
+            assertStreet(c, "KING", "ST", "W");
+        }
+
+        private AddressComponents parse(String lines) {
+            return parser.parseAddress("JOHN SMITH\n" + lines.replace(" / ", "\n") + "\nTORONTO ON M5V 2Y7")
+                    .components();
+        }
+
+        private void assertStreet(AddressComponents c, String name, String type, String direction) {
             assertThat(c.streetName()).isEqualTo(name == null ? "" : name);
             assertThat(c.streetType()).isEqualTo(type == null ? "" : type);
             assertThat(c.streetDirection()).isEqualTo(direction == null ? "" : direction);

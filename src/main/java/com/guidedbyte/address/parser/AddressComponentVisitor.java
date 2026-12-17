@@ -752,6 +752,33 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     private static final Set<String> TYPE_WORDS_THAT_NAME_A_STREET =
             Set.of("ESPLANADE", "PARKWAY", "FAIRWAY", "HIGHLANDS", "GATEWAY", "ISLAND");
 
+    /**
+     * Street-type words that also end the names of buildings, businesses and farms. Beside a PO box, a rural route or
+     * general delivery, a line that ends with one is a name ({@code TOWN CENTRE}, {@code MAPLE COURT}, {@code SMITH &
+     * CO}) unless a direction letter follows ({@code HARVEST HILLS PLACE NE}); see {@link #readsAsStreet}. Short forms
+     * that the register uses for streets are left out ({@code CRT}, {@code PL}, {@code SQ}, {@code PK}), and so are
+     * words that many register streets end with, though names use them too: {@code MANOR}, {@code BAY}, {@code LANE}.
+     */
+    private static final Set<String> TYPE_WORDS_THAT_END_NAMES = Set.of(
+            "CENTRE", "CTR", "PLAZA", "MALL", "SQUARE", "PLACE", "COURT", "PARK", "PARC", "GARDENS", "VILLAGE",
+            "ESTATES", "HEIGHTS", "TOWERS", "FARM", "ORCHARD", "CO", "LP", "CA");
+
+    /**
+     * French street-type words that no Quebec street in the register starts with, and names do ({@code PARC SAFARI}).
+     */
+    private static final Set<String> FRENCH_TYPE_WORDS_THAT_START_NAMES = Set.of("PARC", "JARDIN", "PONT");
+
+    /**
+     * Street types that French writes first and that {@link #STREET_TYPES_FR} does not have ({@code PROM DES ÎLES}).
+     */
+    private static final Set<String> OTHER_TYPES_WRITTEN_FIRST = Set.of("PROM", "PASS", "ESPL");
+
+    /** Words that end a street's name in the register and are not read as street types ({@code FOREST LANEWAY}). */
+    private static final Set<String> STREET_ENDINGS_NOT_READ_AS_TYPES = Set.of("LANEWAY", "GREENWAY");
+
+    /** Words that start an attention line, which names a person or a department ({@code ATTN JANE LANE}). */
+    private static final Set<String> ATTENTION_WORDS = Set.of("ATTN", "ATT", "ATTENTION");
+
     /** The avenue words. A single letter after one of them can be the avenue's name ("AVENUE N" in Saskatoon). */
     private static final Set<String> AVENUE_WORDS = Set.of("AVENUE", "AVE", "AV");
 
@@ -1444,8 +1471,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             }
         }
 
-        // Check if this looks like a street name without a number (e.g., "MAIN STREET")
-        if (looksLikeStreetLine(tokens)) {
+        // Check if this looks like a street name without a number (e.g., "MAIN STREET"). Beside the line that is the
+        // delivery line it may be a name instead ("TOWN CENTRE" with "PO BOX 100"), which is kept in care-of below
+        if (looksLikeStreetLine(tokens) && !isNameBesideDeliveryLine(tokens)) {
             interpretStreetOnlyLine(tokens);
             return;
         }
@@ -2699,6 +2727,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             "NOUVEAU",
             "NOUVELLE");
 
+    /** A unit that starts with a letter, joined to the street number by a hyphen ({@code A-100}, {@code PH01-2511}). */
+    private static final Pattern UNIT_JOINED_TO_NUMBER = Pattern.compile("[A-Z][A-Z0-9]*-\\d+[A-Z]?");
+
     /** A French ordinal: {@code 1ER}, {@code 1RE}, {@code 2E}, {@code 3EME}. */
     private static final Pattern FRENCH_ORDINAL = Pattern.compile("\\d+(E|ER|RE|EME|ÈME|IEME|IÈME)");
 
@@ -3102,15 +3133,14 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     /**
      * True when a line starts like general delivery, is not general delivery, and must not be read as a street:
-     * {@code GD HOLDINGS LTD} and {@code G.D. SMITH}, and a line starting with {@code GENERAL} when another line has
-     * the street number, box or route ({@code GENERAL CENTRE} beside {@code 123 MAIN ST}). Without such a line,
-     * {@code GENERAL CURRIE RD} is the street.
+     * {@code GD HOLDINGS LTD} and {@code G.D. SMITH}, and a line starting with {@code GENERAL} beside a line that
+     * starts with a number ({@code GENERAL CENTRE} beside {@code 2200 KINGSWAY}). Beside a box or a route
+     * {@code GENERAL} is like any other word: {@link #isNameBesideDeliveryLine} decides.
      */
     private boolean isNameLikeGeneralDelivery(List<TokenInfo> tokens) {
         String first = tokens.get(0).text;
         if (first.equals("GENERAL") && generalDeliveryIdentifierLength(tokens) == 0) {
-            return linesBeforeRegion.stream()
-                    .anyMatch(other -> isClearlyDeliveryLine(other) || startsWithNumber(other));
+            return linesBeforeRegion.stream().anyMatch(AddressComponentVisitor::startsWithNumber);
         }
         return isIdentifierWithOtherWords(tokens);
     }
@@ -3144,6 +3174,158 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         String first = tokens.get(0).text;
         if (isUnitDesignator(first)) return hasStreetNumberAfterLeadingUnit(tokens);
         return tryExtractUnitPrefix(first) != null && startsWithStreetNumberAndWord(tokens, 1);
+    }
+
+    /**
+     * True when a line that has a street-type word and no street number is a name, because another line is the delivery
+     * line. The street fields are then left to that line.
+     *
+     * <ul>
+     *   <li>Beside a street with a number it is a name: {@code FIRST CANADIAN PLACE} above or below {@code 100 KING ST
+     *       W}. Below a line that starts with a number and may be a name itself ({@code 24 HOUR PET CENTRE},
+     *       {@code 2200 KINGSWAY}), it is a name only when it does not read like a street.
+     *   <li>Beside a PO box, a rural route or general delivery it is a name when it does not read like a street
+     *       ({@code TOWN CENTRE}, {@code MAIN STREET BAKERY}); {@code MAIN ST} stays the street. See
+     *       {@link #readsAsStreet}.
+     *   <li>When another line holds only a street number, this line is its street: {@code 123} then {@code MAPLE
+     *       COURT}.
+     * </ul>
+     */
+    private boolean isNameBesideDeliveryLine(List<TokenInfo> line) {
+        boolean besideDeliveryLine = false;
+        boolean besideNumberedStreet = false;
+        boolean otherIsBelow = false;
+        for (List<TokenInfo> other : linesBeforeRegion) {
+            if (other == line) {
+                otherIsBelow = true;
+                continue;
+            }
+            // A unit says nothing about the street, and neither does an ordinal: "2ND FLOOR", "2ND FLOOR REAR"
+            if (unitOnlyLine(other) != null || startsWithOrdinal(other)) continue;
+            if (isNumberWithoutStreet(other)) return false;
+            if (isCertainlyNumberedStreet(other)) {
+                besideNumberedStreet = true;
+            } else if (isNumberToken(other, 0)) {
+                besideDeliveryLine = true;
+                besideNumberedStreet |= otherIsBelow;
+            } else if (isClearlyDeliveryLine(other)) {
+                besideDeliveryLine = true;
+                // The one that is none of these is a street with a unit in front: "APT 5 100 KING ST W"
+                besideNumberedStreet |= !isBoxRouteOrGeneralDelivery(other);
+            }
+        }
+        return besideNumberedStreet || (besideDeliveryLine && !readsAsStreet(line));
+    }
+
+    private static boolean startsWithOrdinal(List<TokenInfo> tokens) {
+        return isNumberToken(tokens, 0) && !isStreetNumberToken(tokens, 0);
+    }
+
+    private static boolean isBoxRouteOrGeneralDelivery(List<TokenInfo> tokens) {
+        return isPostalBoxLine(tokens)
+                || isRuralRouteLine(tokens)
+                || isSiteLine(tokens)
+                || isGeneralDeliveryForm(tokens);
+    }
+
+    /**
+     * True for a line that gives a street number and no street: the number alone, or with a unit ({@code 123},
+     * {@code 4-123}, {@code 123 APT 4}). The caller has ruled out a line that holds only units.
+     */
+    private static boolean isNumberWithoutStreet(List<TokenInfo> tokens) {
+        if (isCivicNumberSegment(tokens)) return true;
+        return isNumberToken(tokens, 0) && tokens.size() > 1 && unitOnlyLine(tokens.subList(1, tokens.size())) != null;
+    }
+
+    /**
+     * True when a line that starts with a number is a street and not a name that starts with one: {@code 100 KING ST W}
+     * and {@code A-100 KING ST W}, not {@code 24 HOUR PET CENTRE} or {@code A1 AUTO PARTS}. A street that a name could
+     * be as well is not certain ({@code 2200 KINGSWAY}, {@code 123 MAPLE COURT}). With a letter in front, the first
+     * line of the address is not certain either: it is read as the addressee.
+     */
+    private boolean isCertainlyNumberedStreet(List<TokenInfo> tokens) {
+        boolean numbered = isNumberedStreetLine(tokens)
+                || (UNIT_JOINED_TO_NUMBER.matcher(tokens.get(0).text).matches() && tokens != linesBeforeRegion.get(0));
+        return numbered && readsAsStreet(tokens.subList(1, tokens.size()));
+    }
+
+    /**
+     * True when words with no street number are written like a street. The line has a street-type word somewhere, and
+     * what matters is where. A unit after the street and the directions at the end are passed over.
+     *
+     * <ul>
+     *   <li>The type word is last: {@code MAIN ST W}, {@code MAPLE CRT}. Not when names end with that word too
+     *       ({@link #TYPE_WORDS_THAT_END_NAMES}), and not after a French linking word ({@code GARAGE DU PONT}).
+     *   <li>A road number follows it: {@code HIGHWAY 7}, {@code COUNTY RD 5}, {@code HWY 7 & 12}.
+     *   <li>It is first, as French writes it: {@code RUE PRINCIPALE}, {@code PLACE DU COMMERCE}, {@code GRAND RANG
+     *       SAINT-FRANÇOIS}.
+     * </ul>
+     */
+    private static boolean readsAsStreet(List<TokenInfo> tokens) {
+        int unitStart = unitStartAfterStreet(tokens, 0);
+        List<String> words = new ArrayList<>(streetWordsBefore(tokens, 0, unitStart > 0 ? unitStart : tokens.size()));
+        words.replaceAll(word -> word.replace(".", ""));
+        boolean directionLetter = false;
+        while (words.size() > 2 && DIRECTIONS.contains(words.get(words.size() - 1))) {
+            directionLetter |= PREFIX_DIRECTIONS.contains(words.remove(words.size() - 1));
+        }
+        if (words.isEmpty() || ATTENTION_WORDS.contains(words.get(0))) return false;
+
+        String last = words.get(words.size() - 1);
+        if (TYPE_WORDS_THAT_NAME_A_STREET.contains(last)) return true;
+        if (words.size() < 2) return false;
+        if (startsLikeFrenchStreet(words) || startsWithConcession(words)) return true;
+
+        int end = words.size();
+        while (end > 1 && isPartOfRoadNumber(words.get(end - 1))) {
+            end--;
+        }
+        if (end < words.size()) {
+            String type = words.get(end - 1);
+            return isStreetType(type) && !TYPE_WORDS_THAT_END_NAMES.contains(type);
+        }
+
+        String beforeLast = words.get(words.size() - 2);
+        if (last.equals("MALL") && DIRECTIONS.contains(beforeLast)) return true; // "THE WEST MALL"
+        if (STREET_ENDINGS_NOT_READ_AS_TYPES.contains(last)) return true;
+        if (!isStreetType(last) || words.equals(List.of("THE", "BAY"))) return false;
+        if (words.size() > 2 && FRENCH_LINKING_WORDS.contains(beforeLast) && endsFrenchName(last)) return false;
+        return directionLetter || !TYPE_WORDS_THAT_END_NAMES.contains(last);
+    }
+
+    /**
+     * True when the words start with a street type, as French writes it: {@code RUE PRINCIPALE}, {@code PROM PATON}.
+     */
+    private static boolean startsLikeFrenchStreet(List<String> words) {
+        String first = words.get(0);
+        String second = words.get(1);
+        if (isFrenchStreetType(first)) return !FRENCH_TYPE_WORDS_THAT_START_NAMES.contains(first);
+        if (OTHER_TYPES_WRITTEN_FIRST.contains(first)) return true;
+        // PR is also general delivery and starts company names: "PR DES ERABLES" is a street, "PR HOLDINGS LTD" is not
+        if (first.equals("PR")) return FRENCH_LINKING_WORDS.contains(second);
+        return FRENCH_ADJECTIVES_BEFORE_TYPE.contains(first)
+                && STREET_TYPES_FR.contains(second)
+                && !STREET_TYPES_EN.contains(second);
+    }
+
+    /**
+     * True for a numbered concession, which Ontario writes with the township after it ({@code CONCESSION 6 WALPOLE}).
+     */
+    private static boolean startsWithConcession(List<String> words) {
+        return Set.of("CONCESSION", "CONC").contains(words.get(0))
+                && Character.isDigit(words.get(1).charAt(0));
+    }
+
+    /**
+     * True for the words of a road number: {@code 7}, {@code 12A}, {@code B}, {@code NO} and the {@code &} between two.
+     */
+    private static boolean isPartOfRoadNumber(String word) {
+        return word.length() == 1 || Character.isDigit(word.charAt(0)) || word.equals("NO");
+    }
+
+    /** True for a French type word that ends a name after a linking word. {@code HUA DU AVE} is a street in Ontario. */
+    private static boolean endsFrenchName(String typeWord) {
+        return STREET_TYPES_FR.contains(typeWord) && !AVENUE_WORDS.contains(typeWord);
     }
 
     private boolean canBeStreetLine(List<TokenInfo> tokens) {
