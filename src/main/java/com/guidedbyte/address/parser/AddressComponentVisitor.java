@@ -1005,6 +1005,12 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     /** True when a line before the region line is clearly the street line; see {@link #isNumberedStreetLine}. */
     private boolean addressHasNumberedStreetLine;
 
+    /**
+     * True while the care-of in the builder is a name that has a street-type word ({@code TOWN CENTRE}); see
+     * {@link #keepAsName}.
+     */
+    private boolean careOfHasStreetTypeWord;
+
     /** The lines before the region line; empty for an address written on one line. */
     private final List<List<TokenInfo>> linesBeforeRegion = new ArrayList<>();
 
@@ -1117,7 +1123,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             for (ClassifiedLine cl : classified) {
                 switch (cl.role()) {
                     case DELIVERY -> interpretDeliveryLine(cl.line());
-                    case CARE_OF -> builder.careOf(extractAfterCareOf(cl.line().tokens));
+                    case CARE_OF -> setCareOf(extractAfterCareOf(cl.line().tokens));
                     case SITE_INFO -> interpretSiteLine(cl.line());
                     case COUNTRY -> builder.country(cl.line().text);
                     case POSTAL_CODE_ONLY -> {
@@ -1356,7 +1362,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         if (isCareOfLine(tokens)) {
             // Extract the name after C/O or A/S
             String careOfName = extractAfterCareOf(tokens);
-            builder.careOf(careOfName);
+            setCareOf(careOfName);
             return;
         }
 
@@ -1379,9 +1385,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         if (isNameLikeGeneralDelivery(tokens)) {
             // Kept where the parser keeps lines it cannot place. GD is also a street type, so without this the line
             // would be read as a street and replace the one the street line gives
-            if (!builder.build().hasCareOf()) {
-                builder.careOf(line.text);
-            }
+            keepAsName(line.text, false);
             return;
         }
 
@@ -1412,9 +1416,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 String leadingUnit = leadingUnitValue(tokens);
                 if (leadingUnit != null) {
                     recordUnitFromOwnLine(leadingUnit, firstText);
-                } else if (!builder.build().hasCareOf()) {
+                } else {
                     // Nothing was taken from the line: keep it where the parser keeps lines it cannot place
-                    builder.careOf(line.text);
+                    keepAsName(line.text, false);
                 }
                 return;
             }
@@ -1478,12 +1482,26 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             return;
         }
 
-        // Default: treat as additional addressee/delivery info
-        // Could be an organization name, dept, floor, etc.
-        // If careOf is not yet set, this might be additional name info
-        if (!builder.build().hasCareOf()) {
-            builder.careOf(line.text);
+        // Default: additional addressee or delivery information, such as an organization, a department or a building
+        keepAsName(line.text, looksLikeStreetLine(tokens));
+    }
+
+    /**
+     * Keeps a line that is a name in care-of, which holds one line. The first name line is kept, but a name with a
+     * street-type word gives way to one without: of {@code TOWN CENTRE} and {@code BOB JONES}, in either order,
+     * {@code BOB JONES} is kept.
+     */
+    private void keepAsName(String name, boolean hasStreetTypeWord) {
+        if (!builder.build().hasCareOf() || (careOfHasStreetTypeWord && !hasStreetTypeWord)) {
+            builder.careOf(name);
+            careOfHasStreetTypeWord = hasStreetTypeWord;
         }
+    }
+
+    /** Sets the care-of from a line that says it is one ({@code C/O BOB JONES}). No name line replaces it. */
+    private void setCareOf(String name) {
+        builder.careOf(name);
+        careOfHasStreetTypeWord = false;
     }
 
     // ---- Delivery line sub-interpreters ----

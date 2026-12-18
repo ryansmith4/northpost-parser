@@ -5644,13 +5644,61 @@ class AddressParserTest {
             assertStreet(c, "", "", "");
         }
 
-        @Test
-        @DisplayName("Known limit: of two name lines only the first is kept")
-        void shouldStillKeepOnlyFirstOfTwoNameLines() {
-            // Issue #94: care-of holds one line
-            var c = parse("TOWN CENTRE / BOB JONES / 123 MAIN ST");
-            assertThat(c.careOf()).isEqualTo("TOWN CENTRE");
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(
+                strings = {
+                    "TOWN CENTRE / BOB JONES / 123 MAIN ST",
+                    "BOB JONES / TOWN CENTRE / 123 MAIN ST",
+                    "TOWN CENTRE / 123 MAIN ST / BOB JONES",
+                    "123 MAIN ST / TOWN CENTRE / BOB JONES",
+                    "MAIN STREET BAKERY / BOB JONES / 123 MAIN ST",
+                    "TOWN CENTRE / FIRST CANADIAN PLACE / BOB JONES / 123 MAIN ST"
+                })
+        @DisplayName("A name with a street-type word gives care-of to a name without one, in either order")
+        void shouldKeepNameWithoutStreetTypeWord(String lines) {
+            var c = parse(lines);
+            assertThat(c.careOf()).isEqualTo("BOB JONES");
             assertStreet(c, "MAIN", "ST", "");
+        }
+
+        @ParameterizedTest(name = "{0} gives care-of {1}")
+        @CsvSource({
+            "TOWN CENTRE / MARKETING DEPARTMENT / PO BOX 100, MARKETING DEPARTMENT",
+            "TOWN CENTRE / GENERAL HOSPITAL / PO BOX 100, GENERAL HOSPITAL",
+            "TOWN CENTRE / TOWER RD / 123 MAIN ST, TOWER RD",
+            // A line that says it is a care-of line is kept over any name, before it or after it
+            "TOWN CENTRE / C/O MARY BROWN / BOB JONES / 123 MAIN ST, MARY BROWN",
+            "C/O MARY BROWN / TOWN CENTRE / BOB JONES / 123 MAIN ST, MARY BROWN",
+            "TOWN CENTRE / BOB JONES / C/O MARY BROWN / 123 MAIN ST, MARY BROWN"
+        })
+        @DisplayName("A name with a street-type word gives care-of to any other name line and to a care-of line")
+        void shouldKeepOtherNameOrCareOfLine(String lines, String careOf) {
+            assertThat(parse(lines).careOf()).isEqualTo(careOf);
+        }
+
+        @ParameterizedTest(name = "{0} gives care-of {1}")
+        @CsvSource({
+            "TOWN CENTRE / FIRST CANADIAN PLACE / 123 MAIN ST, TOWN CENTRE",
+            "ACME WIDGETS / BOB JONES / 123 MAIN ST, ACME WIDGETS",
+            "BOB JONES / ACME WIDGETS / TOWN CENTRE / 123 MAIN ST, BOB JONES"
+        })
+        @DisplayName("Known limit: of two name lines of the same kind only the first is kept")
+        void shouldStillKeepOnlyFirstOfTwoNameLines(String lines, String careOf) {
+            // Issue #94: care-of holds one line
+            assertThat(parse(lines).careOf()).isEqualTo(careOf);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({
+            "123 STREET / MAPLE COURT, STREET, ''",
+            "2200 UNIT BR / QUEEN AVENUE, UNIT, BR",
+        })
+        @DisplayName(
+                "Known limit: a line that starts with a number is the street line even when its words are no street")
+        void shouldStillTakeNumberedLineForTheStreet(String lines, String name, String type) {
+            var c = parse(lines);
+            assertStreet(c, name, type, "");
+            assertThat(c.careOf()).isEqualTo(lines.substring(lines.indexOf(" / ") + 3));
         }
 
         @Test
