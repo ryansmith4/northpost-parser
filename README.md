@@ -40,7 +40,7 @@ implementation("com.guidedbyte:northpost-parser:1.1.0")
 ## Features
 
 - **Full address decomposition** — addressee, unit, street number/name/type/direction, municipality, province, postal code, and more
-- **English and French** — recognizes ~110 English and ~25 French street types, bilingual directionals (N/S/E/W, NORD/SUD/EST/OUEST), and French linking particles (DE, DU, DES, etc.)
+- **English and French** — recognizes ~120 English and ~30 French street types, bilingual directionals (N/S/E/W, NORD/SUD/EST/OUEST, NO/SO), province names in both languages, and French linking particles (DE, DU, DES, etc.); the word lists are described in [docs/street-words.md](docs/street-words.md)
 - **Smart disambiguation** — French type-first detection (RUE PRINCIPALE), lettered avenues (AVENUE P), opposing direction pairs (EAST WEST RD), French article prefixes (GRANDE ALLEE), type-as-name guard (AVENUE RD → name=AVENUE, type=RD)
 - **Preserves what you write** — hyphens (2E-ET-3E), slashes (36/37), ampersands (6 & 10), spaced dashes (RD - RTE 113), and parentheses (DRIVEWAY (THE)) retained in street names
 - **All delivery types** — civic addresses, PO boxes (PO BOX / CP / C.P.), rural routes (RR), general delivery (GD / GENERAL DELIVERY / PR / POSTE RESTANTE), and mixed
