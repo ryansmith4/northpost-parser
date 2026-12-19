@@ -207,7 +207,7 @@ tasks.register('refreshNarSample', JavaExec) {
 
 tasks.register('drawNarSample', JavaExec) {
     group = 'verification'
-    description = 'Redraws the NAR regression sample from nar-data/NAR_*.zip (deterministic; takes a few minutes).'
+    description = 'Redraws the NAR regression sample from local-data/nar/NAR_*.zip (deterministic; takes a few minutes).'
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'com.guidedbyte.address.NarSampleGenerator'
     args 'draw'

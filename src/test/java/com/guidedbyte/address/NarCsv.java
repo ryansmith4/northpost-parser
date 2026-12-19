@@ -25,8 +25,8 @@ import java.util.zip.ZipFile;
  */
 final class NarCsv {
 
-    /** Directory (gitignored) where the NAR zip is expected: {@code nar-data/NAR_YYYYMM.zip}. */
-    static final Path NAR_DIR = Path.of("nar-data");
+    /** Directory (gitignored) where the NAR zip is expected: {@code local-data/nar/NAR_YYYYMM.zip}. */
+    static final Path NAR_DIR = Path.of("local-data/nar");
 
     /** Rows with fewer columns than this are malformed and skipped. */
     static final int MIN_COLUMNS = 19;

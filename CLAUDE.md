@@ -21,7 +21,7 @@ GitHub is configured to **squash-and-merge** PRs. After a PR merges, use `git br
 ./gradlew cleanTest test -PodaBulk -PodaBulkOnly                  # ODA bulk validation (all provinces)
 ./gradlew cleanTest test -PodaBulk -PodaBulkOnly -PodaProvinces=BC # ODA bulk validation (specific province)
 ./gradlew refreshNarSample         # Re-record expected output in the NAR regression sample after an intentional parser change
-./gradlew drawNarSample            # Redraw the NAR regression sample from nar-data/ (deterministic, seeded)
+./gradlew drawNarSample            # Redraw the NAR regression sample from local-data/nar/ (deterministic, seeded)
 ```
 
 Java 21 or later is required to build. Whichever JDK runs Gradle also compiles and tests; `options.release = 21` in `build.gradle` makes any of them produce Java 21 class files and reject newer APIs. There is no toolchain, so Gradle never looks for or downloads another JDK. Releases are built with JDK 21 (`release.yml`). Always use the wrapper (`./gradlew`); its Gradle version is defined in `gradle/wrapper/gradle-wrapper.properties` and kept current by Dependabot.
@@ -89,7 +89,7 @@ Java 21 or later is required to build. Whichever JDK runs Gradle also compiles a
 - Tests instantiate services directly (no framework context)
 - `AddressParserTest` — unit tests for parser service (civic, French, PO box, rural, general delivery, strict/lenient strategies)
 - `OdaAddressTest` — parameterized test using about 150 curated addresses from `oda_test_addresses.csv` (pipe-delimited, `\n` literals for line breaks); expectations were curated against ODA ground truth, empty name/unit/postal code means "not checked"
-- `NarSampleRegressionTest` — replays `nar_sample_addresses.csv` (about 2,400 NAR addresses, all 13 provinces/territories, hard-case sections first; same format as the ODA file) and requires every field to equal the parser's recorded output. One test per province so the build stays fast. The file is a behaviour snapshot and the conformance target for ports to other languages: after an intentional parser change run `./gradlew refreshNarSample` and review the diff; `./gradlew drawNarSample` redraws the sample from `nar-data/` (`NarSampleGenerator`, seeded hash ranking, stratified by province × shape plus hard-case strata)
+- `NarSampleRegressionTest` — replays `nar_sample_addresses.csv` (about 2,400 NAR addresses, all 13 provinces/territories, hard-case sections first; same format as the ODA file) and requires every field to equal the parser's recorded output. One test per province so the build stays fast. The file is a behaviour snapshot and the conformance target for ports to other languages: after an intentional parser change run `./gradlew refreshNarSample` and review the diff; `./gradlew drawNarSample` redraws the sample from `local-data/nar/` (`NarSampleGenerator`, seeded hash ranking, stratified by province × shape plus hard-case strata)
 - `LayoutAddressTest` — checks `layout_test_addresses.csv`, hand-written invented addresses that vary the layout (where the unit sits, which lines are present). The bulk tests build every address in one layout, so layout bugs pass them; add a row here when one is found. Same format as the ODA file, but a person wrote the expected values and every column is compared exactly, so an empty column means the field must be empty. A layout that is known to be wrong today stays out of the file and is recorded as a "Known limit" test in `AddressParserTest`
 - `NarUnitLayoutTest` — takes the roughly 1,100 NAR sample addresses that have a unit, moves the unit somewhere else (its own line before or after the street, with `UNIT` for `APT`, with a comma at the end of each line, the whole address on one line with commas, or after the street on the street line) and requires the fields recorded for the original. It gives layout changes a wide range of real unit values and street names. The street fields it expects are the parser's recorded output; the unit it expects is the one written in the address
 - `AddressFixtures` reads/writes the shared pipe-delimited fixture format; `NarCsv` turns NAR CSV rows into address text for both the bulk test and the generator
@@ -99,14 +99,14 @@ Java 21 or later is required to build. Whichever JDK runs Gradle also compiles a
 Bulk test (`OdaBulkValidationTest`) validates the parser against full Statistics Canada ODA datasets. Tagged `oda-bulk`, excluded from normal builds. Checks field-level accuracy (street number, name, type, direction, city, province, postal code) against ODA ground truth. Writes per-province reports and mismatch CSVs to `build/reports/oda-bulk/`. Validated against 9.6M+ addresses with 100% parse success and high field-level accuracy.
 
 ```bash
-# Run against all ODA zips in oda-data/
+# Run against all ODA zips in local-data/oda/
 ./gradlew cleanTest test -PodaBulk -PodaBulkOnly
 
 # Run against specific province(s)
 ./gradlew cleanTest test -PodaBulk -PodaBulkOnly -PodaProvinces=BC,QC
 ```
 
-**Setup:** Download ODA zip files from [Statistics Canada ODA](https://www.statcan.gc.ca/en/lode/databases/oda) and place in `oda-data/` (gitignored). The test reads CSVs directly from the zip files — no unzipping needed. Reports are written to `build/reports/oda-bulk/ODA_XX_report.txt`.
+**Setup:** Download ODA zip files from [Statistics Canada ODA](https://www.statcan.gc.ca/en/lode/databases/oda) and place in `local-data/oda/` (gitignored). The test reads CSVs directly from the zip files — no unzipping needed. Reports are written to `build/reports/oda-bulk/ODA_XX_report.txt`.
 
 ### NAR Bulk Validation
 
@@ -120,7 +120,7 @@ Bulk test (`NarBulkValidationTest`) validates the parser against the Statistics 
 ./gradlew cleanTest test -PnarBulk -PnarBulkOnly -PnarProvinces=AB,BC
 ```
 
-**Setup:** Download a NAR zip from [Statistics Canada NAR](https://www150.statcan.gc.ca/n1/pub/46-26-0002/462600022022001-eng.htm), rename it to `NAR_YYYYMM.zip` (e.g., `NAR_202512.zip`), and place in `nar-data/` (gitignored). The zip contains CSVs organized by numeric province code (e.g., `Address_35.csv` = Ontario) which the test maps automatically. Reports are written to `build/reports/nar-bulk/NAR_XX_report.txt`.
+**Setup:** Download a NAR zip from [Statistics Canada NAR](https://www150.statcan.gc.ca/n1/pub/46-26-0002/462600022022001-eng.htm), rename it to `NAR_YYYYMM.zip` (e.g., `NAR_202512.zip`), and place in `local-data/nar/` (gitignored). The zip contains CSVs organized by numeric province code (e.g., `Address_35.csv` = Ontario) which the test maps automatically. Reports are written to `build/reports/nar-bulk/NAR_XX_report.txt`.
 
 ## Key Dependencies
 

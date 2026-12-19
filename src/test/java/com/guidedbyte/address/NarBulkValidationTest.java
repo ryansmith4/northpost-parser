@@ -40,9 +40,10 @@ import org.junit.jupiter.params.provider.MethodSource;
  *
  * <p><b>Setup:</b> Download a NAR zip from <a
  * href="https://www150.statcan.gc.ca/n1/pub/46-26-0002/462600022022001-eng.htm">Statistics Canada NAR</a> and place it
- * in the {@code nar-data/} directory at the project root. The zip contains {@code Addresses/Address_XX[_part_N].csv}
- * files organized by numeric province code (e.g., 35 = ON, 48 = AB). The test maps these automatically. Reading the CSV
- * rows and building the address text is shared with {@link NarSampleGenerator} through {@link NarCsv}.
+ * in the {@code local-data/nar/} directory at the project root. The zip contains
+ * {@code Addresses/Address_XX[_part_N].csv} files organized by numeric province code (e.g., 35 = ON, 48 = AB). The test
+ * maps these automatically. Reading the CSV rows and building the address text is shared with
+ * {@link NarSampleGenerator} through {@link NarCsv}.
  *
  * <p>For each NAR row, this test constructs a mailing address from the MAIL_* fields, parses it, and compares all
  * extracted fields against NAR ground truth: unit number, street number, street name, street type, street direction,
