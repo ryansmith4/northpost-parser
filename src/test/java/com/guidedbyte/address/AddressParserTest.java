@@ -6069,6 +6069,15 @@ class AddressParserTest {
             assertStreet(parse("123 RAPIDE PLAT NORD"), "RAPIDE", "PLAT", "NORD");
         }
 
+        @Test
+        @DisplayName("Known limit: SO is read as southwest in an English address, where it may mean south")
+        void shouldReadSoAsSouthwestInEnglishAddress() {
+            // SO here is an old short form of SOUTH, but SO is read as Canada Post's Sud-Ouest everywhere
+            AddressComponents c = parser.parseAddress("JOHN SMITH\n123 MAPLE ROAD SO\nTRURO NS B2N 1A1")
+                    .components();
+            assertStreet(c, "MAPLE", "ROAD", "SO");
+        }
+
         private AddressComponents parse(String lines) {
             return parser.parseAddress("JOHN SMITH\n" + lines.replace(" / ", "\n") + "\nMONTRÉAL QC H2X 1Y4")
                     .components();
