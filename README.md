@@ -212,7 +212,7 @@ The expected values are the parser's own output, not NAR ground truth, so the fi
 # After an intentional parser change: re-record the expected values, then review the diff
 ./gradlew refreshNarSample
 
-# Redraw the sample itself (deterministic, seeded; needs nar-data/NAR_*.zip, see NAR Bulk Validation)
+# Redraw the sample itself (deterministic, seeded; needs local-data/nar/NAR_*.zip, see NAR Bulk Validation)
 ./gradlew drawNarSample
 ```
 
@@ -220,7 +220,7 @@ The expected values are the parser's own output, not NAR ground truth, so the fi
 
 The parser can be validated against full [Statistics Canada ODA](https://www.statcan.gc.ca/en/lode/databases/oda) datasets (9.6M+ addresses).
 
-**Setup:** Download per-province ODA zip files (named `ODA_XX_vN.zip`, e.g., `ODA_ON_v1.zip`) from the link above and place them in `oda-data/` at the project root. Any version number is accepted automatically. This directory is gitignored. If the directory or zip files are missing, the tests silently skip with no failures.
+**Setup:** Download per-province ODA zip files (named `ODA_XX_vN.zip`, e.g., `ODA_ON_v1.zip`) from the link above and place them, still zipped, in `local-data/oda/` at the project root. Any version number is accepted automatically. This directory is gitignored. If the directory or zip files are missing, the tests silently skip with no failures.
 
 ```bash
 # Validate against all provinces
@@ -236,7 +236,7 @@ Reports are written to `build/reports/oda-bulk/`, including a mismatch CSV for e
 
 The parser can also be validated against the [Statistics Canada NAR](https://www150.statcan.gc.ca/n1/pub/46-26-0002/462600022022001-eng.htm) (National Address Register, 16.4M+ addresses). NAR provides **unit number** ground truth and **postal codes for all provinces** — fields that ODA lacks.
 
-**Setup:** Download a NAR zip from the link above, rename it to `NAR_YYYYMM.zip` (e.g., `NAR_202512.zip`), and place it in `nar-data/` at the project root. The zip contains CSVs organized by numeric province code (e.g., `Address_35.csv` = Ontario) which the test maps automatically. This directory is gitignored. If the directory or zip file is missing, the tests silently skip with no failures.
+**Setup:** Download a NAR zip from the link above, rename it to `NAR_YYYYMM.zip` (e.g., `NAR_202512.zip`), and place it, still zipped, in `local-data/nar/` at the project root. The zip contains CSVs organized by numeric province code (e.g., `Address_35.csv` = Ontario) which the test maps automatically. This directory is gitignored. If the directory or zip file is missing, the tests silently skip with no failures.
 
 The NAR figures in this README are for the December 2025 release (`NAR_202512`, 16,375,822 addresses tested). Statistics Canada publishes a new release about twice a year and keeps earlier ones available for download. Another release gives different counts, so download the December 2025 release to reproduce these figures, and compare two versions of the parser on the same file.
 

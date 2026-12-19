@@ -45,7 +45,9 @@ out/
 .qodana-token
 build/qodana/
 
-### Bulk validation data (large, not ours to distribute) ###
+### Downloaded data (large, not ours to distribute) ###
+local-data/
+# Where the data was kept before local-data/
 oda-data/
 nar-data/
 src/test/resources/ODA_*/

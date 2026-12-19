@@ -42,7 +42,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  * </pre>
  *
  * <p><b>Setup:</b> Download ODA zip files from <a href="https://www.statcan.gc.ca/en/lode/databases/oda">Statistics
- * Canada ODA</a> and place them in the {@code oda-data/} directory at the project root.
+ * Canada ODA</a> and place them in the {@code local-data/oda/} directory at the project root.
  *
  * <p>The test reads CSV data directly from the zip files — no manual unzipping required. Each zip must contain
  * {@code ODA_XX_vN.csv} where {@code XX} is the province/territory code and {@code N} is the version number.
@@ -58,7 +58,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 @DisplayName("ODA Bulk Validation")
 class OdaBulkValidationTest {
 
-    private static final Path ODA_DIR = Path.of("oda-data");
+    private static final Path ODA_DIR = Path.of("local-data/oda");
     private static final Path REPORT_DIR = Path.of("build/reports/oda-bulk");
     private static final Pattern ZIP_PATTERN = Pattern.compile("ODA_([A-Z]{2})_v\\d+\\.zip", Pattern.CASE_INSENSITIVE);
 
