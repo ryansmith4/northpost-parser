@@ -3611,9 +3611,8 @@ class AddressParserTest {
                     "APT 7 5-123 ESPLANADE     | 5-123     | ESPLANADE",
                     "APT 7 5-123 PARKWAY       | 5-123     | PARKWAY",
                     "APT 7 5-123 BROADWAY      | 5-123     | BROADWAY",
-                    // (the name RANG with direction NORD is the parser's older reading of a type word and a
-                    // direction; what this row checks is the street number)
-                    "APT 7 1236-1238 RANG NORD | 1236-1238 | RANG",
+                    // Rang Nord: a direction word after a French type alone is the street's name
+                    "APT 7 1236-1238 RANG NORD | 1236-1238 | NORD",
                     "APT 7 5-123 CRESCENT      | 5-123     | CRESCENT",
                     "APT 7 7-9 FRONT O         | 7-9       | FRONT",
                     "APT 7 5-123 WOOD          | 5-123     | WOOD",
@@ -4076,17 +4075,16 @@ class AddressParserTest {
                     "5-560 CONCESSION E       | 5  | 560 | CONCESSION |",
                     "5-123 LOOP               | 5  | 123 | LOOP       |",
                     "5-123 BOULEVARD          | 5  | 123 | BOULEVARD  |",
-                    "5-123 BOULEVARD EST      | 5  | 123 | BOULEVARD  |",
+                    "5-123 BOULEVARD EST      | 5  | 123 | EST        | BOULEVARD",
                     // A direction written in a form the street splitter does not know
                     "5-123 ST S.W             | 5  | 123 | ST S.W     |",
                     // A word that is far more often a street's name than its type
                     "7-9 FRONT O              | 7  | 9   | FRONT      |",
                     "9123-4567 WOOD           | 9123 | 4567 | WOOD     |",
                     // A type that numbered streets do not use, before a direction word that is the street's name
-                    // (rang Nord, rue Nord). The parser's split of such a name is its own matter; the unit and
-                    // street number are what this row is for.
-                    "5-123 RANG NORD          | 5  | 123 | RANG       |",
-                    "5-123 RUE NORD           | 5  | 123 | RUE        |",
+                    // (rang Nord, rue Nord)
+                    "5-123 RANG NORD          | 5  | 123 | NORD       | RANG",
+                    "5-123 RUE NORD           | 5  | 123 | NORD       | RUE",
                     "5-123 HIGHWAY 7          | 5  | 123 | HIGHWAY 7  |",
                     // After the type comes a word that is not a direction, or a unit word with no value
                     "5-123 AVE MARIA 4        | 5  | 123 | MARIA 4    | AVE",
@@ -5495,9 +5493,9 @@ class AddressParserTest {
                     // The type is first
                     "RUE PRINCIPALE             | PRINCIPALE      | RUE       |",
                     "PLACE DU COMMERCE          | DU COMMERCE     | PLACE     |",
-                    "PROM DES ÎLES              | PROM DES ÎLES   |           |",
-                    "PASS DU LAC                | PASS DU LAC     |           |",
-                    "ESPL RAVEL                 | ESPL RAVEL      |           |",
+                    "PROM DES ÎLES              | DES ÎLES        | PROM      |",
+                    "PASS DU LAC                | DU LAC          | PASS      |",
+                    "ESPL RAVEL                 | RAVEL           | ESPL      |",
                     "PR DES ÉRABLES             | PR DES ÉRABLES  |           |",
                     "GRAND RANG SAINT-FRANÇOIS  | GRAND RANG SAINT-FRANÇOIS | |",
                     // The type word is the whole name, or a word that is not read as a type ends it
@@ -5712,6 +5710,367 @@ class AddressParserTest {
 
         private AddressComponents parse(String lines) {
             return parser.parseAddress("JOHN SMITH\n" + lines.replace(" / ", "\n") + "\nTORONTO ON M5V 2Y7")
+                    .components();
+        }
+
+        private void assertStreet(AddressComponents c, String name, String type, String direction) {
+            assertThat(c.streetName()).isEqualTo(name == null ? "" : name);
+            assertThat(c.streetType()).isEqualTo(type == null ? "" : type);
+            assertThat(c.streetDirection()).isEqualTo(direction == null ? "" : direction);
+        }
+    }
+
+    @Nested
+    @DisplayName("Words From Canada Post's Lists And The Register")
+    class CanadaPostWordTests {
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "UNITÉ 12 / 123 MAIN ST            | 12 | 123 | MAIN       | ST",
+                    "123 MAIN ST / UNITÉ 12            | 12 | 123 | MAIN       | ST",
+                    "123 MAIN ST UNITÉ 12              | 12 | 123 | MAIN       | ST",
+                    "UNITÉ 12 123 MAIN ST              | 12 | 123 | MAIN       | ST",
+                    "UNITE 12 123 MAIN ST              | 12 | 123 | MAIN       | ST",
+                    "UNITÉ12 123 MAIN ST               | 12 | 123 | MAIN       | ST",
+                    "123 RUE PRINCIPALE UNITÉ B        | B  | 123 | PRINCIPALE | RUE",
+                    "123 RUE PRINCIPALE / UNITE 4      | 4  | 123 | PRINCIPALE | RUE",
+                    // A word value, as after UNIT
+                    "UNITÉ BSMT / 123 MAIN ST          | BSMT | 123 | MAIN     | ST",
+                    "123 MAIN ST UNITE BSMT            | BSMT | 123 | MAIN     | ST",
+                    "UNITE BSMT / 123 MAIN ST          | BSMT | 123 | MAIN     | ST"
+                })
+        @DisplayName("UNITÉ, Canada Post's French unit word, gives the unit wherever UNIT does")
+        void shouldReadUnite(String lines, String unit, String number, String name, String type) {
+            var c = parse(lines);
+            assertThat(c.unitNumber()).isEqualTo(unit);
+            assertThat(c.streetNumber()).isEqualTo(number);
+            assertStreet(c, name, type, "");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // Canada Post's French: Nord-Ouest NO, Sud-Ouest SO. The field keeps the word as written.
+                    "123 RUE PRINCIPALE NO          | PRINCIPALE  | RUE  | NO",
+                    "123 RUE PRINCIPALE SO          | PRINCIPALE  | RUE  | SO",
+                    "123 1ER RANG SO                | 1ER         | RANG | SO",
+                    // Edmonton and Calgary written in French; SO for South in Ontario
+                    "10123 106 AV NO                 | 106         | AV   | NO",
+                    "10123 12 AV SO                  | 12          | AV   | SO",
+                    "123 CENTRE ST SO               | CENTRE      | ST   | SO",
+                    // The long forms with a hyphen
+                    "123 RANG SAINT-JEAN SUD-EST    | SAINT-JEAN  | RANG | SUD-EST",
+                    "123 RUE PRINCIPALE NORD-OUEST  | PRINCIPALE  | RUE  | NORD-OUEST",
+                    "123 CH DU LAC NORD-EST         | DU LAC      | CH   | NORD-EST",
+                    "123 RANG SAINT-ANDRÉ SUD-OUEST | SAINT-ANDRÉ | RANG | SUD-OUEST"
+                })
+        @DisplayName("NO, SO and the French directions with a hyphen are read after the street")
+        void shouldReadFrenchDirections(String line, String name, String type, String direction) {
+            assertStreet(parse(line), name, type, direction);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // No. 3 Road in Richmond, No. 2 Side Road in Burlington: before a number NO is "number"
+                    "123 NO 3 RD        | NO 3          | RD",
+                    "123 NO 2 SIDE RD   | NO 2 SIDE     | RD",
+                    "123 SPUR NO 1 RD    | SPUR NO 1     | RD",
+                    "123 HIGHWAY NO 18   | HIGHWAY NO 18 | ''"
+                })
+        @DisplayName("NO before a number stays in the street's name")
+        void shouldKeepNoBeforeNumberInName(String line, String name, String type) {
+            assertStreet(parse(line), name, type, "");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // At the start of a street line with no number of its own
+                    "NO 3 MAPLE SQ / SUITE 900                 | NO 3 MAPLE                 | SQ",
+                    "SO 6 MAPLE RD / SUITE 900                 | SO 6 MAPLE                 | RD",
+                    "NORD-EST MAIN ST / SUITE 900              | NORD-EST MAIN              | ST",
+                    "NORD-OUEST MAIN ST / SUITE 900            | NORD-OUEST MAIN            | ST",
+                    "SUD-EST MAIN ST / SUITE 900               | SUD-EST MAIN               | ST",
+                    "SUD-OUEST MAIN ST / SUITE 900             | SUD-OUEST MAIN             | ST",
+                    // Between the name and the type
+                    "123 CONCESSION NO RD                      | CONCESSION NO              | RD",
+                    "123 CONCESSION SO RD                      | CONCESSION SO              | RD"
+                })
+        @DisplayName("NO, SO and the French directions with a hyphen are never read before the type")
+        void shouldReadNewDirectionsAfterStreetOnly(String lines, String name, String type) {
+            assertStreet(parse(lines), name, type, "");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // Register streets: Rang Nord, Rang Sud-Est, rue North, boulevard Est
+                    "123 RANG NORD       | NORD       | RANG   | ''",
+                    "123 RANG SUD        | SUD        | RANG   | ''",
+                    "123 RANG SUD-EST    | SUD-EST    | RANG   | ''",
+                    "123 RANG NORD-OUEST | NORD-OUEST | RANG   | ''",
+                    "123 RUE NORTH       | NORTH      | RUE    | ''",
+                    "123 CH NORD         | NORD       | CH     | ''",
+                    // West Avenue in Sackville, as New Brunswick's address file writes it
+                    "52 AVENUE WEST      | WEST       | AVENUE | ''",
+                    "123 BOUL EST        | EST        | BOUL   | ''",
+                    "123 MONTÉE OUEST    | OUEST      | MONTÉE | ''",
+                    "123 RANG EST        | EST        | RANG   | ''",
+                    "123 RANG NORD-EST   | NORD-EST   | RANG   | ''",
+                    "123 RANG SUD-OUEST  | SUD-OUEST  | RANG   | ''",
+                    "123 RUE SOUTH       | SOUTH      | RUE    | ''",
+                    "123 RUE EAST        | EAST       | RUE    | ''",
+                    "123 RUE WEST        | WEST       | RUE    | ''",
+                    "123 RUE NORTHEAST   | NORTHEAST  | RUE    | ''",
+                    "123 RUE NORTHWEST   | NORTHWEST  | RUE    | ''",
+                    "123 RUE SOUTHEAST   | SOUTHEAST  | RUE    | ''",
+                    "123 RUE SOUTHWEST   | SOUTHWEST  | RUE    | ''",
+                    // A letter, as before (Avenue N)
+                    "123 AVENUE N        | AVENUE N   | AVENUE | ''",
+                    // Two letters stay a direction
+                    "123 RANG NE         | RANG       | ''     | NE",
+                    // After a type the register never names so, a word stays a direction (chemin de la Côte Sud)
+                    "123 COTE SUD        | COTE       | ''     | SUD",
+
+                    // With a name before it the word is a direction again
+                    "123 RANG ST-JEAN NORD | ST-JEAN  | RANG   | NORD",
+                    // After a French linking word it is the name's last word (Rang du Nord-Ouest, rue du Nord)
+                    "123 RANG DU NORD-OUEST | DU NORD-OUEST | RANG | ''",
+                    "123 RANG DU NORD-EST  | DU NORD-EST | RANG   | ''",
+                    "123 RTE DU NORD-OUEST | DU NORD-OUEST | RTE  | ''",
+                    "123 RUE DU NORD       | DU NORD    | RUE    | ''",
+                    "123 RUE DU SUD        | DU SUD     | RUE    | ''",
+                    "123 RANG DU NORD      | DU NORD    | RANG   | ''",
+                    "123 CANAL DU NORD DR  | CANAL DU NORD | DR  | ''",
+                    "123 RUE DU N          | DU N       | RUE    | ''",
+                    // After any other word it is a direction
+                    "123 RUE DU PARC E     | DU PARC    | RUE    | E"
+                })
+        @DisplayName(
+                "A direction word after a French street type alone, or after a French linking word, is the street's name")
+        void shouldReadDirectionWordAfterBareFrenchTypeAsName(String line, String name, String type, String direction) {
+            assertStreet(parse(line), name, type, direction);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "HALIFAX NOUVELLE-ÉCOSSE B3H 1A1                  | HALIFAX       | NS | B3H 1A1",
+                    "HALIFAX NOUVELLE-ECOSSE                          | HALIFAX       | NS | ''",
+                    "HALIFAX NOUVELLE ÉCOSSE B3H 1A1                  | HALIFAX       | NS | B3H 1A1",
+                    "MONCTON NOUVEAU-BRUNSWICK E1C 1A1                | MONCTON       | NB | E1C 1A1",
+                    "MONCTON NOUVEAU BRUNSWICK                        | MONCTON       | NB | ''",
+                    "YELLOWKNIFE TERRITOIRES DU NORD-OUEST X1A 1A1    | YELLOWKNIFE   | NT | X1A 1A1",
+                    "YELLOWKNIFE TERRITOIRES DU NORD OUEST            | YELLOWKNIFE   | NT | ''",
+                    "CHARLOTTETOWN ÎLE-DU-PRINCE-ÉDOUARD C1A 1A1      | CHARLOTTETOWN | PE | C1A 1A1",
+                    "CHARLOTTETOWN ILE DU PRINCE EDOUARD              | CHARLOTTETOWN | PE | ''",
+                    "VANCOUVER COLOMBIE-BRITANNIQUE V6B 1A1           | VANCOUVER     | BC | V6B 1A1",
+                    "GANDER TERRE-NEUVE-ET-LABRADOR A1V 1A1           | GANDER        | NL | A1V 1A1",
+                    "GANDER TERRE NEUVE ET LABRADOR                   | GANDER        | NL | ''"
+                })
+        @DisplayName("Canada Post's French province names are read as the province")
+        void shouldReadFrenchProvinceNames(String region, String city, String province, String postalCode) {
+            var c = parser.parseAddress("JOHN SMITH\n123 MAIN ST\n" + region).components();
+            assertThat(c.municipality()).isEqualTo(city);
+            assertThat(c.province()).isEqualTo(province);
+            assertThat(c.postalCode()).isEqualTo(postalCode);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // Canada Post's list
+                    "123 CHILTON SUBDIV        | CHILTON         | SUBDIV",
+                    "123 SCOTCH CRNRS          | SCOTCH          | CRNRS",
+                    "123 TOMS TRNABT           | TOMS            | TRNABT",
+                    "123 BEARSPAW PLAT         | BEARSPAW        | PLAT",
+                    "123 BROOK LMTS            | BROOK           | LMTS",
+                    "123 HARBOUR EXPY          | HARBOUR         | EXPY",
+                    "123 HARBOUR EXPRESSWAY    | HARBOUR         | EXPRESSWAY",
+                    "123 STAFF HOUSE GRNDS     | STAFF HOUSE     | GRNDS",
+                    "123 LANGLEY BY-PASS     | LANGLEY         | BY-PASS",
+                    "123 APPLE ORCH            | APPLE           | ORCH",
+                    "123 BIRCH THICK           | BIRCH           | THICK",
+                    "123 MISTY MOOR             | MISTY           | MOOR",
+                    // The register's types that Canada Post does not list
+                    "123 MITCHELLS CRSSRD      | MITCHELLS       | CRSSRD",
+                    "123 FIRESIDE BURROW       | FIRESIDE        | BURROW",
+                    "123 WESTWOOD TRACE       | WESTWOOD        | TRACE",
+                    "123 EASTMAN GTWY          | EASTMAN         | GTWY",
+                    "123 FLOURISH HEIGHT       | FLOURISH        | HEIGHT"
+                })
+        @DisplayName("Street types from Canada Post's list and the register are read after the name")
+        void shouldReadNewTypesAfterName(String line, String name, String type) {
+            assertStreet(parse(line), name, type, "");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "123 PROM PATON                  | PATON                   | PROM       | ''",
+                    "123 PROM. RIVERSIDE              | RIVERSIDE               | PROM       | ''",
+                    "123 PROM DE LA POINTE            | DE LA POINTE            | PROM       | ''",
+                    "123 PASS DU MOULIN               | DU MOULIN               | PASS       | ''",
+                    "123 ESPL RAVEL                   | RAVEL                   | ESPL       | ''",
+                    "123 CDS DES PINS                 | DES PINS                | CDS        | ''",
+                    "123 PLAT CLÉMENT-FLEURY          | CLÉMENT-FLEURY          | PLAT       | ''",
+                    "123 CUL-DE-SAC DES PINS          | DES PINS                | CUL-DE-SAC | ''",
+                    "123 CARREFOUR DES ÉRABLES        | DES ÉRABLES            | CARREFOUR  | ''",
+                    "123 CARREF DU PARC               | DU PARC                 | CARREF     | ''",
+                    "123 ÉCH DES LAURENTIDES          | DES LAURENTIDES         | ÉCH        | ''",
+                    "123 ÉCHANGEUR TURCOT             | TURCOT                  | ÉCHANGEUR  | ''",
+                    "123 ECH DES LAURENTIDES          | DES LAURENTIDES         | ECH        | ''",
+                    "123 ECHANGEUR TURCOT             | TURCOT                  | ECHANGEUR  | ''",
+                    "123 RDPT DES PATRIOTES           | DES PATRIOTES           | RDPT       | ''",
+                    "123 ROND-POINT DES PATRIOTES     | DES PATRIOTES           | ROND-POINT | ''",
+                    "123 DESSTE CHOMEDEY O           | CHOMEDEY                | DESSTE     | O",
+                    "123 AUT. FÉLIX-LECLERC         | FÉLIX-LECLERC           | AUT        | ''",
+                    "123 AUT 40                       | 40                      | AUT        | ''"
+                })
+        @DisplayName("French street types from Canada Post's list and the register are read in front of the name")
+        void shouldReadNewFrenchTypesFirst(String line, String name, String type, String direction) {
+            assertStreet(parse(line), name, type, direction);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // Rue du Carrefour, written without its type
+                    "123 DU CARREFOUR     | DU CARREFOUR  | ''",
+                    // After another French type, CARREFOUR and ROND-POINT are the name (Route du Carrefour)
+                    "123 RUE CARREFOUR    | CARREFOUR     | RUE",
+                    "123 BOULEVARD CARREFOUR | CARREFOUR | BOULEVARD",
+                    "123 RUE CARREF       | CARREF        | RUE",
+                    "123 AVENUE ROND-POINT | ROND-POINT   | AVENUE",
+                    "123 DU CARREF        | DU CARREF     | ''",
+                    "123 DE LA PROMENADE  | DE LA PROMENADE | ''",
+                    // In Quebec a type shared with English too
+                    "123 DU BOULEVARD     | DU BOULEVARD  | ''"
+                })
+        @DisplayName(
+                "A French type word after nothing but linking words, or after another French type, is part of the name")
+        void shouldKeepTypeAfterLinkingWordsInName(String line, String name, String type) {
+            assertStreet(parse(line), name, type, "");
+        }
+
+        @Test
+        @DisplayName("Outside Quebec, a type shared with English after a linking word is still the type")
+        void shouldReadSharedTypeAfterLinkingWordOutsideQuebec() {
+            var c = parser.parseAddress("JOHN SMITH\n123 DU BOULEVARD\nBARRIE ON L4N 1A1")
+                    .components();
+            assertStreet(c, "DU", "BOULEVARD", "");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // Register streets named Pass, Prom and Carrefour: the English type at the end is the type
+                    "123 PASS COURT          | PASS       | COURT",
+                    "123 PASS CREEK RD    | PASS CREEK | RD",
+                    "123 PASS CRT          | PASS       | CRT",
+                    "123 PROM ST           | PROM       | ST",
+                    "123 CARREFOUR BOUL.  | CARREFOUR  | BOUL",
+                    "123 CAMPUS DR         | CAMPUS     | DR",
+                    "123 PROM HILL RD      | PROM HILL  | RD",
+                    "123 ESPL VIEW DR      | ESPL VIEW  | DR",
+                    "123 CDS RIDGE RD      | CDS RIDGE  | RD",
+                    "123 PLAT CREEK RD     | PLAT CREEK | RD",
+                    // Prom la Fontaine Drive in New Brunswick
+                    "8 PROM LA FONTAINE DRIVE | PROM LA FONTAINE | DRIVE",
+                    // With no English type at the end the word is the type
+                    "123 PASS DU PARC      | DU PARC    | PASS"
+                })
+        @DisplayName("Outside Quebec, a street named by one of those words keeps its English type")
+        void shouldKeepEnglishTypeAfterNewTypeWord(String line, String name, String type) {
+            var c = parser.parseAddress("JOHN SMITH\n" + line + "\nBARRIE ON L4N 1A1")
+                    .components();
+            assertStreet(c, name, type, "");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // Promenade Crescent in Gatineau, as the register writes it. In Quebec the French reading wins:
+                    // the register's streets named Pass are in Ontario and British Columbia.
+                    "123 PROM CRESCENT / GATINEAU QC J9H 0T2 | CRESCENT | PROM",
+                    "123 PROM CRESCENT / GATINEAU J9H 0T2    | CRESCENT | PROM"
+                })
+        @DisplayName("In Quebec, one of those words before an English type word is still the type")
+        void shouldReadSharedTypeFirstInQuebec(String lines, String name, String type) {
+            var c = parser.parseAddress("JOHN SMITH\n" + lines.replace(" / ", "\n"))
+                    .components();
+            assertStreet(c, name, type, "");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"STAFF GRNDS", "CARREFOUR LAVAL", "CARREF LAVAL"})
+        @DisplayName("Beside a PO box, a name that ends with GRNDS or starts with CARREFOUR is a name")
+        void shouldKeepNameBesideBox(String name) {
+            for (String lines : List.of(name + " / PO BOX 100", "PO BOX 100 / " + name)) {
+                var c = parse(lines);
+                assertThat(c.careOf()).as(lines).isEqualTo(name);
+                assertStreet(c, "", "", "");
+                assertThat(c.postalBoxNumber()).isEqualTo("100");
+            }
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // ÎLE: the register has streets named Île X with no type (Île Frigon)
+                    "123 ÎLE BELL              | ÎLE BELL          | ''         | ''",
+                    // SUBDIVISION: the register has a street named X Subdivision with no type
+                    "123 SNYE SUBDIVISION      | SNYE SUBDIVISION  | ''         | ''",
+                    // C, Canada Post's French Centre: a single letter, nearly always a unit
+                    "123 4E RANG C             | 4E RANG C         | ''         | ''",
+                    // VIA: the register writes these streets with VIA in the name (Via Teodoro)
+                    "123 VIA TEODORO            | VIA TEODORO       | ''         | ''",
+                    // Before a name these start real names whose type was left off
+                    "123 ESPLANADE            | ESPLANADE         | ''         | ''",
+                    "123 PLATEAU OUIMET        | PLATEAU OUIMET    | ''         | ''",
+                    "123 POINTE LANGLOIS        | POINTE LANGLOIS   | ''         | ''",
+                    "123 CENTRE DUPUIS         | CENTRE DUPUIS     | ''         | ''",
+                    // Register types that far more register streets have as a word of their name
+                    "123 PRASAD UNION          | PRASAD UNION      | ''         | ''",
+                    "123 MADELENE BAIE         | MADELENE BAIE     | ''         | ''",
+                    "123 CRANE LAKE WATER ACCESS | CRANE LAKE WATER ACCESS | ''   | ''",
+                    "123 DU LAC-BIBITE RIVE    | DU LAC-BIBITE RIVE | ''        | ''",
+                    "123 JOHN NEIL GEORGE BROOK | JOHN NEIL GEORGE BROOK | ''    | ''",
+                    "123 EAGLE SUMMIT          | EAGLE SUMMIT      | ''         | ''",
+                    // CROSSROAD is on neither list; the register writes such streets with no type
+                    "123 LUCKS CROSSROAD       | LUCKS CROSSROAD   | ''         | ''",
+                    // CAMPUS and GROUNDS: no register street has either as its type; they end names of places
+                    "123 FRANCFORT CAMPUS       | FRANCFORT CAMPUS  | ''         | ''",
+                    "123 FAIR GROUNDS          | FAIR GROUNDS      | ''         | ''"
+                })
+        @DisplayName("Known limit: these words are not read as a street type")
+        void shouldStillNotReadTheseWordsAsTypes(String line, String name, String type, String direction) {
+            assertStreet(parse(line), name, type, direction);
+        }
+
+        @Test
+        @DisplayName("Known limit: PLAT at the end of a French name written without its hyphen is read as the type")
+        void shouldReadPlatAtEndOfNameAsType() {
+            // Chemin du Rapide-Plat Nord, written without DU, the type or the hyphen
+            assertStreet(parse("123 RAPIDE PLAT NORD"), "RAPIDE", "PLAT", "NORD");
+        }
+
+        private AddressComponents parse(String lines) {
+            return parser.parseAddress("JOHN SMITH\n" + lines.replace(" / ", "\n") + "\nMONTRÉAL QC H2X 1Y4")
                     .components();
         }
 

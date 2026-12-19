@@ -318,7 +318,25 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             "POINTE",
             "HIGHLANDS",
             "HGHLDS",
-            "HARBR");
+            "HARBR",
+            // Canada Post's list
+            "SUBDIV",
+            "CRNRS",
+            "TRNABT",
+            "LMTS",
+            "EXPY",
+            "EXPRESSWAY",
+            "GRNDS",
+            "BY-PASS",
+            "ORCH",
+            "THICK",
+            "MOOR",
+            // The register's types that Canada Post does not list, and that no register street has in its name
+            "CRSSRD",
+            "BURROW",
+            "TRACE",
+            "GTWY",
+            "HEIGHT");
 
     /** Common French street type abbreviations and full names */
     private static final Set<String> STREET_TYPES_FR = Set.of(
@@ -372,7 +390,26 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             // NAR-validated: additional abbreviations
             "CROIS",
             "RLE",
-            "SENT");
+            "SENT",
+            // Canada Post's French list. PROM, PASS, ESPL, CDS and PLAT are English abbreviations too; see
+            // SHARED_TYPES_WRITTEN_FIRST.
+            "PROM",
+            "PASS",
+            "ESPL",
+            "CDS",
+            "PLAT",
+            "CUL-DE-SAC",
+            "CARREF",
+            "CARREFOUR",
+            "ÉCH",
+            "ECH",
+            "ÉCHANGEUR",
+            "ECHANGEUR",
+            "RDPT",
+            "ROND-POINT",
+            // The register's short forms of DESSERTE and AUTOROUTE
+            "DESSTE",
+            "AUT");
 
     /** Combined street types for quick lookup */
     private static final Set<String> ALL_STREET_TYPES;
@@ -396,6 +433,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             "BEACH",
             "BEND",
             "CAPE",
+            "CARREF",
+            "CARREFOUR",
             "CENTRE",
             "CHASE",
             "COMMON",
@@ -449,6 +488,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             "REACH",
             "RIDGE",
             "RISE",
+            "ROND-POINT",
             "RUN",
             "SHORE",
             "SHORES",
@@ -637,7 +677,71 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             "EST",
             "OUEST",
             "NORD",
-            "SUD");
+            "SUD",
+            // Canada Post's French: Nord-Ouest and Sud-Ouest. After the street only: before it, NO is "number"
+            // ("NO 3 RD"), so they are not in PREFIX_DIRECTIONS. With a period ("NO.") the word stays "number".
+            "NO",
+            "SO",
+            "NORD-EST",
+            "NORD-OUEST",
+            "SUD-EST",
+            "SUD-OUEST");
+
+    /**
+     * Directions written in full. When one would leave a French street type standing alone it is the street's name:
+     * {@code RANG NORD} and {@code RANG SUD-EST} are register streets named Nord and Sud-Est, as {@code AVENUE N} is
+     * Avenue N.
+     */
+    private static final Set<String> DIRECTION_WORDS = Set.of(
+            "NORTH",
+            "SOUTH",
+            "EAST",
+            "WEST",
+            "NORTHEAST",
+            "NORTHWEST",
+            "SOUTHEAST",
+            "SOUTHWEST",
+            "NORD",
+            "SUD",
+            "EST",
+            "OUEST",
+            "NORD-EST",
+            "NORD-OUEST",
+            "SUD-EST",
+            "SUD-OUEST");
+
+    /**
+     * Directions read only after the street, never before it or between the name and the type: {@code NO 3 RD} is
+     * number 3 road.
+     */
+    private static final Set<String> DIRECTIONS_AFTER_STREET_ONLY =
+            Set.of("NO", "SO", "NORD-EST", "NORD-OUEST", "SUD-EST", "SUD-OUEST");
+
+    /**
+     * The French types that the register gives a street named by a direction word alone: Rang Nord, rue Sud, chemin
+     * Nord, boulevard Est, montée Ouest, and Avenue, which New Brunswick's address file writes first ({@code 52 AVENUE
+     * WEST} is West Avenue in Sackville). No register street is a Côte named so ({@code COTE SUD} in Boisbriand is
+     * chemin de la Côte, direction south).
+     */
+    private static final Set<String> TYPES_NAMED_BY_DIRECTION_WORD = Set.of(
+            "RANG", "RUE", "CH", "CHEMIN", "BOUL", "BOULEVARD", "BLVD", "MONTÉE", "MONTEE", "AVENUE", "AV", "AVE");
+
+    /**
+     * True when the direction at the end of a street's words is its name instead: one letter or a word written in full,
+     * after a French street type and nothing else ({@code AVENUE N}, {@code RANG NORD}, {@code RANG SUD-EST}; a word
+     * only after one of {@link #TYPES_NAMED_BY_DIRECTION_WORD}), or any direction after a French linking word
+     * ({@code RUE DU NORD}, {@code RANG DU NORD-OUEST}). The register gives no such street a direction.
+     */
+    private static boolean directionNamesStreet(List<String> words, String direction) {
+        String type = stripPeriod(words.get(0).toUpperCase());
+        if (words.size() >= 2
+                && FRENCH_LINKING_WORDS.contains(words.get(words.size() - 2).toUpperCase())) {
+            return true;
+        }
+        if (words.size() != 2 || !isFrenchStreetType(type)) return false;
+        return direction.length() == 1
+                || (DIRECTION_WORDS.contains(direction) && TYPES_NAMED_BY_DIRECTION_WORD.contains(type));
+    }
 
     /**
      * Checks if two direction words form an opposing pair (EAST-WEST, NORTH-SOUTH). Per USPS Pub 28 §234: opposing
@@ -680,7 +784,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             "APPARTEMENT",
             "PORTE",
             "ÉTAGE",
-            "ETAGE");
+            "ETAGE",
+            "UNITÉ",
+            "UNITE");
 
     /**
      * Unit designators that name part of a building, not the unit itself. When an address gives one of these and a unit
@@ -699,7 +805,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * because "STE ANNE" is far more often Sainte-Anne than a suite.
      */
     private static final Set<String> WORD_VALUE_DESIGNATORS =
-            Set.of("APT", "APARTMENT", "UNIT", "SUITE", "APP", "APPARTEMENT");
+            Set.of("APT", "APARTMENT", "UNIT", "SUITE", "APP", "APPARTEMENT", "UNITÉ", "UNITE");
 
     /**
      * The unit words that end the name of a street in the National Address Register ("RADIO TOWER RD", "CH POIRIER
@@ -761,17 +867,22 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      */
     private static final Set<String> TYPE_WORDS_THAT_END_NAMES = Set.of(
             "CENTRE", "CTR", "PLAZA", "MALL", "SQUARE", "PLACE", "COURT", "PARK", "PARC", "GARDENS", "VILLAGE",
-            "ESTATES", "HEIGHTS", "TOWERS", "FARM", "ORCHARD", "CO", "LP", "CA");
+            "ESTATES", "HEIGHTS", "TOWERS", "FARM", "ORCHARD", "CO", "LP", "CA", "GRNDS");
 
     /**
-     * French street-type words that no Quebec street in the register starts with, and names do ({@code PARC SAFARI}).
+     * French street-type words that no Quebec street in the register starts with, and names do ({@code PARC SAFARI},
+     * {@code CARREFOUR LAVAL}).
      */
-    private static final Set<String> FRENCH_TYPE_WORDS_THAT_START_NAMES = Set.of("PARC", "JARDIN", "PONT");
+    private static final Set<String> FRENCH_TYPE_WORDS_THAT_START_NAMES =
+            Set.of("PARC", "JARDIN", "PONT", "CARREFOUR", "CARREF");
 
     /**
-     * Street types that French writes first and that {@link #STREET_TYPES_FR} does not have ({@code PROM DES ÎLES}).
+     * French street types that are also English abbreviations ({@code PROM DES ÎLES}, {@code SECORD PROM NW}). Written
+     * first, one is the type, but outside Quebec not when the words after it end with an English street type:
+     * {@code PASS COURT} and {@code PASS CREEK RD} are register streets named Pass, and {@code PROM LA FONTAINE DRIVE}
+     * one in New Brunswick.
      */
-    private static final Set<String> OTHER_TYPES_WRITTEN_FIRST = Set.of("PROM", "PASS", "ESPL");
+    private static final Set<String> SHARED_TYPES_WRITTEN_FIRST = Set.of("PROM", "PASS", "ESPL", "CDS", "PLAT");
 
     /** Words that end a street's name in the register and are not read as street types ({@code FOREST LANEWAY}). */
     private static final Set<String> STREET_ENDINGS_NOT_READ_AS_TYPES = Set.of("LANEWAY", "GREENWAY");
@@ -922,6 +1033,13 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         PROVINCE_NAMES.put("QUEBEC", "QC");
         PROVINCE_NAMES.put("QUÉBEC", "QC");
         PROVINCE_NAMES.put("YUKON", "YT");
+        // Canada Post's French names, with hyphens or spaces, with accents or without
+        putFrenchProvinceName("TERRE-NEUVE-ET-LABRADOR", "NL");
+        putFrenchProvinceName("ÎLE-DU-PRINCE-ÉDOUARD", "PE");
+        putFrenchProvinceName("COLOMBIE-BRITANNIQUE", "BC");
+        putFrenchProvinceName("NOUVEAU-BRUNSWICK", "NB");
+        putFrenchProvinceName("TERRITOIRES DU NORD-OUEST", "NT");
+        putFrenchProvinceName("NOUVELLE-ÉCOSSE", "NS");
         // Informal abbreviations (single-word, including dotted forms)
         PROVINCE_NAMES.put("NFLD.", "NL");
         PROVINCE_NAMES.put("NFLD", "NL");
@@ -943,6 +1061,13 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         PROVINCE_NAMES.put("N.W.T.", "NT");
         PROVINCE_NAMES.put("NWT", "NT");
         PROVINCE_NAMES.put("Y.T.", "YT");
+    }
+
+    private static void putFrenchProvinceName(String name, String code) {
+        for (String spelling : List.of(name, name.replace('Î', 'I').replace('É', 'E'))) {
+            PROVINCE_NAMES.put(spelling, code);
+            PROVINCE_NAMES.put(spelling.replace('-', ' '), code);
+        }
     }
 
     /** Country keywords */
@@ -1742,13 +1867,18 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * the avenue's name. The province is the one written, or else the one the postal code's first letter gives.
      */
     private boolean avenueLetterIsDirection() {
+        return PROVINCES_WITHOUT_AVENUE_NAMED_BY_DIRECTION.contains(provinceOfRegion());
+    }
+
+    /** The province written on the region line, or else the one its postal code's first letter gives, or "". */
+    private String provinceOfRegion() {
         AddressComponents region = builder.build();
         String province = region.province();
         if (province.isEmpty() && region.hasPostalCode()) {
             province =
                     POSTAL_PREFIX_TO_PROVINCE.getOrDefault(region.postalCode().charAt(0), "");
         }
-        return PROVINCES_WITHOUT_AVENUE_NAMED_BY_DIRECTION.contains(province);
+        return province;
     }
 
     /**
@@ -2433,11 +2563,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         if (words.size() > 1) {
             String lastWord = words.get(words.size() - 1).toUpperCase();
             if (DIRECTIONS.contains(lastWord)) {
-                // Guard: don't consume a single-letter "direction" if it would leave only a
-                // French type word — the letter is part of the street name (e.g., AVENUE N)
-                boolean wouldLeaveBareFrenchType = words.size() == 2
-                        && lastWord.length() == 1
-                        && isFrenchStreetType(words.get(0).toUpperCase());
+                // Guard: a direction that would leave only a French type word is the street's name
+                // (AVENUE N, RANG NORD, RANG SUD-EST)
+                boolean wouldLeaveBareFrenchType = directionNamesStreet(words, lastWord);
 
                 // Guard: opposing direction pairs form a street name, not a direction
                 // "EAST WEST RD" → name=EAST WEST, not dir=WEST (USPS Pub 28 §234)
@@ -2821,7 +2949,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         // Everything after it is the specific (name), even if it contains street type
         // words after linking particles. The Commission de toponymie du Québec
         // prohibits double generics, so only the first word is the type.
-        if (isFrenchStreetType(firstWord) && words.size() > 1) {
+        if (isFrenchStreetType(firstWord) && words.size() > 1 && !isSharedTypeStartingName(words, provinceOfRegion())) {
             String normalized = normalizeStreetType(firstWord);
             List<String> nameWords = words.subList(1, words.size());
 
@@ -2881,7 +3009,10 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         // province is known to be QC — avoids regressing English-province streets
         // like "GRAND AVE" or "LE BLVD" where the trailing word IS the type.
         // Use normalizedLast for the EN check since lastStreetWord may have a period.
-        if (Set.of("GRAND", "GRANDE", "LE", "LA", "LES").contains(precedingStripped)
+        // Nothing but linking words before the type word is the same: DU CARREFOUR is rue du Carrefour.
+        boolean onlyLinkingWordsBefore = words.subList(0, words.size() - 1).stream()
+                .allMatch(w -> FRENCH_LINKING_WORDS.contains(w.toUpperCase()));
+        if ((Set.of("GRAND", "GRANDE", "LE", "LA", "LES").contains(precedingStripped) || onlyLinkingWordsBefore)
                 && isFrenchStreetType(lastStreetWord)
                 && (!STREET_TYPES_EN.contains(normalizedLast)
                         || "QC".equals(builder.build().province()))) {
@@ -2894,7 +3025,10 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         // there's still a name before it, extract the direction and exclude it from the name.
         // Full words (WEST, NORTH, etc.) are NOT consumed — they're more likely part of the
         // street name (e.g., "THE WEST MALL", "PARK EAST DR").
-        if (words.size() >= 3 && precedingStripped.length() <= 2 && DIRECTIONS.contains(precedingStripped)) {
+        if (words.size() >= 3
+                && precedingStripped.length() <= 2
+                && DIRECTIONS.contains(precedingStripped)
+                && !DIRECTIONS_AFTER_STREET_ONLY.contains(precedingStripped)) {
             builder.streetType(normalizedLast);
             builder.streetDirection(precedingWord);
             builder.streetName(String.join(" ", words.subList(0, words.size() - 2)));
@@ -2907,6 +3041,19 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         // where the last one wins as the type and the first is part of the name.
         builder.streetType(normalizedLast);
         builder.streetName(String.join(" ", words.subList(0, words.size() - 1)));
+    }
+
+    /**
+     * True when the first word is one of the {@link #SHARED_TYPES_WRITTEN_FIRST} and starts the street's name, because
+     * the words end with an English street type: {@code PASS COURT}, {@code PASS CREEK RD}, {@code PROM LA FONTAINE
+     * DRIVE}, but not {@code PROM DES ÉRABLES}. Never in Quebec, where the register's streets that start with one of
+     * these words all have it as their type ({@code PROM CRESCENT} in Gatineau, 67 addresses); the streets named Pass
+     * are in Ontario and British Columbia.
+     */
+    private static boolean isSharedTypeStartingName(List<String> words, String province) {
+        if (province.equals("QC")) return false;
+        if (!SHARED_TYPES_WRITTEN_FIRST.contains(stripPeriod(words.get(0).toUpperCase()))) return false;
+        return STREET_TYPES_EN.contains(stripPeriod(words.get(words.size() - 1).toUpperCase()));
     }
 
     private void interpretStreetOnlyLine(List<TokenInfo> tokens) {
@@ -2922,16 +3069,15 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
         // Direction detection: suffix preferred over prefix
         String direction = null;
-        boolean hasPrefixDir =
-                words.size() > 1 && DIRECTIONS.contains(words.get(0).toUpperCase());
+        boolean hasPrefixDir = words.size() > 1
+                && DIRECTIONS.contains(words.get(0).toUpperCase())
+                && !DIRECTIONS_AFTER_STREET_ONLY.contains(words.get(0).toUpperCase());
 
         // Suffix first (higher confidence)
         if (words.size() > 1) {
             String lastWord = words.get(words.size() - 1).toUpperCase();
             if (DIRECTIONS.contains(lastWord)) {
-                boolean wouldLeaveBareFrenchType = words.size() == 2
-                        && lastWord.length() == 1
-                        && isFrenchStreetType(words.get(0).toUpperCase());
+                boolean wouldLeaveBareFrenchType = directionNamesStreet(words, lastWord);
                 boolean isOpposingPair = words.size() >= 2
                         && isOpposingDirectionPair(words.get(words.size() - 2).toUpperCase(), lastWord);
                 if (!wouldLeaveBareFrenchType && !isOpposingPair) {
@@ -3318,7 +3464,6 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         String first = words.get(0);
         String second = words.get(1);
         if (isFrenchStreetType(first)) return !FRENCH_TYPE_WORDS_THAT_START_NAMES.contains(first);
-        if (OTHER_TYPES_WRITTEN_FIRST.contains(first)) return true;
         // PR is also general delivery and starts company names: "PR DES ERABLES" is a street, "PR HOLDINGS LTD" is not
         if (first.equals("PR")) return FRENCH_LINKING_WORDS.contains(second);
         return FRENCH_ADJECTIVES_BEFORE_TYPE.contains(first)
