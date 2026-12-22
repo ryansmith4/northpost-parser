@@ -6,6 +6,7 @@ import com.guidedbyte.address.model.AddressComponents.ParsingMode;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -28,21 +29,29 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     private static final Logger logger = LoggerFactory.getLogger(AddressComponentVisitor.class);
 
-    // ---- Anchor-based line classification ----
+    // ---- Line roles ----
 
-    /** Role assigned to each address line based on content anchors */
+    /** What a line before the region line gives. Every line gets its role before any line is read. */
     private enum LineRole {
-        REGION,
-        DELIVERY,
-        CARE_OF,
-        SITE_INFO,
+        /** The first line that is a name. */
         ADDRESSEE,
+        /** Any other name; see {@link #keepAsName}. */
+        NAME,
+        CARE_OF,
         COUNTRY,
-        POSTAL_CODE_ONLY
+        POSTAL_CODE_ONLY,
+        SITE_INFO,
+        POSTAL_BOX,
+        RURAL_ROUTE,
+        GENERAL_DELIVERY,
+        /** Holds only units: {@code APT 4}. */
+        UNITS,
+        /** Gives the unit it starts with; the rest is left out: {@code SUITE 3400 FIRST CANADIAN PLACE}. */
+        LEADING_UNIT,
+        /** A street with its number, with a unit in front or not. */
+        STREET,
+        STREET_WITHOUT_NUMBER
     }
-
-    /** A line paired with its classified role */
-    private record ClassifiedLine(LineTokens line, LineRole role) {}
 
     // ---- Lookup tables (updatable, not hardcoded in grammar) ----
 
@@ -850,6 +859,28 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             "DRIVE");
 
     /**
+     * Types that many streets named by a number alone have: {@code 102 AVE} can be a whole street, but {@code 585
+     * DRIVE} has no name. See docs/which-line-is-the-street.md for the register's counts.
+     */
+    private static final Set<String> TYPES_WITH_NUMBERED_STREETS = Set.of(
+            "ST",
+            "STREET",
+            "AVE",
+            "AVENUE",
+            "AV",
+            "RUE",
+            "RTE",
+            "ROUTE",
+            "RANG",
+            "HWY",
+            "HIGHWAY",
+            "LINE",
+            "SIDERD",
+            "SIDEROAD",
+            "CONC",
+            "CONCESSION");
+
+    /**
      * Street-type words that are also the whole name of a street that has no type. The register has streets called just
      * ESPLANADE (822 addresses), PARKWAY (84), FAIRWAY, HIGHLANDS, GATEWAY and ISLAND, and no street with no type that
      * is called by any other type word alone. A street that has a type can be named by a type word as well ("CRESCENT
@@ -870,6 +901,73 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             "ESTATES", "HEIGHTS", "TOWERS", "FARM", "ORCHARD", "CO", "LP", "CA", "GRNDS");
 
     /**
+     * Words that end the names of buildings far more often than the names of streets. A numbered line that ends with
+     * one is the street only when no other line can be. Of the real addresses with one numbered line, 36% of those that
+     * end with {@code CENTRE} are a street in the register, 14% with {@code PLAZA} and 3% with {@code TOWER}; for
+     * {@code COURT} and {@code MALL} it is 95%.
+     */
+    private static final Set<String> MOSTLY_BUILDING_WORDS =
+            Set.of("CENTRE", "CENTER", "CTR", "PLAZA", "TOWER", "TOWERS", "BUILDING");
+
+    /**
+     * Street-type words that say little when another line has a number too. {@code 123 MAPLE PLACE} alone is nearly
+     * always a street, but beside a second numbered line it is often an office building.
+     */
+    private static final Set<String> STREET_OR_BUILDING_WORDS = Set.of("PLACE", "PARK", "VILLAGE", "ESTATES");
+
+    /**
+     * Short forms of street-type words that also end names. Canada Post writes streets with them, so a line that ends
+     * with one is a street, but one with an ordinary type ({@code ST}, {@code AVE}) is surer, as it is than
+     * {@code COURT} or {@code PLACE}. Of the real addresses with both, the ordinary street was the one in the register
+     * each time.
+     */
+    private static final Set<String> SHORT_NAME_ENDINGS = Set.of("CRT", "CT", "PL", "SQ", "GDNS", "HTS", "PK");
+
+    /**
+     * Words that end the names of buildings. A line that ends with one is not the city, but for
+     * {@link #PLACES_NAMED_LIKE_BUILDINGS}. {@code PARK}, {@code VILLAGE}, {@code HEIGHTS} and {@code ESTATES} are left
+     * out, because many places end with them ({@code SHERWOOD PARK}).
+     */
+    private static final Set<String> BUILDING_NAME_ENDINGS = Set.of(
+            "CENTRE", "CENTER", "CTR", "PLAZA", "MALL", "SQUARE", "PLACE", "COURT", "TOWER", "TOWERS", "BUILDING");
+
+    /**
+     * All the register's mailing cities that end with one of the {@link #BUILDING_NAME_ENDINGS}, with {@code CENTRE}
+     * for {@code CENTER} ({@link #placeKey}).
+     */
+    private static final Set<String> PLACES_NAMED_LIKE_BUILDINGS = Set.of(
+            "BACK CENTRE",
+            "BIG POND CENTRE",
+            "BOULARDERIE CENTRE",
+            "CAISTOR CENTRE",
+            "CARLETON PLACE",
+            "CARRYING PLACE",
+            "DOVER CENTRE",
+            "FRONT CENTRE",
+            "GRANVILLE CENTRE",
+            "GREENWOOD SQUARE",
+            "HARBOUR CENTRE",
+            "HOLLAND CENTRE",
+            "HOWIE CENTRE",
+            "MADELEINE CENTRE",
+            "MAIN CENTRE",
+            "MALAGASH CENTRE",
+            "MARGAREE CENTRE",
+            "MELVERN SQUARE",
+            "METEGHAN CENTRE",
+            "MINE CENTRE",
+            "NAIRN CENTRE",
+            "NEWCASTLE CENTRE",
+            "PAIN COURT",
+            "ROUND LAKE CENTRE",
+            "UNION CENTRE",
+            "VALHALLA CENTRE",
+            "WASHABUCK CENTRE",
+            "WELLINGTON CENTRE",
+            "WEST BAY CENTRE",
+            "WINDHAM CENTRE");
+
+    /**
      * French street-type words that no Quebec street in the register starts with, and names do ({@code PARC SAFARI},
      * {@code CARREFOUR LAVAL}).
      */
@@ -883,6 +981,77 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * one in New Brunswick.
      */
     private static final Set<String> SHARED_TYPES_WRITTEN_FIRST = Set.of("PROM", "PASS", "ESPL", "CDS", "PLAT");
+
+    /**
+     * Words that end a company's name and no street's. {@code ENR}, {@code CIE}, {@code CO}, {@code LP},
+     * {@code COMPANY} and {@code CORPORATION} are left out because register streets end with them.
+     */
+    private static final Set<String> COMPANY_ENDINGS = Set.of(
+            "INC",
+            "LTD",
+            "LTEE",
+            "LTÉE",
+            "LIMITED",
+            "LIMITEE",
+            "LIMITÉE",
+            "CORP",
+            "INCORPORATED",
+            "INCORPOREE",
+            "INCORPORÉE",
+            "LLP",
+            "ULC",
+            "SENC",
+            "SENCRL");
+
+    /**
+     * Words of company names. On a line with a number and no street type they make it a name, but only when another
+     * line can be the delivery line; see {@link #hasCompanySign}.
+     */
+    private static final Set<String> COMPANY_WORDS = Set.of(
+            "COMPANY",
+            "CORPORATION",
+            "HOLDING",
+            "HOLDINGS",
+            "ENTERPRISE",
+            "ENTERPRISES",
+            "SERVICE",
+            "SERVICES",
+            "GROUP",
+            "CANADA",
+            "INVESTMENT",
+            "INVESTMENTS",
+            "PROPERTIES",
+            "CONSULTING",
+            "SOLUTIONS",
+            "RESTAURANT",
+            "LOGISTICS",
+            "TRANSPORT",
+            "CONSTRUCTION",
+            "PRODUCTIONS",
+            "MARKETING",
+            "ASSOCIATES",
+            "STORES",
+            "ONTARIO",
+            "QUEBEC",
+            "QUÉBEC",
+            "ALBERTA",
+            "MANITOBA",
+            "SASKATCHEWAN");
+
+    /** A unit written as a letter and a number: {@code C70}. */
+    private static final Pattern LETTER_AND_NUMBER = Pattern.compile("[A-Z]\\d+");
+
+    /** A number joined to a word: {@code 42MIND}. */
+    private static final Pattern NUMBER_JOINED_TO_WORD = Pattern.compile("\\d+(\\p{L}{2,}[\\p{L}\\d]*)");
+
+    /** Unit values that people write straight after the street number: {@code 202 BASEMENT}. */
+    private static final Set<String> UNIT_VALUES_BESIDE_NUMBER =
+            Set.of("BSMT", "BASEMENT", "UPPR", "UPPER", "LWR", "LOWER", "REAR");
+
+    /**
+     * Misspelled unit words that stand between a street number and its unit in real addresses: {@code 123 SUIT 140}.
+     */
+    private static final Set<String> MISSPELLED_UNIT_WORDS = Set.of("SUIT", "APPT");
 
     /** Words that end a street's name in the register and are not read as street types ({@code FOREST LANEWAY}). */
     private static final Set<String> STREET_ENDINGS_NOT_READ_AS_TYPES = Set.of("LANEWAY", "GREENWAY");
@@ -909,7 +1078,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      */
     private static final Set<String> PROVINCES_WITHOUT_AVENUE_NAMED_BY_DIRECTION = Set.of("AB", "BC");
 
-    private static final Pattern ORDINAL = Pattern.compile("(\\d+)(ST|ND|RD|TH|E|ER|RE|EME|ÈME|IEME|IÈME)");
+    private static final Pattern ORDINAL =
+            Pattern.compile("(\\d+)(ST|ND|RD|TH|E|ER|RE|ERE|ÈRE|IERE|IÈRE|EME|ÈME|IEME|IÈME)");
 
     /** Digits and the letter E: a French ordinal ({@code 3E}) or a street number with a letter ({@code 20E}). */
     private static final Pattern NUMBER_WITH_E = Pattern.compile("\\d+E");
@@ -1063,6 +1233,14 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         PROVINCE_NAMES.put("Y.T.", "YT");
     }
 
+    /** What follows the number in a numbered company's name: the country, or a province as a code or a name. */
+    private static final Set<String> PLACES_IN_COMPANY_NUMBERS = new HashSet<>(PROVINCE_CODES);
+
+    static {
+        PLACES_IN_COMPANY_NUMBERS.add("CANADA");
+        PROVINCE_NAMES.keySet().forEach(name -> PLACES_IN_COMPANY_NUMBERS.add(name.replace(".", "")));
+    }
+
     private static void putFrenchProvinceName(String name, String code) {
         for (String spelling : List.of(name, name.replace('Î', 'I').replace('É', 'E'))) {
             PROVINCE_NAMES.put(spelling, code);
@@ -1123,20 +1301,25 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * is number 123 on 8 LANE); null otherwise. See {@link #giveHyphenPairToStreetNumber}.
      */
     private List<TokenInfo> pairLineOfNumberedStreet;
-
-    /** The street name that the line in {@link #pairLineOfNumberedStreet} gave when it was read as unit and number. */
-    private String pairLineStreetName;
-
-    /** True when a line before the region line is clearly the street line; see {@link #isNumberedStreetLine}. */
-    private boolean addressHasNumberedStreetLine;
-
     /**
      * True while the care-of in the builder is a name that has a street-type word ({@code TOWN CENTRE}); see
      * {@link #keepAsName}.
      */
     private boolean careOfHasStreetTypeWord;
 
-    /** The lines before the region line; empty for an address written on one line. */
+    /** The line that gives the street number when the line chosen as the street gives none; null otherwise. */
+    private List<TokenInfo> numberLine;
+
+    /** On a line with commas, the part that is the street without a number; see {@link #streetWithoutNumber}. */
+    private List<TokenInfo> streetPart;
+
+    /** The line chosen as the street; see {@link #chooseStreetLine}. Null when no line gives a street number. */
+    private List<TokenInfo> streetLine;
+
+    /** The first line of an address of several lines. */
+    private List<TokenInfo> firstLine;
+
+    /** The lines before the region line but company names; empty for an address written on one line. */
     private final List<List<TokenInfo>> linesBeforeRegion = new ArrayList<>();
 
     public AddressComponentVisitor() {
@@ -1183,18 +1366,35 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         // When a single line is split by commas, the result has NO addressee —
         // the first part is delivery and the last part is region.
         boolean commaSplit = false;
-        if (parsedLines.size() == 1) {
-            List<LineTokens> splitLines = tryCommaSplit(parsedLines.get(0), true);
-            if (splitLines == null) {
-                // Passing over a unit written first found no place to split: read the line as it was read before
-                splitLines = tryCommaSplit(parsedLines.get(0), false);
-            }
+        int linesWritten = parsedLines.size();
+        parsedLines = joinRegionLines(parsedLines);
+        List<LineTokens> split = splitAtCommas(parsedLines.get(parsedLines.size() - 1));
+        if (split != null) {
+            // "JOHN SMITH, 123 MAIN ST, TORONTO ON" is read like the same address on several lines
+            parsedLines = new ArrayList<>(parsedLines.subList(0, parsedLines.size() - 1));
+            parsedLines.addAll(split);
+        } else if (linesWritten > 1 && parsedLines.size() == 1) {
+            commaSplit = true; // "CALGARY" above "AB T6L 3B7": the city line is all there is
+        } else if (parsedLines.size() == 1) {
+            List<LineTokens> splitLines = tryCommaSplit(parsedLines.get(0));
             if (splitLines != null) {
                 parsedLines = splitLines;
                 commaSplit = true;
                 logger.debug("Comma-split produced {} lines", parsedLines.size());
             }
         }
+
+        if (!commaSplit && parsedLines.size() > 1) {
+            List<LineTokens> expanded = new ArrayList<>();
+            for (LineTokens line : parsedLines.subList(0, parsedLines.size() - 1)) {
+                List<LineTokens> parts = splitNameFromDelivery(line);
+                if (parts == null) expanded.add(line);
+                else expanded.addAll(parts);
+            }
+            expanded.add(parsedLines.get(parsedLines.size() - 1));
+            parsedLines = expanded;
+        }
+        parsedLines = joinNumberToStreetBelow(parsedLines);
 
         // Interpret lines by classification
         if (commaSplit && parsedLines.size() == 1) {
@@ -1207,65 +1407,21 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             // Comma-split: no addressee, first part(s) are delivery, last part is region
             int regionLineIndex = parsedLines.size() - 1;
             interpretRegionLine(parsedLines.get(regionLineIndex));
-            for (int i = 0; i < regionLineIndex; i++) {
-                interpretDeliveryLine(parsedLines.get(i));
+            for (LineTokens line : parsedLines.subList(0, regionLineIndex)) {
+                if (!line.tokens.isEmpty()) readLine(line, deliveryRole(line.tokens));
             }
         } else {
-            // ---- Phase 1: Region identification (last line, per Canada Post convention) ----
+            // ---- Phase 1: The region is the last line; joinRegionLines made it one line ----
             int regionLineIndex = parsedLines.size() - 1;
-
-            // Peel country line from tail
-            if (isCountryLine(parsedLines.get(regionLineIndex))) {
-                builder.country(parsedLines.get(regionLineIndex).text);
-                regionLineIndex--;
-            }
-
-            // Peel postal-code-only line from tail
-            if (regionLineIndex >= 1 && isPostalCodeOnlyLine(parsedLines.get(regionLineIndex))) {
-                String pc = findPostalCode(parsedLines.get(regionLineIndex));
-                if (pc != null) {
-                    builder.postalCode(pc);
-                    logger.debug("Peeled postal-code-only line: '{}'", pc);
-                    regionLineIndex--;
-                }
-            }
-
-            // Last remaining line → region
             interpretRegionLine(parsedLines.get(regionLineIndex));
             noteLinesBeforeRegion(parsedLines, regionLineIndex);
 
-            // ---- Phase 2: Classify pre-region lines by content anchors ----
-            List<ClassifiedLine> classified = new ArrayList<>();
-            for (int i = 0; i < regionLineIndex; i++) {
-                LineTokens line = parsedLines.get(i);
-                LineRole role = classifyLine(line);
-                classified.add(new ClassifiedLine(line, role));
-                logger.debug("Line {} classified as {}: '{}'", i, role, line.text);
-            }
-
-            // ---- Phase 3: Dispatch by classification ----
-            boolean addresseeSeen = false;
-            for (ClassifiedLine cl : classified) {
-                switch (cl.role()) {
-                    case DELIVERY -> interpretDeliveryLine(cl.line());
-                    case CARE_OF -> setCareOf(extractAfterCareOf(cl.line().tokens));
-                    case SITE_INFO -> interpretSiteLine(cl.line());
-                    case COUNTRY -> builder.country(cl.line().text);
-                    case POSTAL_CODE_ONLY -> {
-                        String pc = findPostalCode(cl.line());
-                        if (pc != null) builder.postalCode(pc);
-                    }
-                    case ADDRESSEE -> {
-                        if (!addresseeSeen) {
-                            interpretAddresseeLine(cl.line());
-                            addresseeSeen = true;
-                        } else {
-                            // Subsequent unanchored lines → route through delivery interpretation
-                            interpretDeliveryLine(cl.line());
-                        }
-                    }
-                    default -> interpretDeliveryLine(cl.line());
-                }
+            // ---- Phase 2: Give every line its role, then read the lines in order ----
+            List<LineTokens> linesToRead = parsedLines.subList(0, regionLineIndex);
+            List<LineRole> roles = assignRoles(linesToRead);
+            for (int i = 0; i < linesToRead.size(); i++) {
+                logger.debug("Line {} is {}: '{}'", i, roles.get(i), linesToRead.get(i).text);
+                readLine(linesToRead.get(i), roles.get(i));
             }
         }
 
@@ -1299,7 +1455,671 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     }
 
     private void interpretAddresseeLine(LineTokens line) {
-        builder.addressee(line.text);
+        builder.addressee(nameText(withoutUnitAtEnd(line.tokens)));
+    }
+
+    /**
+     * Takes the unit off the end of a name that starts with a number and records it: {@code 1 FIRST CANADIAN PLACE,
+     * SUITE 1600} beside {@code 100 KING ST W} is suite 1600 there. A building's name with a unit and a hyphen in front
+     * gives its unit too: {@code 1600-1 HARBOUR VIEW PLACE}. Any other name is returned as it is.
+     */
+    private List<TokenInfo> withoutUnitAtEnd(List<TokenInfo> tokens) {
+        if (isUnitBeforeBuildingName(tokens)) {
+            // A unit with no unit word: any other unit in the address is kept before it
+            if (!builder.build().hasUnitNumber()) {
+                builder.unitNumber(tokens.get(0).text);
+                unitFromOwnLine = true;
+                unitIsBuildingPart = true;
+            }
+            tokens = tokens.subList(2, tokens.size());
+        }
+        int unit = isNumberToken(tokens, 0) ? unitStartAfterStreet(tokens, 1) : -1;
+        if (unit < 0) return tokens;
+        for (UnitPart part : unitOnlyLine(tokens.subList(unit, tokens.size()))) {
+            recordUnitFromOwnLine(part.value(), part.designator());
+        }
+        while (isCommaOrHyphen(tokens.get(unit - 1))) {
+            unit--;
+        }
+        return tokens.subList(0, unit);
+    }
+
+    /** True for {@code 1600-1 HARBOUR VIEW PLACE}: a unit, a hyphen and a number in front of a building's name. */
+    private boolean isUnitBeforeBuildingName(List<TokenInfo> tokens) {
+        if (tokens.size() < 5
+                || !isNumberToken(tokens, 0)
+                || tokens.get(1).type != CanadianAddressParser.HYPHEN
+                || !isNumberToken(tokens, 2)
+                || tokens.get(3).type != CanadianAddressParser.WORD
+                || isCompanyName(tokens)) return false;
+        List<TokenInfo> name = tokens.subList(3, tokens.size());
+        return endsWithOneOf(name, BUILDING_NAME_ENDINGS) || endsWithOneOf(name, STREET_OR_BUILDING_WORDS);
+    }
+
+    /** The text of a name line, with the hyphen of {@code 7-ELEVEN} and {@code 9123-4567 QUÉBEC INC} as written. */
+    private String nameText(List<TokenInfo> tokens) {
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < tokens.size(); i++) {
+            boolean joined = i > 0
+                    && areAdjacent(tokens.get(i - 1), tokens.get(i))
+                    && (tokens.get(i).type == CanadianAddressParser.HYPHEN
+                            || tokens.get(i - 1).type == CanadianAddressParser.HYPHEN);
+            if (i > 0 && !joined) text.append(' ');
+            text.append(tokens.get(i).text);
+        }
+        return text.toString();
+    }
+
+    /** How surely a line with a number is the street, from the words after the number. Later is surer. */
+    private enum StreetForm {
+        /**
+         * {@code 3M CANADA}, {@code 7-ELEVEN}: the street only when no other line is one; see {@link #hasCompanySign}.
+         */
+        COMPANY_SIGN,
+        /** A unit and then text that is no street: {@code SUITE 3400 FIRST CANADIAN PLACE}, {@code APT 3 BSMT}. */
+        UNIT_AND_TEXT,
+        /** No number, and reads like a street: {@code MAIN ST}. Not for the first line that can be a name. */
+        NO_NUMBER,
+        /** A number and then a unit, a floor or a box: {@code 1605 APT}, {@code 4 IEME ETAGE}, {@code 3000 PO 15}. */
+        NUMBER_AND_UNIT,
+        /** Ends like a building's name: {@code 1900 MAPLE CTR}, {@code 1900 MAPLE TOWER}. */
+        BUILDING,
+        /**
+         * No street-type word ({@code 2200 KINGSWAY}, {@code 729 STUDIO}), or one that says little ({@code 123 MAPLE
+         * PLACE}).
+         */
+        NO_TYPE,
+        /**
+         * A street-type word that a name can have too ({@code 123 MAPLE COURT}), or a unit in front of the number
+         * ({@code UNIT 4 2200 KINGSWAY}).
+         */
+        CAN_BE_NAME,
+        /** {@code APT 394 QUEEN ST}: number 394, or unit 394 and a second street when another line reads like one. */
+        UNIT_WORD_AND_STREET,
+        /**
+         * Reads like a street that ends with a short form of a word that also ends names: {@code 123 MAPLE CRT},
+         * {@code 1 HARBOUR VIEW PL}. Canada Post writes streets this way, but beside a street with an ordinary type it
+         * is mostly a building's name, as {@code COURT} and {@code PLACE} are; see {@link #SHORT_NAME_ENDINGS}.
+         */
+        STREET_WITH_SHORT_NAME_ENDING,
+        /** Reads like a street: {@code 100 KING ST W}; see {@link #readsAsStreet}. */
+        STREET
+    }
+
+    /** The form of a line that can give a street number and a street, or null for any other line. */
+    private StreetForm streetForm(List<TokenInfo> tokens) {
+        if (isNumberJoinedToName(tokens)) return StreetForm.COMPANY_SIGN;
+        if (unitOnlyLine(tokens) != null
+                || isNumberWithoutStreet(tokens)
+                || (startsWithOrdinalFloor(tokens) && streetNumberAfterFloor(tokens) < 0)) return null;
+        int start = afterStreetNumber(tokens);
+        if (start < 0) {
+            UnitPart unit = startingUnit(tokens);
+            if (unit == null) return null;
+            boolean unitAndNumber = unit.value().matches(".*-\\d+[A-Z]?") && !isUnitDesignator(tokens.get(0).text);
+            if (unitAndNumber && readsAsStreet(tokens.subList(1, tokens.size()))) {
+                return StreetForm.UNIT_WORD_AND_STREET; // "PH01-2511 BLOOR ST W"
+            }
+            return isUnitDesignator(tokens.get(0).text)
+                            && tokens.size() > 2
+                            && tokens.get(1).type == CanadianAddressParser.NUMBER
+                            && tokens.get(2).type == CanadianAddressParser.WORD
+                            && tokens.get(2).text.length() > 1
+                            && readsAsStreet(tokens.subList(2, tokens.size()))
+                    ? StreetForm.UNIT_WORD_AND_STREET
+                    : StreetForm.UNIT_AND_TEXT;
+        }
+        List<TokenInfo> street = tokens.subList(start, tokens.size());
+        // "585 DRIVE" has no name, and "123 ESPLANADE" is a street
+        String only = street.size() == 1 ? withoutPeriods(street.get(0)) : "";
+        boolean typeAlone = isStreetType(only)
+                && !TYPES_WITH_NUMBERED_STREETS.contains(only)
+                && !TYPE_WORDS_THAT_NAME_A_STREET.contains(only);
+        if (typeAlone) return StreetForm.NO_TYPE;
+        // "6 AVE SW" and "21ST AVE" still need a street number: they rank as "102 AVE" does, whatever follows the type
+        if (isNumberedStreetAlone(tokens)) return StreetForm.CAN_BE_NAME;
+        if (isFrenchTypeBeforeCompanyName(tokens.subList(start, tokens.size()))) return StreetForm.COMPANY_SIGN;
+        if (readsAsStreet(tokens.subList(start, tokens.size()))) return streetFormOf(street);
+
+        // "5-123 RUE PRINCIPALE", "123 1/2 RUE PRINCIPALE", "123 A RUE PRINCIPALE": the words start later
+        int word = start;
+        while (word < tokens.size() && tokens.get(word).type != CanadianAddressParser.WORD) {
+            word++;
+        }
+        if (word + 1 < tokens.size() && tokens.get(word).text.length() == 1) word++;
+        if (word > start && readsAsStreet(tokens.subList(word, tokens.size()))) {
+            return streetFormOf(tokens.subList(word, tokens.size()));
+        }
+        if (hasCompanySign(tokens)) return StreetForm.COMPANY_SIGN;
+        if (isUnitOrBoxAfterNumber(street)) return StreetForm.NUMBER_AND_UNIT;
+        if (endsWithOneOf(street, MOSTLY_BUILDING_WORDS)) return StreetForm.BUILDING;
+        // The ST of "199 ST. INDUSTRIAL" is Saint
+        boolean saint = street.size() > 1
+                && withoutPeriods(street.get(0)).equals("ST")
+                && street.stream().skip(1).noneMatch(t -> isStreetType(withoutPeriods(t)));
+        if (saint) return StreetForm.NO_TYPE;
+        // Names seldom start with a unit and a number, so "UNIT 4 2200 KINGSWAY" is surer than "2200 KINGSWAY"
+        boolean unitInFront =
+                startsWithOrdinalFloor(tokens) || (!isNumberToken(tokens, 0) && !startsWithNumberInParentheses(tokens));
+        if (unitInFront) return StreetForm.CAN_BE_NAME;
+        return looksLikeStreetLine(street) && !endsWithOneOf(street, STREET_OR_BUILDING_WORDS)
+                ? StreetForm.CAN_BE_NAME
+                : StreetForm.NO_TYPE;
+    }
+
+    /** The form of words that read like a street: {@link StreetForm#STREET}, unless they end like {@code MAPLE CRT}. */
+    private static StreetForm streetFormOf(List<TokenInfo> street) {
+        int unitStart = unitStartAfterStreet(street, 0);
+        List<String> words = new ArrayList<>(streetWordsBefore(street, 0, unitStart > 0 ? unitStart : street.size()));
+        words.replaceAll(word -> word.replace(".", ""));
+        int end = words.size();
+        while (end > 2 && DIRECTIONS.contains(words.get(end - 1))) {
+            end--; // "57 BIRCH PL E"
+        }
+        boolean shortEnding = end > 1 && SHORT_NAME_ENDINGS.contains(words.get(end - 1));
+        return shortEnding ? StreetForm.STREET_WITH_SHORT_NAME_ENDING : StreetForm.STREET;
+    }
+
+    /**
+     * True when the words after a number name a unit, a floor or a box and no street: {@code APT} from {@code 1605
+     * APT}, {@code IEME ETAGE}, {@code PO 15}, or only {@code D} or {@code C70}. {@code TOWER HILL} and {@code BUILDING
+     * 7} can be a street's name.
+     */
+    private static boolean isUnitOrBoxAfterNumber(List<TokenInfo> tokens) {
+        List<String> words = tokens.stream()
+                .filter(t -> !isPunctuation(t))
+                .map(AddressComponentVisitor::withoutPeriods)
+                .toList();
+        if (words.isEmpty()) return false;
+        String first = words.get(0);
+        int floor = IntStream.range(0, words.size())
+                .filter(i -> FLOOR_WORDS.contains(words.get(i)))
+                .findFirst()
+                .orElse(-1);
+        // "100 KING ST W, 21 ST FLOOR" gives a street too; the ST of "21 ST FLOOR" is no street type
+        boolean streetBeforeFloor =
+                floor > 1 && words.subList(0, floor - 1).stream().anyMatch(AddressComponentVisitor::isStreetType);
+        return (floor >= 0 && !streetBeforeFloor)
+                || PO_BOX_KEYWORDS.contains(first)
+                || MISSPELLED_UNIT_WORDS.contains(first.split("#")[0])
+                || (isUnitDesignator(first) && !isBuildingPartDesignator(first))
+                || (words.size() == 1
+                        && (first.length() == 1
+                                || LETTER_AND_NUMBER.matcher(first).matches()));
+    }
+
+    /**
+     * True for {@code AVE BAKERY AND CAFE}: a French street type first, then words joined by {@code AND} or {@code &}
+     * and no street type at the end. A French street would have {@code ET}.
+     */
+    private static boolean isFrenchTypeBeforeCompanyName(List<TokenInfo> tokens) {
+        List<TokenInfo> words = tokens.stream()
+                .takeWhile(t -> t.type != CanadianAddressParser.COMMA)
+                .toList();
+        if (words.size() < 4
+                || !isFrenchStreetType(withoutPeriods(words.get(0)))
+                || isStreetType(withoutPeriods(words.get(words.size() - 1)))) return false;
+        return IntStream.range(2, words.size() - 1)
+                .filter(i -> words.get(i).type == CanadianAddressParser.AMPERSAND
+                        || words.get(i).text.equals("AND"))
+                .anyMatch(i -> isOrdinaryWord(words.get(i - 1)) && isOrdinaryWord(words.get(i + 1)));
+    }
+
+    /** True when the last word, before any unit, is one of the given words and not the only one. */
+    private static boolean endsWithOneOf(List<TokenInfo> tokens, Set<String> endings) {
+        int unitStart = unitStartAfterStreet(tokens, 0);
+        List<String> words = streetWordsBefore(tokens, 0, unitStart > 0 ? unitStart : tokens.size());
+        return words.size() > 1 && endings.contains(words.get(words.size() - 1).replace(".", ""));
+    }
+
+    /**
+     * The unit that a line starts with, or null: {@code 3} from {@code APT 3 BSMT} and from {@code APT3 BSMT}, and
+     * {@code 2} from {@code 2ND FLOOR REAR}.
+     */
+    private static UnitPart startingUnit(List<TokenInfo> tokens) {
+        String first = tokens.get(0).text;
+        if (startsWithOrdinalFloor(tokens)) return new UnitPart("FLOOR", first.replaceAll("\\D.*", ""));
+        if (isUnitDesignator(first)) {
+            String value = leadingUnitValue(tokens);
+            return value == null ? null : new UnitPart(first, value);
+        }
+        UnitSplit joined = tryExtractUnitPrefix(first);
+        return joined == null ? null : new UnitPart(joined.designator, joined.unitNumber);
+    }
+
+    /** True for {@code 2ND FLOOR}, {@code 3E ÉTAGE} and {@code 14E. FLOOR}, whatever comes after. */
+    private static boolean startsWithOrdinalFloor(List<TokenInfo> tokens) {
+        if (!startsWithOrdinal(tokens)) return false;
+        int next = 1;
+        while (next < tokens.size() && isPunctuation(tokens.get(next))) {
+            next++;
+        }
+        return next < tokens.size() && FLOOR_WORDS.contains(withoutPeriods(tokens.get(next)));
+    }
+
+    /** Where the street number is on a line like {@code 2ND FLOOR, 100 KING ST W}, or -1. */
+    private int streetNumberAfterFloor(List<TokenInfo> tokens) {
+        if (!startsWithOrdinalFloor(tokens)) return -1;
+        int next = 1;
+        while (next < tokens.size()
+                && (isPunctuation(tokens.get(next)) || FLOOR_WORDS.contains(withoutPeriods(tokens.get(next))))) {
+            next++;
+        }
+        if (next == tokens.size()) return -1;
+        List<TokenInfo> rest = tokens.subList(next, tokens.size());
+        boolean unitNext = isUnitDesignator(rest.get(0).text) && hasStreetNumberAfterLeadingUnit(rest);
+        return unitNext || startsWithStreetNumberAndWord(tokens, next) ? next : -1;
+    }
+
+    /**
+     * True for a first line like {@code PH 7 SALON}: a unit and then ordinary words, or words and a company ending,
+     * with another line that is the delivery line. It is the addressee. Below another line it gives its unit. The unit
+     * is a unit word and a number or a floor ({@code 2ND FLOOR VIEW PRODUCTIONS}). When the line ends with a company
+     * ending a unit word is enough ({@code SUITE Y INC}).
+     */
+    private boolean isNameStartingWithUnit(List<TokenInfo> tokens) {
+        boolean floor = startsWithOrdinalFloor(tokens);
+        if (tokens != firstLine || !(floor || isUnitDesignator(tokens.get(0).text))) return false;
+        if (tokens.size() < 3 || !hasOtherDeliveryLine(tokens)) return false;
+        boolean company = COMPANY_ENDINGS.contains(withoutPeriods(tokens.get(tokens.size() - 1)));
+        if (!floor && !isNumberToken(tokens, 1) && !company) return false;
+        List<TokenInfo> after = tokens.subList(2, tokens.size());
+        return company
+                ? after.stream().noneMatch(t -> isNumberToken(List.of(t), 0))
+                : after.stream().allMatch(AddressComponentVisitor::isOrdinaryWord);
+    }
+
+    /** True for a word that says nothing about a street or a unit. */
+    private static boolean isOrdinaryWord(TokenInfo token) {
+        String word = withoutPeriods(token);
+        return token.type == CanadianAddressParser.WORD
+                && !isStreetType(word)
+                && !DIRECTIONS.contains(word)
+                && !isUnitDesignator(word)
+                && !isUnitValueWord(word);
+    }
+
+    private boolean hasOtherDeliveryLine(List<TokenInfo> line) {
+        return linesBeforeRegion.stream()
+                .anyMatch(other -> other != line
+                        && (isClearlyDeliveryLine(other) || (other == streetLine && afterStreetNumber(other) >= 0)));
+    }
+
+    /**
+     * True when a line that starts with a number and does not read like a street has a sign of a company's name:
+     *
+     * <ul>
+     *   <li>one of the {@link #COMPANY_WORDS}: {@code 4 SEASONS SERVICES};
+     *   <li>a number no street has; see {@link #startsWithNumberNoStreetHas};
+     *   <li>an ordinal that no street follows: {@code 1ST CHOICE AUTO CENTRE};
+     *   <li>words joined by {@code &}: {@code 777 PIZZA & DONAIR};
+     *   <li>four ordinary words or more straight after the number, none of them French linking words ({@code 123 NOTRE
+     *       DAME DE LOURDES} is a street).
+     * </ul>
+     */
+    private static boolean hasCompanySign(List<TokenInfo> tokens) {
+        if (!isNumberToken(tokens, 0) || startsWithOrdinalFloor(tokens)) return false;
+        if (isNameStartingWithOrdinal(tokens)) return true;
+        List<TokenInfo> after = tokens.subList(1, tokens.size());
+        // "123 MAIN STREET, SMITH & JONES TOWER" and "12B UPPER" have no sign
+        List<TokenInfo> beforeComma = after.stream()
+                .takeWhile(t -> t.type != CanadianAddressParser.COMMA)
+                .toList();
+        if (beforeComma.size() < after.size() && readsAsStreet(beforeComma)) return false;
+        if (after.stream().allMatch(t -> UNIT_VALUES_BESIDE_NUMBER.contains(withoutPeriods(t)))) return false;
+        List<TokenInfo> words =
+                after.stream().filter(t -> t.type == CanadianAddressParser.WORD).toList();
+        if (words.isEmpty() || isStreetType(words.get(words.size() - 1).text)) return false;
+        // "123 BLVD DU QUEBEC" and "123CHEMIN MAPLE" are streets, and "123 ONTARIO 7" is a highway
+        String number = tokens.get(0).text;
+        String firstWord = withoutPeriods(words.get(0));
+        boolean frenchStreet = isFrenchStreetType(firstWord)
+                || (isStreetType(firstWord)
+                        && words.size() > 1
+                        && FRENCH_LINKING_WORDS.contains(withoutPeriods(words.get(1))));
+        if (frenchStreet || isFrenchStreetType(number.replaceFirst("^\\d+", ""))) return false;
+        boolean endsWithNumber = isNumberToken(tokens, tokens.size() - 1);
+        // "123 ONTARIO E": a company word with a direction after it is a street's name
+        boolean endsWithDirection = DIRECTIONS.contains(withoutPeriods(words.get(words.size() - 1)));
+        if (!endsWithDirection
+                && words.stream()
+                        .map(AddressComponentVisitor::withoutPeriods)
+                        .anyMatch(w -> COMPANY_WORDS.contains(w)
+                                && !(endsWithNumber && PLACES_IN_COMPANY_NUMBERS.contains(w)))) {
+            return true;
+        }
+        if (joinsWordsWithAmpersand(after) || startsWithNumberNoStreetHas(tokens)) return true;
+        List<TokenInfo> ordinary = after.stream()
+                .takeWhile(AddressComponentVisitor::isOrdinaryWord)
+                .toList();
+        return ordinary.size() >= 4
+                && ordinary.stream().noneMatch(t -> FRENCH_LINKING_WORDS.contains(withoutPeriods(t)));
+    }
+
+    /**
+     * True for a number that street numbers do not look like:
+     *
+     * <ul>
+     *   <li>seven digits or more;
+     *   <li>with letters: {@code 24HR}, {@code 3M}, {@code 8X8}. Three digits or more and one letter are a street
+     *       number: {@code 123A};
+     *   <li>joined to a word: {@code 7-ELEVEN}, not to a unit: {@code 123-UNIT NO 5}, {@code 123-C70};
+     *   <li>three numbers, or two joined by {@code PLUS} or {@code BY}, and then a word: {@code 2-4-1 PIZZA}, {@code 1
+     *       PLUS 2 PIZZA}.
+     * </ul>
+     */
+    private static boolean startsWithNumberNoStreetHas(List<TokenInfo> tokens) {
+        String number = tokens.get(0).text;
+        if (number.matches("\\d{7,}|\\d{1,2}[A-Z]|\\d+[A-Z]+\\d\\w*")
+                || (number.matches("\\d+[A-Z]{2,}.*") && !startsWithOrdinal(tokens))) {
+            return true;
+        }
+        boolean joinedToWord = tokens.size() > 2
+                && tokens.get(1).type == CanadianAddressParser.HYPHEN
+                && tokens.get(2).type == CanadianAddressParser.WORD
+                && tokens.get(2).text.length() > 1
+                && !isUnitDesignator(tokens.get(2).text)
+                && !LETTER_AND_NUMBER.matcher(tokens.get(2).text).matches()
+                && areAdjacent(tokens.get(0), tokens.get(1))
+                && areAdjacent(tokens.get(1), tokens.get(2));
+        if (joinedToWord) return true;
+
+        List<TokenInfo> parts = tokens.stream()
+                .filter(t -> t.type != CanadianAddressParser.HYPHEN)
+                .toList();
+        boolean joined = parts.size() > 3 && Set.of("PLUS", "BY").contains(parts.get(1).text);
+        return parts.size() > 3
+                && (joined || isNumberToken(parts, 1))
+                && isNumberToken(parts, 2)
+                && isOrdinaryWord(parts.get(3));
+    }
+
+    /** True for {@code PIZZA & DONAIR}. Streets join numbers or single letters: {@code 126 & 128}, {@code F & G}. */
+    private static boolean joinsWordsWithAmpersand(List<TokenInfo> tokens) {
+        for (int i = 1; i + 1 < tokens.size(); i++) {
+            if (tokens.get(i).type == CanadianAddressParser.AMPERSAND
+                    && isOrdinaryWord(tokens.get(i - 1))
+                    && tokens.get(i + 1).type == CanadianAddressParser.WORD) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Where the street starts on a line that gives a street number, with a unit in front or not; -1 for a line that
+     * gives none. An ordinal is part of the street: {@code 5TH AVE}.
+     */
+    private int afterStreetNumber(List<TokenInfo> tokens) {
+        if (startsWithOrdinalFloor(tokens)) {
+            int number = streetNumberAfterFloor(tokens);
+            if (number < 0) return -1;
+            return isNumberToken(tokens, number)
+                    ? number + 1
+                    : number + afterStreetNumber(tokens.subList(number, tokens.size()));
+        }
+        if (isNumberToken(tokens, 0)) return startsWithOrdinal(tokens) ? 0 : 1;
+        if (startsWithNumberInParentheses(tokens)) return 2;
+        if (isUnitDesignator(tokens.get(0).text)) {
+            if (!hasStreetNumberAfterLeadingUnit(tokens)) return -1;
+            CompoundResult compound = tryCoalesceAdjacentCompound(tokens, 1);
+            return skipCommas(tokens, compound == null ? 2 : 1 + compound.tokensConsumed) + 1;
+        }
+        boolean joinedUnit = tryExtractUnitPrefix(tokens.get(0).text) != null;
+        return joinedUnit && startsWithStreetNumberAndWord(tokens, 1) ? skipCommas(tokens, 1) + 1 : -1;
+    }
+
+    /**
+     * Chooses the street for the whole address, among the lines that give a street number: the one that is most surely
+     * a street, and of two that are equally sure the later one, which is nearer the city line. {@code 100 KING ST W} is
+     * chosen above or below {@code 24 HOUR PET CENTRE} and {@code 729 STUDIO}. When a line holds only a number, the
+     * line that gives its street is a choice too. Null when no line gives a street number.
+     */
+    private List<TokenInfo> chooseStreetLine() {
+        List<TokenInfo> chosen = null;
+        StreetForm chosenForm = StreetForm.COMPANY_SIGN;
+        boolean numberAlone = linesBeforeRegion.stream().anyMatch(this::isStreetNumberAlone);
+        boolean nameSeen = false;
+        for (List<TokenInfo> line : linesBeforeRegion) {
+            StreetForm form = streetForm(line);
+            boolean canBeName = form != null || canBeNameLine(line);
+            if (form == null
+                    && looksLikeStreetLine(line)
+                    && ((nameSeen && canBeName) || isNameStartingWithUnitWord(line))) {
+                boolean street = readsAsStreet(line);
+                if (numberAlone) {
+                    form = street ? StreetForm.STREET : StreetForm.CAN_BE_NAME;
+                } else if (street) {
+                    form = StreetForm.NO_NUMBER;
+                }
+            }
+            if (form != null && form.compareTo(chosenForm) >= 0) {
+                chosen = line;
+                chosenForm = form;
+            }
+            nameSeen |= canBeName;
+        }
+        if (chosen != null && chosenForm.compareTo(StreetForm.UNIT_WORD_AND_STREET) < 0) {
+            List<TokenInfo> below = streetGivenBelow(chosen);
+            if (below != null) {
+                numberLine = chosen;
+                return below;
+            }
+        }
+        // "3M CANADA" beside "PO BOX 100": there is no street
+        boolean noStreet = chosenForm == StreetForm.COMPANY_SIGN
+                && linesBeforeRegion.stream().anyMatch(l -> isBoxRouteOrGeneralDelivery(l) && isClearlyDeliveryLine(l));
+        return noStreet ? null : chosen;
+    }
+
+    /**
+     * True for {@code TOWER HILL RD}: the first word is a unit word. The caller has ruled out that a unit follows it.
+     */
+    private static boolean isNameStartingWithUnitWord(List<TokenInfo> tokens) {
+        return tokens.size() > 1 && isUnitDesignator(tokens.get(0).text);
+    }
+
+    /**
+     * The line straight below a line with a street number that gives the street the number is for, or null. The
+     * numbered line holds no street ({@code 73 A}, {@code 202 BASEMENT}, {@code 123 SECOND FLOOR} above {@code MAIN
+     * ST}) or the same one without its type ({@code 123 HAVEN} above {@code HAVEN RD}). Any other line below it is a
+     * name: {@code JANE LANE} below {@code 2200 KINGSWAY}.
+     */
+    private List<TokenInfo> streetGivenBelow(List<TokenInfo> numbered) {
+        int next = linesBeforeRegion.indexOf(numbered) + 1;
+        if (next == linesBeforeRegion.size() || afterStreetNumber(numbered) < 0) return null;
+        List<TokenInfo> below = linesBeforeRegion.get(next);
+        if (!canBeNameLine(below)) return null;
+        if (isUnitOrBoxAfterNumber(numbered.subList(afterStreetNumber(numbered), numbered.size()))) return below;
+
+        List<String> words = numbered.subList(afterStreetNumber(numbered), numbered.size()).stream()
+                .filter(t -> t.type == CanadianAddressParser.WORD)
+                .map(AddressComponentVisitor::withoutPeriods)
+                .filter(w ->
+                        w.length() > 1 && !UNIT_VALUES_BESIDE_NUMBER.contains(w) && !isUnitDesignator(w.split("-")[0]))
+                .toList();
+        boolean sameStreet = !words.isEmpty()
+                        && below.subList(0, below.size() - 1).stream()
+                                .anyMatch(t -> withoutPeriods(t).equals(words.get(0)))
+                || (words.size() > 1 && below.stream().anyMatch(t -> t.text.equals(String.join("-", words))));
+        return words.isEmpty() || sameStreet ? below : null;
+    }
+
+    private boolean isStreetNumberAlone(List<TokenInfo> tokens) {
+        return unitOnlyLine(tokens) == null && isNumberWithoutStreet(tokens) && !isNumberJoinedToName(tokens);
+    }
+
+    /** True for a line of words with no number and no word that says what the line is. */
+    private boolean canBeNameLine(List<TokenInfo> tokens) {
+        return !isCareOfLine(tokens) && !isSiteLine(tokens) && !looksLikeDeliveryLine(tokens);
+    }
+
+    /** Gives every line before the region line its role, from its own words and from the other lines. */
+    private List<LineRole> assignRoles(List<LineTokens> lines) {
+        streetLine = chooseStreetLine();
+        List<LineRole> roles = new ArrayList<>();
+        for (LineTokens line : lines) {
+            LineRole role;
+            if (isCountryLine(line)) {
+                role = LineRole.COUNTRY;
+            } else if (isPostalCodeOnlyLine(line)) {
+                role = LineRole.POSTAL_CODE_ONLY;
+            } else if (!roles.contains(LineRole.ADDRESSEE)
+                    && line.tokens != streetLine
+                    && line.tokens != streetPart
+                    && canBeNameLine(line.tokens)) {
+                role = LineRole.ADDRESSEE;
+            } else {
+                role = deliveryRole(line.tokens);
+                if (role == LineRole.NAME && !roles.contains(LineRole.ADDRESSEE)) role = LineRole.ADDRESSEE;
+            }
+            roles.add(role);
+        }
+        return roles;
+    }
+
+    /** The role of a line that is not the addressee. */
+    private LineRole deliveryRole(List<TokenInfo> tokens) {
+        if (isCareOfLine(tokens)) return LineRole.CARE_OF;
+        if (isPostalBoxLine(tokens)) return LineRole.POSTAL_BOX;
+        if (isRuralRouteLine(tokens)) return LineRole.RURAL_ROUTE;
+        if (isGeneralDeliveryLine(tokens)) return LineRole.GENERAL_DELIVERY;
+        // GD is also a street type, so without this the line would be read as a street and replace the street line's
+        if (isIdentifierWithOtherWords(tokens)) return LineRole.NAME;
+        if (isSiteLine(tokens)) return LineRole.SITE_INFO;
+        if (isCompanyName(tokens)) return LineRole.NAME;
+        if (unitOnlyLine(tokens) != null) return LineRole.UNITS;
+
+        if (isNameStartingWithUnit(tokens)) return LineRole.NAME;
+        if (startsWithOrdinalFloor(tokens) && streetNumberAfterFloor(tokens) < 0) return LineRole.LEADING_UNIT;
+
+        StreetForm form = streetForm(tokens);
+        if (tokens == numberLine) return LineRole.STREET;
+        if (form == StreetForm.COMPANY_SIGN && tokens != streetLine && !linesBeforeRegion.isEmpty())
+            return LineRole.NAME;
+        if (form != null && streetLine != null && tokens != streetLine) {
+            // Of two lines that read like a street the later is the street: reading both in order gives that
+            // "88 MAPLE CRT" beside "100 KING ST W" is a name, and beside "57 BIRCH PL" a street the later line
+            // replaces
+            boolean sameShortForm = form == StreetForm.STREET_WITH_SHORT_NAME_ENDING && form == streetForm(streetLine);
+            if (form == StreetForm.STREET || sameShortForm) return LineRole.STREET;
+            return startingUnit(tokens) != null ? LineRole.LEADING_UNIT : LineRole.NAME;
+        }
+        // "5 - SUITE 200" beside "100 KING ST W" gives no street
+        if (form == null
+                && streetLine != null
+                && afterStreetNumber(streetLine) >= 0
+                && isNumberToken(tokens, 0)
+                && !isCivicNumberSegment(tokens)) return LineRole.NAME;
+        if (form != null || isNumberToken(tokens, 0)) return LineRole.STREET;
+
+        if (isUnitDesignator(tokens.get(0).text)) {
+            boolean streetKnown = streetLine != null && afterStreetNumber(streetLine) >= 0;
+            // "APT 4 123": a number alone, or a second number beside a street that has its own
+            if (startingUnit(tokens) != null) return streetKnown ? LineRole.LEADING_UNIT : LineRole.STREET;
+            if (streetKnown) return LineRole.NAME;
+            // "TOWER LOGISTICS" beside a delivery line is a name, "TOWER HILL RD" is a street
+            boolean otherStreet = streetLine != null && tokens != streetLine;
+            return isNameStartingWithUnitWord(tokens)
+                            && !readsAsStreet(tokens)
+                            && (otherStreet || hasOtherDeliveryLine(tokens))
+                    ? LineRole.NAME
+                    : LineRole.STREET;
+        }
+
+        // Beside a street with its number, words with no number are a name, also when they read like a street
+        // ("JANE LANE"). "A-100 KING ST W" and "N 123 MAIN ST" have a number
+        if (streetLine != null
+                && afterStreetNumber(streetLine) >= 0
+                && tokens.stream().noneMatch(t -> hasDigit(t))) {
+            return LineRole.NAME;
+        }
+
+        // A street name without a number ("MAIN STREET"). Beside the line that is the delivery line it may be a name
+        // instead ("TOWN CENTRE" with "PO BOX 100")
+        if (looksLikeStreetLine(tokens) && !isNameBesideDeliveryLine(tokens)) return LineRole.STREET_WITHOUT_NUMBER;
+        return LineRole.NAME;
+    }
+
+    /**
+     * True for a line that starts with a number and is clearly a company's name, whatever the other lines hold: it ends
+     * with a company ending ({@code 7 DAYS VARIETIES LTD}), or it is a numbered company ({@code 1234567 CANADA INC},
+     * {@code 9123-4567 QUÉBEC}).
+     */
+    private static boolean isCompanyName(List<TokenInfo> tokens) {
+        if (!isNumberToken(tokens, 0) || startsWithOrdinalFloor(tokens)) return false;
+        List<String> words = new ArrayList<>();
+        for (TokenInfo t : tokens) {
+            if (t.type == CanadianAddressParser.WORD || isNumberToken(List.of(t), 0)) words.add(withoutPeriods(t));
+        }
+        if (words.size() < 2) return false;
+        if (startsWithNumberedCompany(words)) return true;
+        return COMPANY_ENDINGS.contains(words.get(words.size() - 1)) && !hasStreetBeforeUnit(tokens);
+    }
+
+    /**
+     * True for an ordinal and then words that are not a street: {@code 1ST CHOICE AUTO CENTRE}. {@code 2ND FLOOR REAR},
+     * {@code 12E AVENUE}, {@code 1ST PLACE} and {@code 113ST NW} are no names.
+     */
+    private static boolean isNameStartingWithOrdinal(List<TokenInfo> tokens) {
+        if (tokens.size() < 2 || !startsWithOrdinal(tokens)) return false;
+        List<TokenInfo> after = tokens.subList(1, tokens.size());
+        return after.get(0).type == CanadianAddressParser.WORD
+                && !isStreetType(withoutPeriods(after.get(0)))
+                && !after.stream().allMatch(t -> DIRECTIONS.contains(withoutPeriods(t)));
+    }
+
+    /**
+     * True for a line of numbers joined to words: {@code 42MIND}, {@code 1STEP 2SUCCESS}, not {@code 46AVE} or
+     * {@code 25FLOOR}.
+     */
+    private static boolean isNumberJoinedToName(List<TokenInfo> tokens) {
+        return !startsWithOrdinal(tokens)
+                && tokens.stream().allMatch(t -> {
+                    Matcher joined = NUMBER_JOINED_TO_WORD.matcher(t.text);
+                    return joined.matches() && !isStreetType(joined.group(1)) && !FLOOR_WORDS.contains(joined.group(1));
+                });
+    }
+
+    /** True for a street and a unit with more after it: {@code 100 KING ST W, SUITE 400 ACME CORP}. */
+    private static boolean hasStreetBeforeUnit(List<TokenInfo> tokens) {
+        for (int i = 2; i < tokens.size(); i++) {
+            if (tokens.get(i).type != CanadianAddressParser.COMMA
+                    && startsUnitPart(tokens, i, tokens.size())
+                    && readsAsStreet(tokens.subList(1, i))) return true;
+        }
+        return false;
+    }
+
+    /**
+     * True for a company named by its number: six digits or more, or two groups of four, and then {@code CANADA} or a
+     * province. A street type or a road number after that makes it a street ({@code 123456 ONTARIO ST}, {@code 123456
+     * ONTARIO 6}). Five digits are enough when {@code CANADA} ends the line: {@code 12345 CANADA}.
+     */
+    private static boolean startsWithNumberedCompany(List<String> words) {
+        if (words.size() == 2 && words.get(1).equals("CANADA") && words.get(0).matches("\\d{5,}")) return true;
+        int next;
+        if (words.get(0).matches("\\d{6,}")) {
+            next = words.get(1).matches("\\d") ? 2 : 1; // "1234567-1 CANADA"
+        } else if (words.size() > 2
+                && words.get(0).matches("\\d{4}")
+                && words.get(1).matches("\\d{4}")
+                && Set.of("QUEBEC", "QUÉBEC").contains(words.get(2))) {
+            next = 2; // only Quebec numbers its companies this way
+        } else {
+            return false;
+        }
+        for (int end = next + 1; end <= Math.min(words.size(), next + 2); end++) {
+            String place = String.join(" ", words.subList(next, end));
+            if (!PLACES_IN_COMPANY_NUMBERS.contains(place)) continue;
+            if (end == words.size()) return true;
+            String after = words.get(end);
+            return !Character.isDigit(after.charAt(0))
+                    && (!isStreetType(after) || TYPE_WORDS_THAT_END_NAMES.contains(after));
+        }
+        return false;
+    }
+
+    private static boolean startsWithNumberInParentheses(List<TokenInfo> tokens) {
+        return tokens.get(0).type == CanadianAddressParser.LPAREN && isNumberToken(tokens, 1);
     }
 
     private void interpretRegionLine(LineTokens line) {
@@ -1429,11 +2249,23 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             logger.debug("Found province: '{}'", province);
         }
 
+        // A postal code written twice is never part of the city
+        Set<Integer> postalCodes = new HashSet<>();
+        for (int i = 0; i < tokens.size(); i++) {
+            for (int j = postalCodeLength(tokens, i); j > 0; j--) postalCodes.add(i + j - 1);
+        }
+
         // Find country (check last tokens)
         int countryIdx = -1;
         for (int i = tokens.size() - 1; i >= 0; i--) {
             if (i >= postalCodeStartIdx && i <= postalCodeEndIdx) continue;
             if (i >= provinceStartIdx && i <= provinceEndIdx) continue;
+            boolean startsCity = i == 0
+                    && tokens.size() > 1
+                    && tokens.get(1).type == CanadianAddressParser.WORD
+                    && provinceStartIdx != 1
+                    && !postalCodes.contains(1);
+            if (startsCity) continue; // CANADA CREEK is a city
             if (tokens.get(i).type == CanadianAddressParser.WORD
                     && COUNTRY_KEYWORDS.contains(tokens.get(i).text.toUpperCase())) {
                 builder.country(tokens.get(i).text.toUpperCase());
@@ -1456,6 +2288,18 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             if (!munBuilder.isEmpty()) munBuilder.append(" ");
             munBuilder.append(t.text);
         }
+        if (munBuilder.isEmpty()) {
+            // "T6L 3B7 CALGARY AB", "AB T6L 3B7 CALGARY"
+            for (int i = municipalityEnd; i < tokens.size(); i++) {
+                boolean found = postalCodes.contains(i)
+                        || (i >= provinceStartIdx && i <= provinceEndIdx)
+                        || i == countryIdx
+                        || tokens.get(i).type == CanadianAddressParser.COMMA;
+                if (found) continue;
+                if (!munBuilder.isEmpty()) munBuilder.append(" ");
+                munBuilder.append(tokens.get(i).text);
+            }
+        }
         String municipality = munBuilder.toString().trim();
         if (!municipality.isEmpty()) {
             builder.municipality(municipality);
@@ -1474,92 +2318,70 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         }
     }
 
-    private void interpretDeliveryLine(LineTokens line) {
-        logger.debug("Interpreting delivery line: '{}'", line.text);
+    /** Reads a line into the fields its role gives. */
+    private void readLine(LineTokens line, LineRole role) {
         List<TokenInfo> tokens = line.tokens;
-
-        if (tokens.isEmpty()) return;
-
-        TokenInfo firstToken = tokens.get(0);
-        String firstText = firstToken.text.toUpperCase();
-
-        // Check for care-of: C/O or A/S pattern
-        if (isCareOfLine(tokens)) {
-            // Extract the name after C/O or A/S
-            String careOfName = extractAfterCareOf(tokens);
-            setCareOf(careOfName);
-            return;
-        }
-
-        // Check for PO Box: starts with PO, CP, BOX, P.O., C.P.
-        if (isPostalBoxLine(tokens)) {
-            interpretPoBoxLine(tokens);
-            return;
-        }
-
-        if (isRuralRouteLine(tokens)) {
-            interpretRuralRouteLine(tokens);
-            return;
-        }
-
-        if (isGeneralDeliveryLine(tokens)) {
-            interpretGeneralDeliveryLine();
-            return;
-        }
-
-        if (isNameLikeGeneralDelivery(tokens)) {
-            // Kept where the parser keeps lines it cannot place. GD is also a street type, so without this the line
-            // would be read as a street and replace the one the street line gives
-            keepAsName(line.text, false);
-            return;
-        }
-
-        // Check for site info: starts with SITE or COMP
-        if (isSiteLine(tokens)) {
-            interpretSiteLine(line);
-            return;
-        }
-
-        // A line that holds only units ("APT 4", "SUITE 200 FLOOR 2", "2ND FLOOR") sets the unit and leaves the
-        // street fields to the street line. Read as a street line it would take the unit value for the street
-        // number or name and overwrite what the street line set. recordUnitFromOwnLine says which unit is kept
-        // when the address gives more than one.
-        List<UnitPart> unitParts = unitOnlyLine(tokens);
-        if (unitParts != null) {
-            for (UnitPart part : unitParts) {
-                recordUnitFromOwnLine(part.value(), part.designator());
+        switch (role) {
+            case ADDRESSEE -> interpretAddresseeLine(line);
+            case NAME ->
+                keepAsName(
+                        nameText(withoutUnitAtEnd(tokens)),
+                        looksLikeStreetLine(tokens) && !startsLikeUnitOrGeneralDelivery(tokens));
+            case CARE_OF -> setCareOf(extractAfterCareOf(tokens));
+            case COUNTRY -> builder.country(line.text);
+            case POSTAL_CODE_ONLY -> {
+                String pc = findPostalCode(line);
+                if (pc != null) builder.postalCode(pc);
             }
-            return;
-        }
-
-        // Check if line starts with a unit designator (APT 5, APT. 5, etc.)
-        if (isUnitDesignator(firstText)) {
-            if (addressHasNumberedStreetLine && !hasStreetNumberAfterLeadingUnit(tokens)) {
-                // Another line is clearly the street and this one gives no street number of its own
-                // ("APT 3 BSMT", "SUITE 3400 FIRST CANADIAN PLACE", "TOWER RD"). Keep the unit it starts with,
-                // when it starts with one, and leave the street fields alone.
-                String leadingUnit = leadingUnitValue(tokens);
-                if (leadingUnit != null) {
-                    recordUnitFromOwnLine(leadingUnit, firstText);
-                } else {
-                    // Nothing was taken from the line: keep it where the parser keeps lines it cannot place
-                    keepAsName(line.text, false);
+            case SITE_INFO -> interpretSiteLine(line);
+            case POSTAL_BOX -> interpretPoBoxLine(tokens);
+            case RURAL_ROUTE -> interpretRuralRouteLine(tokens);
+            case GENERAL_DELIVERY -> interpretGeneralDeliveryLine();
+            case UNITS -> {
+                // recordUnitFromOwnLine says which unit is kept when the address gives more than one
+                for (UnitPart part : unitOnlyLine(tokens)) {
+                    recordUnitFromOwnLine(part.value(), part.designator());
                 }
-                return;
             }
+            case LEADING_UNIT -> {
+                UnitPart unit = startingUnit(tokens);
+                recordUnitFromOwnLine(unit.value(), unit.designator());
+            }
+            case STREET -> interpretStreetLine(tokens);
+            case STREET_WITHOUT_NUMBER -> interpretStreetOnlyLine(tokens);
+        }
+    }
+
+    private boolean startsLikeUnitOrGeneralDelivery(List<TokenInfo> tokens) {
+        return isUnitDesignator(tokens.get(0).text) || isIdentifierWithOtherWords(tokens);
+    }
+
+    /** Reads a street line: a street number, with or without a unit in front, and the street. */
+    private void interpretStreetLine(List<TokenInfo> tokens) {
+        String first = tokens.get(0).text;
+        if (isUnitDesignator(first)) {
             interpretCivicLineWithLeadingUnit(tokens);
             return;
         }
 
+        int numberAfterFloor = streetNumberAfterFloor(tokens);
+        if (numberAfterFloor > 0 && !isNumberToken(tokens, numberAfterFloor)) {
+            // "2ND FLOOR, UNIT 1, 100 KING ST W": the unit is the more exact of the two
+            interpretStreetLine(tokens.subList(numberAfterFloor, tokens.size()));
+            return;
+        }
+        if (numberAfterFloor > 0) {
+            UnitPart floor = startingUnit(tokens);
+            recordUnitFromStreetLine(floor.value(), floor.designator());
+            int street = takeStreetNumber(tokens, numberAfterFloor, true);
+            builder.addressType(AddressType.CIVIC);
+            interpretStreetTokens(tokens, handlePostCivicSlashPattern(tokens, street));
+            return;
+        }
+
         // Plan 4: Check for concatenated unit+number (APT5, STE200, APT.5)
-        UnitSplit unitSplit = tryExtractUnitPrefix(firstText);
+        UnitSplit unitSplit = tryExtractUnitPrefix(first);
         if (unitSplit != null) {
-            if (addressHasNumberedStreetLine && !startsWithStreetNumberAndWord(tokens, 1)) {
-                // "APT204 BUZZER 1234" beside a line that is clearly the street: as for "APT 204 BUZZER 1234",
-                // keep the unit and leave the street fields alone
-                recordUnitFromOwnLine(unitSplit.unitNumber, unitSplit.designator);
-                return;
-            }
             recordUnitFromStreetLine(unitSplit.unitNumber, unitSplit.designator);
             // Continue parsing remaining tokens as civic line (skip first token)
             int idx = 1;
@@ -1568,9 +2390,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 // "APT204, 250 KING ST W": a comma may set the unit off from the street number
                 idx = afterComma;
             }
-            if (idx < tokens.size()
-                    && (tokens.get(idx).type == CanadianAddressParser.NUMBER
-                            || tokens.get(idx).type == CanadianAddressParser.ALPHANUMERIC)) {
+            if (isNumberToken(tokens, idx)) {
                 idx = takeStreetNumber(tokens, idx, true);
                 builder.addressType(AddressType.CIVIC);
                 idx = handlePostCivicSlashPattern(tokens, idx);
@@ -1579,36 +2399,13 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             return;
         }
 
-        // Check if line starts with NUMBER or ALPHANUMERIC → likely civic address
-        // Also handle parenthetical civic numbers: (3195) SOME ST → skip leading parens
-        if (firstToken.type == CanadianAddressParser.NUMBER || firstToken.type == CanadianAddressParser.ALPHANUMERIC) {
-            interpretCivicLine(tokens);
-            return;
+        if (startsWithNumberInParentheses(tokens)) {
+            // Strip leading/trailing parens and parse as civic: (3195) ST → 3195 ST
+            tokens = tokens.stream()
+                    .filter(t -> t.type != CanadianAddressParser.LPAREN && t.type != CanadianAddressParser.RPAREN)
+                    .toList();
         }
-        if (firstToken.type == CanadianAddressParser.LPAREN && tokens.size() >= 2) {
-            TokenInfo second = tokens.get(1);
-            if (second.type == CanadianAddressParser.NUMBER || second.type == CanadianAddressParser.ALPHANUMERIC) {
-                // Strip leading/trailing parens and parse as civic: (3195) ST → 3195 ST
-                List<TokenInfo> stripped = new ArrayList<>();
-                for (TokenInfo tk : tokens) {
-                    if (tk.type != CanadianAddressParser.LPAREN && tk.type != CanadianAddressParser.RPAREN) {
-                        stripped.add(tk);
-                    }
-                }
-                interpretCivicLine(stripped);
-                return;
-            }
-        }
-
-        // Check if this looks like a street name without a number (e.g., "MAIN STREET"). Beside the line that is the
-        // delivery line it may be a name instead ("TOWN CENTRE" with "PO BOX 100"), which is kept in care-of below
-        if (looksLikeStreetLine(tokens) && !isNameBesideDeliveryLine(tokens)) {
-            interpretStreetOnlyLine(tokens);
-            return;
-        }
-
-        // Default: additional addressee or delivery information, such as an organization, a department or a building
-        keepAsName(line.text, looksLikeStreetLine(tokens));
+        interpretCivicLine(tokens);
     }
 
     /**
@@ -1649,7 +2446,6 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             // gives the answer takeStreetNumber would have had, because reading the street words changes
             // neither the tokens nor the province and postal code that the answer depends on
             pairLineOfNumberedStreet = tokens;
-            pairLineStreetName = builder.build().streetName();
         }
     }
 
@@ -2083,7 +2879,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         hyphenPairFirst = null;
         pairLineOfNumberedStreet = null;
         if (first == null) return;
-        if (line != null && pairLineStreetName.equals(builder.build().streetName())) {
+        if (line != null) {
             // The name, the type and the direction are this line's already, and reading it again replaces all three
             builder.streetNumber(first);
             interpretStreetTokens(line, 1);
@@ -2408,13 +3204,15 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         return false;
     }
 
-    /** Records the lines before the region line, and whether one of them is clearly the street line. */
+    /**
+     * Records the lines before the region line. A company's name says nothing about the other lines and is left out.
+     */
     private void noteLinesBeforeRegion(List<LineTokens> lines, int regionLineIndex) {
+        linesBeforeRegion.clear();
+        numberLine = null;
+        firstLine = lines.get(0).tokens;
         for (int i = 0; i < regionLineIndex; i++) {
-            linesBeforeRegion.add(lines.get(i).tokens);
-            if (isNumberedStreetLine(lines.get(i).tokens)) {
-                addressHasNumberedStreetLine = true;
-            }
+            if (!isCompanyName(lines.get(i).tokens)) linesBeforeRegion.add(lines.get(i).tokens);
         }
     }
 
@@ -2877,7 +3675,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     private static final Pattern UNIT_JOINED_TO_NUMBER = Pattern.compile("[A-Z][A-Z0-9]*-\\d+[A-Z]?");
 
     /** A French ordinal: {@code 1ER}, {@code 1RE}, {@code 2E}, {@code 3EME}. */
-    private static final Pattern FRENCH_ORDINAL = Pattern.compile("\\d+(E|ER|RE|EME|ÈME|IEME|IÈME)");
+    private static final Pattern FRENCH_ORDINAL =
+            Pattern.compile("\\d+(E|È|ER|RE|ERE|ÈRE|IERE|IÈRE|EME|ÈME|IEME|IÈME)");
 
     /**
      * True when the street-type word at {@code typeIdx} is part of a French street name and does not end the street, so
@@ -3296,20 +4095,6 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     }
 
     /**
-     * True when a line starts like general delivery, is not general delivery, and must not be read as a street:
-     * {@code GD HOLDINGS LTD} and {@code G.D. SMITH}, and a line starting with {@code GENERAL} beside a line that
-     * starts with a number ({@code GENERAL CENTRE} beside {@code 2200 KINGSWAY}). Beside a box or a route
-     * {@code GENERAL} is like any other word: {@link #isNameBesideDeliveryLine} decides.
-     */
-    private boolean isNameLikeGeneralDelivery(List<TokenInfo> tokens) {
-        String first = tokens.get(0).text;
-        if (first.equals("GENERAL") && generalDeliveryIdentifierLength(tokens) == 0) {
-            return linesBeforeRegion.stream().anyMatch(AddressComponentVisitor::startsWithNumber);
-        }
-        return isIdentifierWithOtherWords(tokens);
-    }
-
-    /**
      * True when a line other than this one is clearly the delivery line, or a line below it can be. Names come before
      * the delivery line, so below a name a street with no number ({@code MAIN ST}) or no type ({@code 2200 KINGSWAY},
      * {@code A-655 THE QUEENSWAY}) counts. Above, it does not: {@code DR JOHN SMITH} and {@code 1234567 ONTARIO INC}
@@ -3394,11 +4179,25 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     /**
      * True for a line that gives a street number and no street: the number alone, or with a unit ({@code 123},
-     * {@code 4-123}, {@code 123 APT 4}). The caller has ruled out a line that holds only units.
+     * {@code 4-123}, {@code 123 APT 4}, {@code 123-UNIT F}, {@code UNIT B, 123}). The caller has ruled out a line that
+     * holds only units.
      */
     private static boolean isNumberWithoutStreet(List<TokenInfo> tokens) {
-        if (isCivicNumberSegment(tokens)) return true;
-        return isNumberToken(tokens, 0) && tokens.size() > 1 && unitOnlyLine(tokens.subList(1, tokens.size())) != null;
+        if (isCivicNumberSegment(tokens) || isUnitThenNumber(tokens)) return true;
+        int unit = 1;
+        while (unit < tokens.size() && isPunctuation(tokens.get(unit))) {
+            unit++;
+        }
+        return isNumberToken(tokens, 0) && unitOnlyLine(tokens.subList(unit, tokens.size())) != null;
+    }
+
+    /** True for {@code UNIT B, 123} and {@code UNIT B 123}: a unit and then a street number. */
+    private static boolean isUnitThenNumber(List<TokenInfo> tokens) {
+        int number = tokens.size() - 1;
+        return number > 1
+                && isStreetNumberToken(tokens, number)
+                && tokens.get(number - 1).type != CanadianAddressParser.HYPHEN
+                && unitOnlyLine(tokens.subList(0, number)) != null;
     }
 
     /**
@@ -3409,7 +4208,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      */
     private boolean isCertainlyNumberedStreet(List<TokenInfo> tokens) {
         boolean numbered = isNumberedStreetLine(tokens)
-                || (UNIT_JOINED_TO_NUMBER.matcher(tokens.get(0).text).matches() && tokens != linesBeforeRegion.get(0));
+                || (UNIT_JOINED_TO_NUMBER.matcher(tokens.get(0).text).matches() && tokens != firstLine);
         return numbered && readsAsStreet(tokens.subList(1, tokens.size()));
     }
 
@@ -3498,9 +4297,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 && (startsWithNumber(tokens) || looksLikeStreetLine(tokens));
     }
 
-    /** True when a line starts with a number, alone or joined to a unit ({@code A-655}), and has a word after it. */
+    /** True when a line starts with a number, alone or joined to a unit ({@code A-655}). */
     private static boolean startsWithNumber(List<TokenInfo> tokens) {
-        return hasDigit(tokens.get(0)) && tokens.stream().skip(1).anyMatch(t -> t.type == CanadianAddressParser.WORD);
+        return hasDigit(tokens.get(0));
     }
 
     private static boolean hasDigit(TokenInfo token) {
@@ -3541,17 +4340,402 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     }
 
     /**
+     * Joins the lines that give the city, the province, the postal code and the country into one, the last line of the
+     * result. Each but the city has a form of its own, so they are found from the end whatever the breaks between them:
+     * {@code CALGARY} / {@code AB} / {@code T6L 3B7} / {@code CANADA}.
+     */
+    private List<LineTokens> joinRegionLines(List<LineTokens> lines) {
+        int start = regionStart(lines.stream().map(LineTokens::tokens).toList());
+        if (start < 0) {
+            // No province and no postal code: the city is the last line, above the country
+            start = isCountryLine(lines.get(lines.size() - 1)) ? lines.size() - 2 : lines.size() - 1;
+        }
+        // "123 MAIN ST, CALGARY" above "AB T6L 3B7": the city is the last part of the line above
+        RegionWords region = regionWords(joinLines(lines.subList(start, lines.size())).tokens);
+        boolean cityMissing = region.words.isEmpty();
+        if (start > 0 && cityMissing) {
+            List<TokenInfo> above = lines.get(start - 1).tokens;
+            int comma = above.size() - 1;
+            while (comma >= 0 && (above.get(comma).type != CanadianAddressParser.COMMA || comma == above.size() - 1)) {
+                comma--;
+            }
+            List<TokenInfo> last = above.subList(comma + 1, above.size());
+            // Once the province is known, "QUÉBEC" is the city
+            boolean quebec = region.province && Set.of("QUEBEC", "QUÉBEC").contains(buildTextOf(last));
+            boolean city =
+                    comma > 0 && (quebec || canBeCity(regionWords(last).words, List.of(above.subList(0, comma))));
+            if (city && splitAtCommas(joinLines(lines.subList(start - 1, lines.size()))) != null) start--;
+        }
+        List<LineTokens> result = new ArrayList<>(lines.subList(0, start));
+        result.add(joinLines(lines.subList(start, lines.size())));
+        return result;
+    }
+
+    /**
+     * Joins a line that gives only a street number to the street straight below it: {@code 123} above {@code 102 AVE},
+     * which is a street and not a number on {@code AVE}, and above {@code MAIN ST}. When another line gives a street
+     * with its number, {@code JANE LANE} below {@code 123} is a name and is left alone.
+     */
+    private List<LineTokens> joinNumberToStreetBelow(List<LineTokens> lines) {
+        boolean otherStreet = lines.subList(0, lines.size() - 1).stream()
+                .filter(l -> !l.tokens.isEmpty())
+                .anyMatch(l -> afterStreetNumber(l.tokens) >= 0 && !isNumberWithoutStreet(l.tokens));
+        List<LineTokens> result = new ArrayList<>();
+        for (int i = 0; i < lines.size(); i++) {
+            List<TokenInfo> number = lines.get(i).tokens;
+            boolean joins = false;
+            if (i + 2 < lines.size() && isStreetNumberAlone(number)) {
+                List<TokenInfo> below = lines.get(i + 1).tokens;
+                joins = isNumberedStreetAlone(below)
+                        || (!otherStreet && isOneStreetNumber(number) && canBeNameLine(below) && readsAsStreet(below));
+            }
+            result.add(joins ? joinNumberToStreet(number, lines.get(++i).tokens) : lines.get(i));
+        }
+        return result;
+    }
+
+    /** True for {@code 123}, {@code 4-123}, {@code 123 APT 4} and {@code UNIT B, 123}, but not for {@code 1905, 25}. */
+    private static boolean isOneStreetNumber(List<TokenInfo> tokens) {
+        return tokens.size() == 1
+                || isUnitThenNumber(tokens)
+                || !isCivicNumberSegment(tokens)
+                || (tokens.size() == 3
+                        && tokens.stream()
+                                        .filter(t -> t.type == CanadianAddressParser.NUMBER)
+                                        .count()
+                                == 2
+                        && tokens.get(1).type == CanadianAddressParser.HYPHEN);
+    }
+
+    /** Joins a line that gives only a street number to its street. A unit after the number goes after the street. */
+    private LineTokens joinNumberToStreet(List<TokenInfo> number, List<TokenInfo> street) {
+        // "4-123", "2ND FLOOR 123" and "UNIT B, 123" end with the number, "123 APT 4" starts with it
+        boolean numberLast = isCivicNumberSegment(number) || startsWithOrdinalFloor(number) || isUnitThenNumber(number);
+        int end = numberLast ? number.size() : 1;
+        List<TokenInfo> tokens = new ArrayList<>(number.subList(0, end));
+        tokens.addAll(street);
+        tokens.addAll(number.subList(end, number.size()));
+        return new LineTokens(tokens, buildText(tokens));
+    }
+
+    private LineTokens joinLines(List<LineTokens> lines) {
+        List<TokenInfo> tokens = new ArrayList<>();
+        lines.forEach(l -> tokens.addAll(l.tokens));
+        return new LineTokens(tokens, buildText(tokens));
+    }
+
+    /** What a part of the address says about the region: its other words, and whether it gives a postal code. */
+    private record RegionWords(List<TokenInfo> words, boolean postalCode, boolean province) {}
+
+    /** Takes the postal code, the country and a province that stands alone off the tokens. */
+    private RegionWords regionWords(List<TokenInfo> tokens) {
+        List<TokenInfo> words = new ArrayList<>();
+        boolean postalCode = false;
+        for (int i = 0; i < tokens.size(); i++) {
+            TokenInfo t = tokens.get(i);
+            int length = postalCodeLength(tokens, i);
+            if (length > 0) {
+                postalCode = true;
+                i += length - 1;
+            } else if (t.type != CanadianAddressParser.COMMA) {
+                words.add(t);
+            }
+        }
+        if (!words.isEmpty() && COUNTRY_KEYWORDS.contains(words.get(words.size() - 1).text)) {
+            words.remove(words.size() - 1);
+        }
+        boolean province = isProvince(words);
+        return new RegionWords(province ? List.of() : words, postalCode, province);
+    }
+
+    /** How many tokens, from {@code i} on, are a postal code: 0 for none, up to 3 for {@code T2P 1 J9}. */
+    private int postalCodeLength(List<TokenInfo> tokens, int i) {
+        if (tokens.get(i).type == CanadianAddressParser.POSTAL_CODE) return 1;
+        if (!isFSA(tokens.get(i).text)) return 0;
+        if (i + 1 < tokens.size() && isLDU(tokens.get(i + 1).text)) return 2;
+        return i + 2 < tokens.size() && isLDU(tokens.get(i + 1).text + tokens.get(i + 2).text) ? 3 : 0;
+    }
+
+    /** True when the tokens hold more than provinces, postal codes and a country. */
+    private boolean hasCityWords(List<TokenInfo> tokens) {
+        return !regionWords(tokens).words.isEmpty();
+    }
+
+    private static boolean isProvince(List<TokenInfo> words) {
+        String text = buildTextOf(words);
+        return PROVINCE_CODES.contains(text)
+                || PROVINCE_NAMES.containsKey(text)
+                || (text.endsWith(".") && PROVINCE_NAMES.containsKey(text.substring(0, text.length() - 1)));
+    }
+
+    /**
+     * The part where the city starts, read from the end. Parts that hold only the country, the postal code or the
+     * province are passed over ({@code TORONTO, ON, M5V 2Y7, CANADA}); the next one up is the city unless it is clearly
+     * something else. -1 when no part gives a province or a postal code.
+     */
+    private int regionStart(List<List<TokenInfo>> parts) {
+        boolean province = false;
+        boolean postalCode = false;
+        for (int i = parts.size() - 1; i >= 0; i--) {
+            RegionWords part = regionWords(parts.get(i));
+            // Once the province is known, "QUÉBEC" is the city
+            boolean city =
+                    part.province && province && Set.of("QUEBEC", "QUÉBEC").contains(buildTextOf(parts.get(i)));
+            if (city) return i;
+            if (part.words.isEmpty()) {
+                province |= part.province;
+                postalCode |= part.postalCode;
+                continue;
+            }
+            List<TokenInfo> words = part.words;
+            boolean endsWithProvince =
+                    IntStream.range(1, words.size()).anyMatch(j -> isProvince(words.subList(j, words.size())));
+            if (part.postalCode || (endsWithProvince && !province)) return i;
+            if (!province && !postalCode) return -1;
+            return canBeCity(words, parts.subList(0, i)) ? i : i + 1;
+        }
+        return 0;
+    }
+
+    /**
+     * True for words that can be the city because of where they stand: straight before the province or the postal code.
+     * A street, a box, a unit, a company's name and the like are not the city.
+     */
+    private boolean canBeCity(List<TokenInfo> words, List<List<TokenInfo>> above) {
+        if (words.isEmpty()) return false;
+        // "100 MILE HOUSE" and "108 MILE RANCH" are the only places whose name starts with a number
+        if (hasDigit(words.get(0))) return buildTextOf(words).matches("\\d+ MILE (HOUSE|RANCH).*");
+        // "RM OF DUNDURN": a unit word with no unit after it
+        boolean unitWordOnly = isUnitDesignator(words.get(0).text) && startingUnit(words) == null;
+        if (!canBeNameLine(words) && !unitWordOnly) return false;
+        if (COMPANY_ENDINGS.contains(withoutPeriods(words.get(words.size() - 1)))) return false;
+        if (isBuildingName(words)) return false;
+        if (isStationWord(words.get(0))) return false;
+        // "MAIN ST" is the street when nothing above it is, and after a number on its own
+        boolean delivered = above.stream()
+                .anyMatch(l -> isBoxRouteOrGeneralDelivery(l)
+                        || (afterStreetNumber(l) >= 0 && !isNumberWithoutStreet(l) && !isCompanyName(l)));
+        return delivered || !readsAsStreet(words);
+    }
+
+    /**
+     * True for {@code FIRST CANADIAN PLACE}, and not for {@code CARLETON PLACE}, which is a town. Towns are found
+     * whether {@code CENTRE} is written {@code CENTER} or the other way.
+     */
+    private static boolean isBuildingName(List<TokenInfo> tokens) {
+        return tokens.size() > 1
+                && BUILDING_NAME_ENDINGS.contains(withoutPeriods(tokens.get(tokens.size() - 1)))
+                && !PLACES_NAMED_LIKE_BUILDINGS.contains(placeKey(buildTextOf(tokens)));
+    }
+
+    /**
+     * The town's name as {@link #PLACES_NAMED_LIKE_BUILDINGS} spells it: {@code HOLLAND CENTER} gives HOLLAND CENTRE.
+     */
+    private static String placeKey(String name) {
+        return name.replaceAll("\\bCENTER\\b", "CENTRE");
+    }
+
+    /**
+     * True for {@code 102 AVE}, {@code 21ST AVENUE NW} and {@code 8E RUE}: a numbered street that still needs its
+     * street number. After an ordinal any street type counts, and a second one may follow ({@code 8TH LINE ROAD}).
+     * After a French ordinal and type the name may go on: {@code 2E RUE MAPLE}, {@code 10E RANG DE MAPLE}. A plain
+     * number needs a French type or one that numbered streets use, and nothing after it but a direction and a unit:
+     * {@code 14 RUE}, not {@code 7 AVENUE DU MAPLE}, where 7 may be the street number.
+     */
+    private boolean isNumberedStreetAlone(List<TokenInfo> tokens) {
+        if (tokens.size() < 2 || !isNumberToken(tokens, 0)) return false;
+        String number = tokens.get(0).text;
+        int typeAt = 1;
+        // "6 E AVENUE" and "6 È. AVENUE", not the second half of "12,345 8E AVENUE"
+        String suffix = withoutPeriods(tokens.get(1));
+        if (!hasDigit(tokens.get(1)) && FRENCH_ORDINAL.matcher(number + suffix).matches()) {
+            number += suffix;
+            typeAt++;
+        }
+        while (typeAt < tokens.size() && tokens.get(typeAt).type == CanadianAddressParser.DOT) {
+            typeAt++;
+        }
+        if (typeAt == tokens.size()) return false;
+        String type = withoutPeriods(tokens.get(typeAt));
+        boolean ordinal = ORDINAL.matcher(number).matches();
+        boolean frenchType = isFrenchStreetType(type);
+        if (!NUMBERED_STREET_TYPES.contains(type) && !frenchType && !(ordinal && isStreetType(type))) return false;
+        if (FRENCH_ORDINAL.matcher(number).matches() && frenchType) return !isCompanyName(tokens);
+        int end = typeAt + 1;
+        if (ordinal && end < tokens.size() && isStreetType(withoutPeriods(tokens.get(end)))) end++;
+        while (end < tokens.size()
+                && (isPunctuation(tokens.get(end)) || DIRECTIONS.contains(withoutPeriods(tokens.get(end))))) {
+            end++;
+        }
+        return end == tokens.size() || unitOnlyLine(tokens.subList(end, tokens.size())) != null;
+    }
+
+    /**
+     * The part that is the street when no part gives a street number: one that reads like a street ({@code MAIN ST}),
+     * or else one with a street-type word ({@code VICTORIA SQUARE}). Null when there is none.
+     */
+    private List<TokenInfo> streetWithoutNumber(List<LineTokens> parts) {
+        List<List<TokenInfo>> streets = parts.stream()
+                .map(LineTokens::tokens)
+                .filter(p -> canBeNameLine(p) && looksLikeStreetLine(p))
+                .toList();
+        return streets.stream()
+                .filter(AddressComponentVisitor::readsAsStreet)
+                .findFirst()
+                .orElse(streets.isEmpty() ? null : streets.get(0));
+    }
+
+    /**
+     * Splits a line above the region at its commas when it holds a name and a street or a box, as if each part were on
+     * its own line: {@code ACME WIDGETS, 123 MAIN ST} and {@code 123 MAIN ST, ACME WIDGETS}. Parts that hold only units
+     * may sit between them. The street needs its number and no French street type, since a French street may go on
+     * after a comma ({@code 123 AVE, DE L'ACADÉMIE}). Null for any other line, so {@code SMITH, JOHN} stays one name.
+     */
+    private List<LineTokens> splitNameFromDelivery(LineTokens line) {
+        List<List<TokenInfo>> parts = new ArrayList<>();
+        int start = 0;
+        for (int i = 0; i <= line.tokens.size(); i++) {
+            if (i < line.tokens.size() && line.tokens.get(i).type != CanadianAddressParser.COMMA) continue;
+            if (i > start) parts.add(line.tokens.subList(start, i));
+            start = i + 1;
+        }
+        boolean name = false;
+        boolean delivery = false;
+        for (List<TokenInfo> part : parts) {
+            // "GD, STN A" and "5-123 AVENUE, N" are one line
+            boolean directions = part.stream().allMatch(t -> DIRECTIONS.contains(withoutPeriods(t)));
+            if (directions || isStationWord(part.get(0))) return null;
+            int street = afterStreetNumber(part);
+            if (street > 0 && readsAsStreet(part.subList(street, part.size()))) {
+                // "123 AVE, DE L'ACADÉMIE" and "123 RUE ST, JACQUES": a French street may go on after a comma
+                if (part.stream().anyMatch(t -> isFrenchStreetType(withoutPeriods(t)))) return null;
+                delivery = true;
+            } else if (isBoxRouteOrGeneralDelivery(part) && isClearlyDeliveryLine(part)) {
+                delivery = true;
+            } else if (unitOnlyLine(part) == null) {
+                if (!isNamePart(part)) return null;
+                name = true;
+            }
+        }
+        if (!name || !delivery) return null;
+        return parts.stream().map(p -> new LineTokens(p, buildText(p))).toList();
+    }
+
+    /**
+     * True for a part between commas that can only be a name: words with no digit, not starting with a unit word or a
+     * direction, and with no street type unless they end like a building ({@code SMITH & JONES TOWER}). {@code EAST
+     * TOWER}, {@code RTE 8}, {@code AUGUSTINE DR} and {@code MARKHAM ON CANADA} after a street are not.
+     */
+    private boolean isNamePart(List<TokenInfo> part) {
+        // "MARKHAM ON CANADA" is a city line
+        if (regionWords(part).words().size() < part.size()) return false;
+        return part.get(0).type == CanadianAddressParser.WORD
+                && part.get(0).text.length() > 1
+                && !DIRECTIONS.contains(withoutPeriods(part.get(0)))
+                && !isUnitDesignator(part.get(0).text)
+                && part.stream().noneMatch(AddressComponentVisitor::hasDigit)
+                && (!looksLikeStreetLine(part) || isBuildingName(part))
+                && canBeNameLine(part);
+    }
+
+    /**
+     * Splits a line with commas that holds more than the region ({@code JOHN SMITH, 123 MAIN ST, APT 4, TORONTO ON M5V
+     * 2Y7}) into the lines the same address would have, the region line last. Null when no part before the region is a
+     * street with its number, a unit, a box, a route, general delivery or a company's name.
+     *
+     * <p>Other words before the city join it: {@code NORTH YORK, TORONTO ON}.
+     */
+    private List<LineTokens> splitAtCommas(LineTokens line) {
+        List<List<TokenInfo>> parts = new ArrayList<>();
+        int start = 0;
+        for (int i = 0; i <= line.tokens.size(); i++) {
+            if (i < line.tokens.size() && line.tokens.get(i).type != CanadianAddressParser.COMMA) continue;
+            if (i > start) parts.add(line.tokens.subList(start, i));
+            start = i + 1;
+        }
+        int region = regionStart(parts);
+        if (region < 1) return null;
+
+        List<LineTokens> lines = new ArrayList<>();
+        for (int i = 0; i < region; i++) {
+            List<TokenInfo> part = parts.get(i);
+            List<TokenInfo> next = i + 1 < region ? parts.get(i + 1) : List.of();
+            if (!next.isEmpty()
+                    && isStreetNumberAlone(part)
+                    && (isNumberedStreetAlone(next) || (!isNumberToken(next, 0) && unitOnlyLine(next) == null))) {
+                // "123, RUE PRINCIPALE" and "123, 102 AVE" are one part
+                lines.add(joinNumberToStreet(part, next));
+                i++;
+            } else if (!next.isEmpty()
+                    && (isGeneralDeliveryForm(part) || isBoxRouteOrGeneralDelivery(part))
+                    && isStationWord(next.get(0))) {
+                // "GD, STN A" and "PO BOX 100, STN MAIN" too
+                lines.add(joinLines(List.of(new LineTokens(part, ""), new LineTokens(next, ""))));
+                i++;
+            } else {
+                lines.add(new LineTokens(part, buildText(part)));
+            }
+        }
+
+        noteLinesBeforeRegion(lines, lines.size());
+        List<TokenInfo> street = chooseStreetLine();
+        int last = -1;
+        boolean delivered = false;
+        for (int i = 0; i < lines.size(); i++) {
+            List<TokenInfo> part = lines.get(i).tokens;
+            boolean delivery = (part == street && afterStreetNumber(part) >= 0)
+                    || (isBoxRouteOrGeneralDelivery(part) && isClearlyDeliveryLine(part));
+            delivered |= delivery;
+            if (delivery
+                    || unitOnlyLine(part) != null
+                    || isBuildingName(part)
+                    || part.get(0).text.equals("GENERAL") // no city starts with it: "GENERAL HOSPITAL"
+                    // "4 IEME ETAGE": no city starts with a number, but a number alone may be the unit (issue #97)
+                    || (part != street
+                            && (isNameStartingWithOrdinal(part)
+                                    || (afterStreetNumber(part) >= 0 && !isNumberWithoutStreet(part))))) last = i;
+        }
+        linesBeforeRegion.clear();
+        if (last < 0) return null;
+        // "UNIT 4, MAIN ST, TORONTO ON": a unit does not say where the street is
+        streetPart = delivered ? null : streetWithoutNumber(lines);
+        for (int i = last + 1; i < lines.size(); i++) {
+            if (lines.get(i).tokens != streetPart) continue;
+            // "2ND FLOOR, THUNDER BAY, ON P7B 1A1": the last words before the province, with no other city
+            boolean city = i == lines.size() - 1
+                    && !hasCityWords(parts.subList(region, parts.size()).stream()
+                            .flatMap(List::stream)
+                            .toList());
+            if (city) {
+                streetPart = null;
+            } else {
+                last = i;
+            }
+        }
+
+        TokenInfo lastToken = Collections.max(lines.get(last).tokens, Comparator.comparingInt(TokenInfo::startIndex));
+        List<TokenInfo> regionTokens = new ArrayList<>(line.tokens.stream()
+                .dropWhile(t -> t.startIndex <= lastToken.startIndex || t.type == CanadianAddressParser.COMMA)
+                .toList());
+        // "RR 1 BELLEVILLE, ON K8N 4Z1": the city is in the route's part, with no comma between them
+        List<TokenInfo> lastPart = lines.get(last).tokens;
+        boolean cityInPart = isBoxRouteOrGeneralDelivery(lastPart) && !hasDigit(lastToken);
+        if (cityInPart && !hasCityWords(regionTokens)) return null;
+
+        List<LineTokens> result = new ArrayList<>(lines.subList(0, last + 1));
+        result.add(new LineTokens(regionTokens, buildText(regionTokens)));
+        return result;
+    }
+
+    /**
      * Plan 7: Attempt to split a single-line comma-delimited address into synthetic delivery + region lines. Scans
      * comma positions right-to-left, looking for a province code/name or postal code after the comma. The rightmost
      * comma that satisfies this heuristic is the split point.
      *
      * <p>Returns the delivery line, then one line for each unit written between commas, then the region line; or null
      * if no valid split point was found.
-     *
-     * @param unitMayComeFirst whether a unit segment at the start of the line is passed over to reach the street
-     *     ({@code APT A, 123 MAIN ST, TORONTO ON})
      */
-    private List<LineTokens> tryCommaSplit(LineTokens line, boolean unitMayComeFirst) {
+    private List<LineTokens> tryCommaSplit(LineTokens line) {
         List<TokenInfo> tokens = line.tokens;
 
         // Find all comma positions
@@ -3586,17 +4770,13 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             // ("123 MAIN ST, APT 4, TORONTO ON"), and the comma after it can be the boundary.
             // A unit written before the street ("APT A, 123 MAIN ST, TORONTO ON") is passed over the same way,
             // but only when what follows starts like a delivery line: in "APT A, TORONTO ON M5V 2Y7, CANADA"
-            // it does not. No city starts with GENERAL, so "2ND FLOOR, GENERAL HOSPITAL, TORONTO ON" counts too.
+            // it does not.
             int segmentStart = ci == 0 ? 0 : commaPositions.get(ci - 1) + 1;
             List<TokenInfo> segmentBefore = tokens.subList(segmentStart, commaIdx);
-            int nextComma = ci + 1 < commaPositions.size() ? commaPositions.get(ci + 1) : tokens.size();
-            List<TokenInfo> segmentAfter = tokens.subList(afterIdx, Math.max(afterIdx + 1, nextComma));
+            List<TokenInfo> segmentAfter = tokens.subList(afterIdx, tokens.size());
             if (onlyNumberSegmentsSoFar
                     && (isCivicNumberSegment(segmentBefore)
-                            || (unitMayComeFirst
-                                    && unitOnlyLine(segmentBefore) != null
-                                    && (looksLikeDeliveryLine(segmentAfter)
-                                            || segmentAfter.get(0).text.equals("GENERAL"))))) {
+                            || (unitOnlyLine(segmentBefore) != null && looksLikeDeliveryLine(segmentAfter)))) {
                 continue;
             }
             onlyNumberSegmentsSoFar = false;
@@ -3715,6 +4895,10 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     /** Build a space-separated text string from a list of tokens */
     private String buildText(List<TokenInfo> tokens) {
+        return buildTextOf(tokens);
+    }
+
+    private static String buildTextOf(List<TokenInfo> tokens) {
         StringBuilder sb = new StringBuilder();
         for (TokenInfo t : tokens) {
             if (!sb.isEmpty()) sb.append(" ");
@@ -3798,37 +4982,6 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             }
         }
         return false;
-    }
-
-    /**
-     * Classify a pre-region line by its content anchors. Priority order prevents misclassification (e.g., a country
-     * line is checked before delivery keywords). Lines with no recognizable anchors default to ADDRESSEE; the dispatch
-     * logic promotes subsequent ADDRESSEE lines to delivery.
-     *
-     * <p>Note: {@code looksLikeStreetLine()} is deliberately excluded — it would misclassify organization names
-     * containing street-type words (e.g., "ABBEY NATIONAL CORP").
-     */
-    private LineRole classifyLine(LineTokens line) {
-        List<TokenInfo> tokens = line.tokens;
-        if (tokens.isEmpty()) return LineRole.ADDRESSEE;
-
-        // 1. Country line (CANADA, CAN, CA)
-        if (isCountryLine(line)) return LineRole.COUNTRY;
-
-        // 2. Postal-code-only line
-        if (isPostalCodeOnlyLine(line)) return LineRole.POSTAL_CODE_ONLY;
-
-        // 3. Care-of (C/O, A/S)
-        if (isCareOfLine(tokens)) return LineRole.CARE_OF;
-
-        // 4. Site/compartment/employer info
-        if (isSiteLine(tokens)) return LineRole.SITE_INFO;
-
-        // 5. Delivery line (civic number, PO box, RR, GD, general delivery, unit designator, etc.)
-        if (looksLikeDeliveryLine(tokens)) return LineRole.DELIVERY;
-
-        // 6. Default — no recognized anchor
-        return LineRole.ADDRESSEE;
     }
 
     private String findPostalCode(LineTokens line) {
