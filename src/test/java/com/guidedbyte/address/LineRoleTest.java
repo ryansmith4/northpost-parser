@@ -414,6 +414,8 @@ class LineRoleTest {
                 "APT 4 123, RUE PRINCIPALE, MONTRÉAL QC H2X 1Y4 | | | 4 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
                 "PH B2 123 1/2, RUE PRINCIPALE, MONTRÉAL QC H2X 1Y4 | | | PHB2 | 123 1/2 | PRINCIPALE | RUE | | MONTRÉAL",
                 "MAIN ST, APT4 123, TORONTO ON M5V 2Y7 | | | 4 | 123 | MAIN | ST | | TORONTO",
+                "14E. FLOOR 123A, MAIN ST, TORONTO ON M5V 2Y7 | | | 14 | 123A | MAIN | ST | | TORONTO",
+                "UNIT B 123BIS, RUE PRINCIPALE, MONTRÉAL QC H2X 1Y4 | | | B | 123BIS | PRINCIPALE | RUE | | MONTRÉAL",
                 // A unit with a slash is only a unit
                 "JOHN SMITH, SUITE 200-123/125, MAIN ST, TORONTO ON M5V 2Y7 | JOHN SMITH | | 200-123/125 | | MAIN | ST | | TORONTO",
                 "4, 100 KING ST W, TORONTO ON M5V 2Y7 | | | | 100 | KING | ST | W | TORONTO",
