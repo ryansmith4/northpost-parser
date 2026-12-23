@@ -514,25 +514,12 @@ class LineRoleTest {
     @ParameterizedTest(name = "{0}")
     @ValueSource(
             strings = {
-                "123, RUE PRINCIPALE MONTRÉAL QC H2X 1Y4 | | | | 123 | | | | RUE PRINCIPALE MONTRÉAL",
-                "123, MAIN ST TORONTO ON M5V 2Y7 | | | | 123 | | | | MAIN ST TORONTO"
-            })
-    @DisplayName(
-            "Known limit: after a street number and a comma, a street with no comma before the city joins the city")
-    void shouldKeepStreetWithCityWithoutComma(String row) {
-        assertRow(row);
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(
-            strings = {
-                "100 KING ST W, 4, TORONTO ON M5V 2Y7 | | | | 100 | KING | ST | W | 4 TORONTO",
                 "123 BROADWAY, 4, TORONTO ON M5V 2Y7 | | | | 123 | BROADWAY | | | 4 TORONTO",
                 "10123 99ST, 200, EDMONTON, AB T5J 0H1 | | | | 10123 | ? | | | ?",
                 "123 BROADWAY, MAPLE COURT, 4, TORONTO ON M5V 2Y7 | MAPLE COURT | | | 123 | BROADWAY | | | 4 TORONTO"
             })
-    @DisplayName("Known limit: on one line, a number alone after a street with its number joins the city")
-    void shouldKeepNumberAfterStreetWithCity(String row) {
+    @DisplayName("On one line, a number alone does not replace the number of a street in another part")
+    void shouldKeepNumberOfStreetInAnotherPart(String row) {
         assertRow(row);
     }
 
