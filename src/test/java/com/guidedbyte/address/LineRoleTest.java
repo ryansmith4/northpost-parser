@@ -409,6 +409,12 @@ class LineRoleTest {
                 "RUE PRINCIPALE, 123, MONTRÉAL QC H2X 1Y4 | | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
                 "123, RUE PRINCIPALE, MONTRÉAL QC H2X 1Y4 | | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
                 "123, BROADWAY, TORONTO ON M5V 2Y7 | | | | 123 | BROADWAY | | | TORONTO",
+                "APT4 123, RUE PRINCIPALE, MONTRÉAL QC H2X 1Y4 | | | 4 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                "APT 4 123, RUE PRINCIPALE, MONTRÉAL QC H2X 1Y4 | | | 4 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                "PH B2 123 1/2, RUE PRINCIPALE, MONTRÉAL QC H2X 1Y4 | | | PHB2 | 123 1/2 | PRINCIPALE | RUE | | MONTRÉAL",
+                "MAIN ST, APT4 123, TORONTO ON M5V 2Y7 | | | 4 | 123 | MAIN | ST | | TORONTO",
+                // A unit with a slash is only a unit
+                "SUITE 200-123/125, RUE PRINCIPALE, TORONTO ON M5V 2Y7 | | | 200-123/125 | | PRINCIPALE | RUE | | TORONTO",
                 "4, 100 KING ST W, TORONTO ON M5V 2Y7 | | | | 100 | KING | ST | W | TORONTO",
                 // Not a street number: read as a name and text beside the city, never as a street
                 "JOHN SMITH, 416-555-1234, TORONTO ON M5V 2Y7 | | | | | | | | ?",
@@ -502,6 +508,24 @@ class LineRoleTest {
         assertThat(c.ruralRoute()).isEqualTo(route == null ? "" : route);
         assertThat(c.addressType()).isEqualTo(type);
         assertThat(c.municipality()).isEqualTo("TORONTO");
+    }
+
+    @Test
+    @DisplayName("On one line, a unit and a number before a box lose neither the number nor the box")
+    void shouldKeepUnitAndNumberBeforeBox() {
+        var box = parser.parseAddress("100 KING ST W, APT4 123, PO BOX 100, TORONTO ON M5V 2Y7")
+                .components();
+        assertThat(box.streetNumber()).isEqualTo("100");
+        assertThat(box.postalBoxNumber()).isEqualTo("100");
+        var alone =
+                parser.parseAddress("APT4 123, PO BOX 100, TORONTO ON M5V 2Y7").components();
+        assertThat(alone.unitNumber()).isEqualTo("4");
+        assertThat(alone.streetNumber()).isEqualTo("123");
+        assertThat(alone.postalBoxNumber()).isEqualTo("100");
+        var floor = parser.parseAddress("2ND FLOOR 123, PO BOX 100, TORONTO ON M5V 2Y7")
+                .components();
+        assertThat(floor.unitNumber()).isEqualTo("2");
+        assertThat(floor.streetNumber()).isEqualTo("123");
     }
 
     @Test

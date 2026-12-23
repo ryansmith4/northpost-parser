@@ -4420,13 +4420,14 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * whose last part would become the street's name.
      */
     private static boolean isOnlyStreetNumber(List<TokenInfo> tokens) {
-        return IntStream.range(0, tokens.size())
-                .filter(i -> i == 0
-                        || (tokens.get(i - 1).type != CanadianAddressParser.HYPHEN
-                                && unitOnlyLine(tokens.subList(0, i)) != null))
-                .anyMatch(i -> ONLY_STREET_NUMBER
-                        .matcher(buildTextOf(tokens.subList(i, tokens.size())))
-                        .matches());
+        return unitOnlyLine(tokens) == null
+                && IntStream.range(0, tokens.size())
+                        .filter(i -> i == 0
+                                || (tokens.get(i - 1).type != CanadianAddressParser.HYPHEN
+                                        && unitOnlyLine(tokens.subList(0, i)) != null))
+                        .anyMatch(i -> ONLY_STREET_NUMBER
+                                .matcher(buildTextOf(tokens.subList(i, tokens.size())))
+                                .matches());
     }
 
     /**
@@ -4440,10 +4441,24 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 && !isOnlyStreetNumber(tokens);
     }
 
+    /**
+     * True when a number and the box, route or general delivery after it are two parts: {@code 123, PO BOX 100}. They
+     * stay one part after {@code 100 KING ST W}, because a number on a line of its own would replace the 100, and when
+     * the number would be lost on a line of its own: {@code 2ND FLOOR 123}.
+     */
+    private boolean isBoxAfterNumber(List<TokenInfo> box, List<TokenInfo> number, List<LineTokens> before) {
+        boolean onePart = isStreetNumberAlone(number)
+                && (startsWithOrdinalFloor(number) || before.stream().anyMatch(l -> givesNumberAndMore(l.tokens)));
+        return isBoxRouteOrGeneralDelivery(box) && isClearlyDeliveryLine(box) && !onePart;
+    }
+
     /** Joins a line that gives only a street number to its street. A unit after the number goes after the street. */
     private LineTokens joinNumberToStreet(List<TokenInfo> number, List<TokenInfo> street) {
         // "4-123", "2ND FLOOR 123" and "UNIT B, 123" end with the number, "123 APT 4" starts with it
-        boolean numberLast = isCivicNumberSegment(number) || startsWithOrdinalFloor(number) || isUnitThenNumber(number);
+        boolean numberLast = isCivicNumberSegment(number)
+                || startsWithOrdinalFloor(number)
+                || isOnlyStreetNumber(number)
+                || isUnitThenNumber(number);
         int end = numberLast ? number.size() : 1;
         List<TokenInfo> tokens = new ArrayList<>(number.subList(0, end));
         tokens.addAll(street);
@@ -4696,14 +4711,10 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             List<TokenInfo> part = parts.get(i);
             List<TokenInfo> next = i + 1 < region ? parts.get(i + 1) : List.of();
             if (!next.isEmpty()
-                    && isStreetNumberAlone(part)
-                    && !(isBoxRouteOrGeneralDelivery(next)
-                            && isClearlyDeliveryLine(next)
-                            && lines.stream().noneMatch(l -> givesNumberAndMore(l.tokens)))
+                    && (isStreetNumberAlone(part) || isOnlyStreetNumber(part))
+                    && !isBoxAfterNumber(next, part, lines)
                     && (isNumberedStreetAlone(next) || (!isNumberToken(next, 0) && unitOnlyLine(next) == null))) {
-                // "123, RUE PRINCIPALE" and "123, 102 AVE" are one part, "123, PO BOX 100" is two. After "100 KING ST
-                // W"
-                // the number is not the street's, and on a line of its own it would replace the 100
+                // "123, RUE PRINCIPALE" and "123, 102 AVE" are one part, "123, PO BOX 100" is two
                 lines.add(joinNumberToStreet(part, next));
                 i++;
             } else if (!next.isEmpty()
