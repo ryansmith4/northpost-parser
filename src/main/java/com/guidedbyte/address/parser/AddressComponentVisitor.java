@@ -4432,13 +4432,15 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     /**
      * True for a line that gives a street number and something after it: {@code 123 MAIN ST}, {@code 123 BROADWAY},
-     * {@code 123 APT 4}. A number alone in another part is then not the street's number.
+     * {@code 123 APT 4}, {@code APT 394 QUEEN ST}. A number alone in another part is then not the street's number.
      */
     private boolean givesNumberAndMore(List<TokenInfo> tokens) {
-        return !isCompanyName(tokens)
-                && unitOnlyLine(tokens) == null
-                && afterStreetNumber(tokens) >= 0
-                && !isOnlyStreetNumber(tokens);
+        if (isCompanyName(tokens) || unitOnlyLine(tokens) != null || isOnlyStreetNumber(tokens)) return false;
+        if (afterStreetNumber(tokens) >= 0) return true;
+        // The number after a unit word is the street's: "APT 394 QUEEN ST", "PH01-2511 BLOOR ST W"
+        StreetForm form = streetForm(tokens);
+        return form == StreetForm.UNIT_WORD_AND_STREET
+                || (form == StreetForm.UNIT_AND_TEXT && isUnitDesignator(tokens.get(0).text));
     }
 
     /**

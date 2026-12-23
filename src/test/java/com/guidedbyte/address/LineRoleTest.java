@@ -396,6 +396,7 @@ class LineRoleTest {
                 "4-123, TORONTO ON M5V 2Y7 | | | 4 | 123 | | | | TORONTO",
                 "APT 4 123, TORONTO ON M5V 2Y7 | | | 4 | 123 | | | | TORONTO",
                 "APT 4, 123, TORONTO ON M5V 2Y7 | | | 4 | 123 | | | | TORONTO",
+                "APT4 BSMT, 123, TORONTO ON M5V 2Y7 | | | 4 | 123 | ? | | | TORONTO",
                 "APT 4 5-123, TORONTO ON M5V 2Y7 | | | 4 | 5-123 | | | | TORONTO",
                 "4-123 1/2, TORONTO ON M5V 2Y7 | | | 4 | 123 1/2 | | | | TORONTO",
                 "4 FLOOR, 123, TORONTO ON M5V 2Y7 | | | 4 | 123 | | | | TORONTO",
@@ -540,6 +541,10 @@ class LineRoleTest {
             strings = {
                 "123 BROADWAY, 4, TORONTO ON M5V 2Y7 | | | | 123 | BROADWAY | | | 4 TORONTO",
                 "10123 99ST, 200, EDMONTON, AB T5J 0H1 | | | | 10123 | ? | | | ?",
+                // The number after a unit word is the street's
+                "APT 394 QUEEN ST, 4, TORONTO ON M5V 2Y7 | | | | 394 | QUEEN | ST | | 4 TORONTO",
+                "UNIT 300 THE QUEENSWAY, 4, TORONTO ON M5V 2Y7 | | | | 300 | THE QUEENSWAY | | | 4 TORONTO",
+                "PH01-2511 BLOOR ST W, 4, TORONTO ON M5V 2Y7 | | | | | | | | ?",
                 "123 BROADWAY, MAPLE COURT, 4, TORONTO ON M5V 2Y7 | MAPLE COURT | | | 123 | BROADWAY | | | 4 TORONTO"
             })
     @DisplayName("On one line, a number alone does not replace the number of a street in another part")
