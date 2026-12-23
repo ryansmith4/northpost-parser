@@ -512,10 +512,30 @@ class LineRoleTest {
         assertRow(row);
     }
 
-    @Test
-    @DisplayName("Known limit: on one line, a number alone after a complete street joins the city")
-    void shouldKeepNumberAfterStreetWithCity() {
-        assertRow("100 KING ST W, 4, TORONTO ON M5V 2Y7 | | | | 100 | KING | ST | W | 4 TORONTO");
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(
+            strings = {
+                "100 KING ST W, 4, TORONTO ON M5V 2Y7 | | | | 100 | KING | ST | W | 4 TORONTO",
+                "123 BROADWAY, 4, TORONTO ON M5V 2Y7 | | | | 123 | BROADWAY | | | 4 TORONTO",
+                "10123 99ST, 200, EDMONTON, AB T5J 0H1 | | | | 10123 | ? | | | ?",
+                "123 BROADWAY, MAPLE COURT, 4, TORONTO ON M5V 2Y7 | MAPLE COURT | | | 123 | BROADWAY | | | 4 TORONTO"
+            })
+    @DisplayName("Known limit: on one line, a number alone after a street with its number joins the city")
+    void shouldKeepNumberAfterStreetWithCity(String row) {
+        assertRow(row);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(
+            strings = {
+                "100 KING ST W, 4, PO BOX 100, TORONTO ON M5V 2Y7 | ? | | | 100 | KING | ST | W | TORONTO",
+                "123, RUE PRINCIPALE, 4, CP 100, MONTRÉAL QC H2X 1Y4 | ? | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                "123 MAIN ST, 4, RR 2, TORONTO ON M5V 2Y7 | ? | | | 123 | MAIN | ST | | TORONTO",
+                "4, PO BOX 100, 123 MAIN ST, TORONTO ON M5V 2Y7 | | | | 123 | MAIN | ST | | TORONTO"
+            })
+    @DisplayName("On one line, a number alone before a box or a route does not replace the street's number")
+    void shouldKeepNumberOfStreetBesideNumberAlone(String row) {
+        assertRow(row);
     }
 
     @ParameterizedTest(name = "{0}")
