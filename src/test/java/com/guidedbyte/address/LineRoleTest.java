@@ -5,9 +5,12 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import com.guidedbyte.address.model.AddressComponents.AddressType;
 import com.guidedbyte.address.service.AddressParserService;
+import com.guidedbyte.address.service.AddressParserService.ParsingStrategy;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -369,6 +372,172 @@ class LineRoleTest {
     @DisplayName("Parts between commas, and the city")
     void shouldReadPartsAndCity(String row) {
         assertRow(row);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(
+            strings = {
+                "123, TORONTO ON M5V 2Y7 | | | | 123 | | | | TORONTO",
+                "123, TORONTO ON | | | | 123 | | | | TORONTO",
+                "123, TORONTO, ON M5V 2Y7 | | | | 123 | | | | TORONTO",
+                "123, TORONTO, ON, M5V 2Y7 | | | | 123 | | | | TORONTO",
+                "123, TORONTO, ON | | | | 123 | | | | TORONTO",
+                "123, TORONTO ON M5V 2Y7, CANADA | | | | 123 | | | | TORONTO",
+                "123, TORONTO ON M5V 2Y7 / CANADA | | | | 123 | | | | TORONTO",
+                "123, TORONTO / ON M5V 2Y7 | | | | 123 | | | | TORONTO",
+                "123, ON M5V 2Y7 | | | | 123 | | | |",
+                "123, QUÉBEC QC G1R 4P5 | | | | 123 | | | | QUÉBEC",
+                "123, QUÉBEC, QC G1R 4P5 | | | | 123 | | | | QUÉBEC",
+                "123, 100 MILE HOUSE, BC V0K 2E0 | | | | 123 | | | | 100 MILE HOUSE",
+                "123A, TORONTO ON M5V 2Y7 | | | | 123A | | | | TORONTO",
+                "123 1/2, TORONTO ON M5V 2Y7 | | | | 123 1/2 | | | | TORONTO",
+                "123/125, TORONTO ON M5V 2Y7 | | | | 123/125 | | | | TORONTO",
+                // With a unit or a name
+                "4-123, TORONTO ON M5V 2Y7 | | | 4 | 123 | | | | TORONTO",
+                "APT 4 123, TORONTO ON M5V 2Y7 | | | 4 | 123 | | | | TORONTO",
+                "APT 4, 123, TORONTO ON M5V 2Y7 | | | 4 | 123 | | | | TORONTO",
+                "APT 4, TORONTO ON M5V 2Y7 | | | 4 | | | | | TORONTO",
+                "JOHN SMITH, 123, TORONTO ON M5V 2Y7 | JOHN SMITH | | | 123 | | | | TORONTO",
+                "JOHN SMITH / 123, TORONTO ON M5V 2Y7 | JOHN SMITH | | | 123 | | | | TORONTO",
+                "ACME WIDGETS LTD, 123, TORONTO ON M5V 2Y7 | ACME WIDGETS LTD | | | 123 | | | | TORONTO",
+                // The street without its number may stand in another part, before or after
+                "MAIN ST, 123, TORONTO ON M5V 2Y7 | | | | 123 | MAIN | ST | | TORONTO",
+                "RUE PRINCIPALE, 123, MONTRÉAL QC H2X 1Y4 | | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                "123, RUE PRINCIPALE, MONTRÉAL QC H2X 1Y4 | | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                "123, BROADWAY, TORONTO ON M5V 2Y7 | | | | 123 | BROADWAY | | | TORONTO",
+                "4, 100 KING ST W, TORONTO ON M5V 2Y7 | | | | 100 | KING | ST | W | TORONTO",
+                // Not a street number: read as a name and text beside the city, never as a street
+                "JOHN SMITH, 416-555-1234, TORONTO ON M5V 2Y7 | | | | | | | | ?",
+                "JOHN SMITH, 416 555 1234, TORONTO ON M5V 2Y7 | | | | | | | | ?",
+                "JOHN SMITH, 123 APT 4, TORONTO ON M5V 2Y7 | | | | | | | | ?"
+            })
+    @DisplayName("A number alone between commas is the street number, and the city is still read")
+    void shouldReadStreetNumberAloneBetweenCommas(String row) {
+        assertRow(row);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(
+            strings = {
+                "123, TORONTO ON M5V 2Y7",
+                "123, TORONTO ON",
+                "123, TORONTO, ON M5V 2Y7",
+                "123, PO BOX 100, TORONTO ON M5V 2Y7",
+                "JOHN SMITH, 123, TORONTO ON M5V 2Y7",
+                "JOHN SMITH, 4-123, TORONTO ON M5V 2Y7",
+                "JOHN SMITH, APT 4, 123, TORONTO ON M5V 2Y7",
+                "123, MONTRÉAL QC H2X 1Y4"
+            })
+    @DisplayName("A comma after a number alone is read as a line break is")
+    void shouldReadCommaLikeLineBreak(String address) {
+        var components = parser.parseAddress(address).components();
+        assertThat(components)
+                .isEqualTo(parser.parseAddress(address.replace(", ", "\n")).components());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(
+            strings = {
+                "123, TORONTO ON M5V 2Y7",
+                "JOHN SMITH, 123, TORONTO ON M5V 2Y7",
+                "JOHN SMITH, 4-123, TORONTO ON M5V 2Y7",
+                "JOHN SMITH, 123, 125, TORONTO ON M5V 2Y7",
+                "JOHN SMITH, APT 4, TORONTO ON M5V 2Y7",
+                "JOHN SMITH, 416-555-1234, TORONTO ON M5V 2Y7",
+                "JOHN SMITH, 123 APT 4, TORONTO ON M5V 2Y7",
+                "TORONTO ON M5V 2Y7",
+                "123 TORONTO ON M5V 2Y7"
+            })
+    @DisplayName("One line with no street is not complete, and strict parsing rejects it")
+    void shouldRejectOneLineWithNoStreet(String address) {
+        assertThat(parser.parseAddress(address).components().isComplete()).isFalse();
+        assertThat(parser.parseAddress(address, ParsingStrategy.STRICT).successful())
+                .isFalse();
+    }
+
+    @Test
+    @DisplayName("A number alone before the city gives a civic address with its province and postal code")
+    void shouldReadRegionAfterStreetNumberAlone() {
+        for (String address : List.of("123, TORONTO ON M5V 2Y7", "123, TORONTO, ON M5V 2Y7")) {
+            var c = parser.parseAddress(address).components();
+            assertThat(c.addressType()).as(address).isEqualTo(AddressType.CIVIC);
+            assertThat(c.province()).as(address).isEqualTo("ON");
+            assertThat(c.postalCode()).as(address).isEqualTo("M5V 2Y7");
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "JOHN SMITH, PO BOX 100, TORONTO ON M5V 2Y7       | JOHN SMITH       |     | 100 |   | POSTAL_BOX",
+                "ACME WIDGETS LTD, PO BOX 100, TORONTO ON M5V 2Y7 | ACME WIDGETS LTD |     | 100 |   | POSTAL_BOX",
+                "JOHN SMITH, RR 2, TORONTO ON M5V 2Y7             | JOHN SMITH       |     |     | 2 | RURAL_ROUTE",
+                "JOHN SMITH, GD STN A, TORONTO ON M5V 2Y7         | JOHN SMITH       |     |     |   | GENERAL_DELIVERY",
+                "JOHN SMITH, 123, PO BOX 100, TORONTO ON M5V 2Y7  | JOHN SMITH       | 123 | 100 |   | POSTAL_BOX",
+                "JOHN SMITH, 123, RR 2, TORONTO ON M5V 2Y7        | JOHN SMITH       | 123 |     | 2 | RURAL_ROUTE",
+                "JOHN SMITH, 123, GD, TORONTO ON M5V 2Y7          | JOHN SMITH       | 123 |     |   | GENERAL_DELIVERY"
+            })
+    @DisplayName("On one line, a box, a route or general delivery after a name or a number is read as on its own line")
+    void shouldReadBoxAfterNameOnOneLine(
+            String address, String name, String number, String box, String route, AddressType type) {
+        var result = parser.parseAddress(address, ParsingStrategy.STRICT);
+        assertThat(result.successful()).isTrue();
+        var c = result.components();
+        assertThat(c.addressee()).isEqualTo(name);
+        assertThat(c.streetNumber()).isEqualTo(number == null ? "" : number);
+        assertThat(c.streetName()).isEmpty();
+        assertThat(c.postalBoxNumber()).isEqualTo(box == null ? "" : box);
+        assertThat(c.ruralRoute()).isEqualTo(route == null ? "" : route);
+        assertThat(c.addressType()).isEqualTo(type);
+        assertThat(c.municipality()).isEqualTo("TORONTO");
+    }
+
+    @Test
+    @DisplayName("On one line, a number before a street or a name that starts like a box is still its number")
+    void shouldJoinNumberToStreetThatStartsLikeBox() {
+        assertRow("123, BOX GROVE RD, TORONTO ON M5V 2Y7 | | | | 123 | BOX GROVE | RD | | TORONTO");
+        assertRow("123, CP HOTELS, TORONTO ON M5V 2Y7 | | | | 123 | CP HOTELS | | | TORONTO");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(
+            strings = {
+                "123, RUE PRINCIPALE MONTRÉAL QC H2X 1Y4 | | | | 123 | | | | RUE PRINCIPALE MONTRÉAL",
+                "123, MAIN ST TORONTO ON M5V 2Y7 | | | | 123 | | | | MAIN ST TORONTO"
+            })
+    @DisplayName(
+            "Known limit: after a street number and a comma, a street with no comma before the city joins the city")
+    void shouldKeepStreetWithCityWithoutComma(String row) {
+        assertRow(row);
+    }
+
+    @Test
+    @DisplayName("Known limit: on one line, a number alone after a complete street joins the city")
+    void shouldKeepNumberAfterStreetWithCity() {
+        assertRow("100 KING ST W, 4, TORONTO ON M5V 2Y7 | | | | 100 | KING | ST | W | 4 TORONTO");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(
+            strings = {
+                // The box, the route or the unit shares the city's line, below the street
+                "JOHN SMITH / 123 MAIN ST / PO BOX 100, TORONTO ON M5V 2Y7 | JOHN SMITH | 100 | | | TORONTO",
+                "JOHN SMITH / 123 MAIN ST / RR 3, PERTH ON K7H 3C5 | JOHN SMITH | | 3 | | PERTH",
+                "JOHN SMITH / 123 MAIN ST / APT 4, TORONTO ON M5V 2Y7 | JOHN SMITH | | | 4 | TORONTO",
+                "JOHN SMITH / 123 MAIN ST / SUITE 200, TORONTO ON M5V 2Y7 | JOHN SMITH | | | 200 | TORONTO"
+            })
+    @DisplayName("Below the street, a box, a route or a unit on the city's line is read apart from the city")
+    void shouldReadPartBesideCityBelowStreet(String row) {
+        String[] f = row.split("\\|", -1);
+        var c = parser.parseAddress(f[0].trim().replace(" / ", "\n")).components();
+        assertThat(c.addressee()).isEqualTo(f[1].trim());
+        assertThat(c.streetNumber()).isEqualTo("123");
+        assertThat(c.streetName()).isEqualTo("MAIN");
+        assertThat(c.postalBoxNumber()).isEqualTo(f[2].trim());
+        assertThat(c.ruralRoute()).isEqualTo(f[3].trim());
+        assertThat(c.unitNumber()).isEqualTo(f[4].trim());
+        assertThat(c.municipality()).isEqualTo(f[5].trim());
     }
 
     @Test

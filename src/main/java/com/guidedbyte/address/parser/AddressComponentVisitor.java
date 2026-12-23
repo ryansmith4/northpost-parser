@@ -1041,6 +1041,11 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     /** A unit written as a letter and a number: {@code C70}. */
     private static final Pattern LETTER_AND_NUMBER = Pattern.compile("[A-Z]\\d+");
 
+    /**
+     * {@code 123}, {@code 123A}, {@code 4 - 123}, {@code 123 1 / 2} and {@code 123 / 125}, with a space between tokens.
+     */
+    private static final Pattern ONLY_STREET_NUMBER = Pattern.compile("\\d+[A-Z]?( - \\d+[A-Z]?)?(( \\d+)? / \\d+)?");
+
     /** A number joined to a word: {@code 42MIND}. */
     private static final Pattern NUMBER_JOINED_TO_WORD = Pattern.compile("\\d+(\\p{L}{2,}[\\p{L}\\d]*)");
 
@@ -4407,6 +4412,16 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                         && tokens.get(1).type == CanadianAddressParser.HYPHEN);
     }
 
+    /**
+     * True for a street number, with or without a unit in front, and nothing that would be read as a street:
+     * {@code 123}, {@code 123 1/2}, {@code 4-123}, {@code APT 4 123}. Not {@code 416-555-1234} or {@code 123 APT 4},
+     * whose last part would become the street's name.
+     */
+    private static boolean isOnlyStreetNumber(List<TokenInfo> tokens) {
+        List<TokenInfo> number = isUnitThenNumber(tokens) ? tokens.subList(tokens.size() - 1, tokens.size()) : tokens;
+        return ONLY_STREET_NUMBER.matcher(buildTextOf(number)).matches();
+    }
+
     /** Joins a line that gives only a street number to its street. A unit after the number goes after the street. */
     private LineTokens joinNumberToStreet(List<TokenInfo> number, List<TokenInfo> street) {
         // "4-123", "2ND FLOOR 123" and "UNIT B, 123" end with the number, "123 APT 4" starts with it
@@ -4641,9 +4656,11 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     /**
      * Splits a line with commas that holds more than the region ({@code JOHN SMITH, 123 MAIN ST, APT 4, TORONTO ON M5V
      * 2Y7}) into the lines the same address would have, the region line last. Null when no part before the region is a
-     * street with its number, a unit, a box, a route, general delivery or a company's name.
+     * street with its number, a street number alone ({@code 123, TORONTO ON}), a unit, a box, a route, general delivery
+     * or a company's name.
      *
-     * <p>Other words before the city join it: {@code NORTH YORK, TORONTO ON}.
+     * <p>Other words before the city join it: {@code NORTH YORK, TORONTO ON}. So does a number alone when the line has
+     * a street with its number: {@code 100 KING ST W, 4, TORONTO ON}.
      */
     private List<LineTokens> splitAtCommas(LineTokens line) {
         List<List<TokenInfo>> parts = new ArrayList<>();
@@ -4662,8 +4679,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             List<TokenInfo> next = i + 1 < region ? parts.get(i + 1) : List.of();
             if (!next.isEmpty()
                     && isStreetNumberAlone(part)
+                    && !(isBoxRouteOrGeneralDelivery(next) && isClearlyDeliveryLine(next))
                     && (isNumberedStreetAlone(next) || (!isNumberToken(next, 0) && unitOnlyLine(next) == null))) {
-                // "123, RUE PRINCIPALE" and "123, 102 AVE" are one part
+                // "123, RUE PRINCIPALE" and "123, 102 AVE" are one part, "123, PO BOX 100" is two
                 lines.add(joinNumberToStreet(part, next));
                 i++;
             } else if (!next.isEmpty()
@@ -4679,18 +4697,21 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
         noteLinesBeforeRegion(lines, lines.size());
         List<TokenInfo> street = chooseStreetLine();
+        boolean numberedStreet = street != null && afterStreetNumber(street) >= 0;
         int last = -1;
         boolean delivered = false;
         for (int i = 0; i < lines.size(); i++) {
             List<TokenInfo> part = lines.get(i).tokens;
-            boolean delivery = (part == street && afterStreetNumber(part) >= 0)
+            boolean delivery = (part == street && numberedStreet)
                     || (isBoxRouteOrGeneralDelivery(part) && isClearlyDeliveryLine(part));
             delivered |= delivery;
             if (delivery
                     || unitOnlyLine(part) != null
                     || isBuildingName(part)
                     || part.get(0).text.equals("GENERAL") // no city starts with it: "GENERAL HOSPITAL"
-                    // "4 IEME ETAGE": no city starts with a number, but a number alone may be the unit (issue #97)
+                    // "123, TORONTO ON". Beside a street with its number, a number alone may be the unit (issue #97)
+                    || (!numberedStreet && isOnlyStreetNumber(part))
+                    // "4 IEME ETAGE": no city starts with a number
                     || (part != street
                             && (isNameStartingWithOrdinal(part)
                                     || (afterStreetNumber(part) >= 0 && !isNumberWithoutStreet(part))))) last = i;

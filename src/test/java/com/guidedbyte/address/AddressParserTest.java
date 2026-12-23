@@ -4520,7 +4520,7 @@ class AddressParserTest {
                     "APT A, TORONTO ON M5V 2Y7, CANADA             | TORONTO",
                     "APT A, TORONTO ON M5V 2Y7,                    | TORONTO",
                     "APT A, FLOOR 3 TORONTO ON M5V 2Y7, CANADA     | FLOOR 3 TORONTO",
-                    "APT A, 123, RUE PRINCIPALE TORONTO ON M5V 2Y7 | 123 RUE PRINCIPALE TORONTO"
+                    "APT A, 123, RUE PRINCIPALE TORONTO ON M5V 2Y7 | RUE PRINCIPALE TORONTO"
                 })
         @DisplayName("Known limit: words with no comma between them and the city join it; the unit is still read")
         void shouldKeepRegionWhenNoStreetFollowsLeadingUnitOnSingleLine(String address, String municipality) {
@@ -6474,6 +6474,9 @@ class AddressParserTest {
         void shouldReadNameNextToProvinceAsCity() {
             var c = parser.parseAddress("123 MAIN ST\nACME WIDGETS\nON M5V 2Y7").components();
             assertThat(c.municipality()).isEqualTo("ACME WIDGETS");
+            var street = parser.parseAddress("123, BROADWAY, ON M5V 2Y7").components();
+            assertThat(street.streetNumber()).isEqualTo("123");
+            assertThat(street.municipality()).isEqualTo("BROADWAY");
         }
     }
 
