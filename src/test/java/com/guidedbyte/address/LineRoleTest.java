@@ -396,10 +396,14 @@ class LineRoleTest {
                 "4-123, TORONTO ON M5V 2Y7 | | | 4 | 123 | | | | TORONTO",
                 "APT 4 123, TORONTO ON M5V 2Y7 | | | 4 | 123 | | | | TORONTO",
                 "APT 4, 123, TORONTO ON M5V 2Y7 | | | 4 | 123 | | | | TORONTO",
+                "APT 4 5-123, TORONTO ON M5V 2Y7 | | | 4 | 5-123 | | | | TORONTO",
+                "4-123 1/2, TORONTO ON M5V 2Y7 | | | 4 | 123 1/2 | | | | TORONTO",
+                "4 FLOOR, 123, TORONTO ON M5V 2Y7 | | | 4 | 123 | | | | TORONTO",
                 "APT 4, TORONTO ON M5V 2Y7 | | | 4 | | | | | TORONTO",
                 "JOHN SMITH, 123, TORONTO ON M5V 2Y7 | JOHN SMITH | | | 123 | | | | TORONTO",
                 "JOHN SMITH / 123, TORONTO ON M5V 2Y7 | JOHN SMITH | | | 123 | | | | TORONTO",
                 "ACME WIDGETS LTD, 123, TORONTO ON M5V 2Y7 | ACME WIDGETS LTD | | | 123 | | | | TORONTO",
+                "1234567 ONTARIO INC, 123, TORONTO ON M5V 2Y7 | 1234567 ONTARIO INC | | | 123 | | | | TORONTO",
                 // The street without its number may stand in another part, before or after
                 "MAIN ST, 123, TORONTO ON M5V 2Y7 | | | | 123 | MAIN | ST | | TORONTO",
                 "RUE PRINCIPALE, 123, MONTRÉAL QC H2X 1Y4 | | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
@@ -445,6 +449,11 @@ class LineRoleTest {
                 "JOHN SMITH, APT 4, TORONTO ON M5V 2Y7",
                 "JOHN SMITH, 416-555-1234, TORONTO ON M5V 2Y7",
                 "JOHN SMITH, 123 APT 4, TORONTO ON M5V 2Y7",
+                "JOHN SMITH, 4-123A, TORONTO ON M5V 2Y7",
+                "JOHN SMITH, 4A-123, TORONTO ON M5V 2Y7",
+                "JOHN SMITH, 123 11/2, TORONTO ON M5V 2Y7",
+                "JOHN SMITH, APT 4 5-123A, TORONTO ON M5V 2Y7",
+                "JOHN SMITH, SUITE 200-4-123, TORONTO ON M5V 2Y7",
                 "TORONTO ON M5V 2Y7",
                 "123 TORONTO ON M5V 2Y7"
             })
@@ -476,7 +485,8 @@ class LineRoleTest {
                 "JOHN SMITH, GD STN A, TORONTO ON M5V 2Y7         | JOHN SMITH       |     |     |   | GENERAL_DELIVERY",
                 "JOHN SMITH, 123, PO BOX 100, TORONTO ON M5V 2Y7  | JOHN SMITH       | 123 | 100 |   | POSTAL_BOX",
                 "JOHN SMITH, 123, RR 2, TORONTO ON M5V 2Y7        | JOHN SMITH       | 123 |     | 2 | RURAL_ROUTE",
-                "JOHN SMITH, 123, GD, TORONTO ON M5V 2Y7          | JOHN SMITH       | 123 |     |   | GENERAL_DELIVERY"
+                "JOHN SMITH, 123, GD, TORONTO ON M5V 2Y7          | JOHN SMITH       | 123 |     |   | GENERAL_DELIVERY",
+                "1234567 ONTARIO INC, 123, PO BOX 100, TORONTO ON M5V 2Y7 | 1234567 ONTARIO INC | 123 | 100 | | POSTAL_BOX"
             })
     @DisplayName("On one line, a box, a route or general delivery after a name or a number is read as on its own line")
     void shouldReadBoxAfterNameOnOneLine(

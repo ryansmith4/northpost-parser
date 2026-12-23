@@ -1043,8 +1043,10 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     /**
      * {@code 123}, {@code 123A}, {@code 4 - 123}, {@code 123 1 / 2} and {@code 123 / 125}, with a space between tokens.
+     * Not {@code 4 - 123A}, which is read as number 4 on a street named 123A.
      */
-    private static final Pattern ONLY_STREET_NUMBER = Pattern.compile("\\d+[A-Z]?( - \\d+[A-Z]?)?(( \\d+)? / \\d+)?");
+    private static final Pattern ONLY_STREET_NUMBER =
+            Pattern.compile("\\d+[A-Z]|\\d+( - \\d+)?( / \\d+| [1-7] / [2348])?");
 
     /** A number joined to a word: {@code 42MIND}. */
     private static final Pattern NUMBER_JOINED_TO_WORD = Pattern.compile("\\d+(\\p{L}{2,}[\\p{L}\\d]*)");
@@ -4414,12 +4416,17 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     /**
      * True for a street number, with or without a unit in front, and nothing that would be read as a street:
-     * {@code 123}, {@code 123 1/2}, {@code 4-123}, {@code APT 4 123}. Not {@code 416-555-1234} or {@code 123 APT 4},
+     * {@code 123}, {@code 123 1/2}, {@code 4-123}, {@code APT 4 5-123}. Not {@code 416-555-1234} or {@code 123 APT 4},
      * whose last part would become the street's name.
      */
     private static boolean isOnlyStreetNumber(List<TokenInfo> tokens) {
-        List<TokenInfo> number = isUnitThenNumber(tokens) ? tokens.subList(tokens.size() - 1, tokens.size()) : tokens;
-        return ONLY_STREET_NUMBER.matcher(buildTextOf(number)).matches();
+        return IntStream.range(0, tokens.size())
+                .filter(i -> i == 0
+                        || (tokens.get(i - 1).type != CanadianAddressParser.HYPHEN
+                                && unitOnlyLine(tokens.subList(0, i)) != null))
+                .anyMatch(i -> ONLY_STREET_NUMBER
+                        .matcher(buildTextOf(tokens.subList(i, tokens.size())))
+                        .matches());
     }
 
     /**
