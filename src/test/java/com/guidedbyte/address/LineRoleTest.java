@@ -454,6 +454,7 @@ class LineRoleTest {
                 "JOHN SMITH, 123 11/2, TORONTO ON M5V 2Y7",
                 "JOHN SMITH, APT 4 5-123A, TORONTO ON M5V 2Y7",
                 "JOHN SMITH, SUITE 200-4-123, TORONTO ON M5V 2Y7",
+                "JOHN SMITH, APT 4- 123, TORONTO ON M5V 2Y7",
                 "TORONTO ON M5V 2Y7",
                 "123 TORONTO ON M5V 2Y7"
             })
