@@ -6629,4 +6629,50 @@ class AddressParserTest {
             assertThat(c.addressee()).isEmpty();
         }
     }
+
+    /**
+     * The table of addresses in issue #99, with the street, unit and name lines written as they are there. The issue
+     * gives a city for the last one only, so the others have one added here.
+     */
+    @Nested
+    @DisplayName("The addresses in the table of issue #99")
+    class IssueTableTests {
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "24 HOUR PET CENTRE / APT 394 QUEEN ST / TORONTO ON M5V 2Y7 | 24 HOUR PET CENTRE | | 394 | QUEEN | ST | | TORONTO",
+                    "100 KING ST W / SUITE 3400 FIRST CANADIAN PLACE / TORONTO ON M5X 1A1 | | 3400 | 100 | KING | ST | W | TORONTO",
+                    "9123-4567 QUÉBEC INC / 123 RUE PRINCIPALE / APP 4B / MONTRÉAL QC H2X 1Y4 | 9123-4567 QUÉBEC INC | 4B | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "PH 7 SALON / 965 DES RIVIERES RTE / VAL-DES-MONTS QC J8N 1A1 | PH 7 SALON | | 965 | DES RIVIERES | RTE | | VAL-DES-MONTS",
+                    "1236-1238 QUEEN PL N / RM 710D / TORONTO ON M5V 2Y7 | | 710D | 1236-1238 | QUEEN | PL | N | TORONTO",
+                    "2200 KINGSWAY / APT 3 BSMT / VANCOUVER BC V5N 2T7 | | 3 | 2200 | KINGSWAY | | | VANCOUVER",
+                    "JOHN SMITH, 123 MAIN ST, TORONTO ON M5V 2Y7 | JOHN SMITH | | 123 | MAIN | ST | | TORONTO"
+                })
+        @DisplayName("Each gives the result in the issue's last column")
+        void shouldReadTheIssueTable(
+                String address,
+                String addressee,
+                String unit,
+                String number,
+                String name,
+                String type,
+                String direction,
+                String municipality) {
+            var c = parser.parseAddress(address.replace(" / ", "\n")).components();
+
+            assertThat(c.addressee()).isEqualTo(orEmpty(addressee));
+            assertThat(c.unitNumber()).isEqualTo(orEmpty(unit));
+            assertThat(c.streetNumber()).isEqualTo(number);
+            assertThat(c.streetName()).isEqualTo(name);
+            assertThat(c.streetType()).isEqualTo(orEmpty(type));
+            assertThat(c.streetDirection()).isEqualTo(orEmpty(direction));
+            assertThat(c.municipality()).isEqualTo(municipality);
+        }
+
+        private static String orEmpty(String value) {
+            return value == null ? "" : value;
+        }
+    }
 }
