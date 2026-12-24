@@ -169,6 +169,8 @@ A street type follows the second number and the street ends there: nothing comes
 - `10123 - 99 ST NW UNIT BSMT`
 - `10123 - 99 ST NW 2ND FLOOR`
 
+The type may be written against the number: `10123 - 99ST NW` is read the same way. See [street-words.md](street-words.md#a-type-joined-to-its-number).
+
 The type must be one that the register's numbered streets have after their name (`NUMBERED_STREET_TYPES`): `ST`, `STREET`, `AVE`, `AVENUE`, `AV`, `RD`, `ROAD`, `LINE`, `SIDERD`, `SIDEROAD`, `CONC`, `BLVD`, `CRES`, `DR`, `DRIVE`. The register's numbered streets of these types hold 880,000 of the 952,000 addresses on a street named by a number.
 
 - Any other type word keeps Canada Post's reading, because it is often a street's name: `7-9 FRONT O`, `5-123 ESPLANADE`, `5-123 RANG NORD`.

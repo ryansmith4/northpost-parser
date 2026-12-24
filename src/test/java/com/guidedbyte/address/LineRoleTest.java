@@ -58,10 +58,12 @@ class LineRoleTest {
                 "JOHN SMITH / 49 HIDDEN RIVER ONE NW / PO BOX 100 / EDMONTON AB T2P 1J9 | JOHN SMITH | | | 49 | HIDDEN RIVER ONE | | NW",
                 "JOHN SMITH / 123 LOT 4 MAPLE / PO BOX 100 / TORONTO ON M5V 2Y7 | JOHN SMITH | | | 123 | LOT 4 MAPLE | |",
                 "JOHN SMITH / 123 4 BIG MAPLE / PO BOX 100 / TORONTO ON M5V 2Y7 | JOHN SMITH | | | 123 | 4 BIG MAPLE | |",
-                "JOHN SMITH / 113ST NW / PO BOX 100 / EDMONTON AB T2P 1J9 | JOHN SMITH | | | 113ST | NW | |",
+                "JOHN SMITH / 113ST NW / PO BOX 100 / EDMONTON AB T2P 1J9 | JOHN SMITH | | | 113 | ST | | NW",
+                "JOHN SMITH / 22ND NW / PO BOX 100 / EDMONTON AB T2P 1J9 | JOHN SMITH | | | 22ND | NW | |",
                 "JOHN SMITH / 123 5 6 ROOM / PO BOX 100 / TORONTO ON M5V 2Y7 | JOHN SMITH | | | 123 | 5 6 ROOM | |",
                 "JOHN SMITH / 5TH LINE MILTON / PO BOX 100 / TORONTO ON M5V 2Y7 | JOHN SMITH | | | 5TH | ? | ? |",
-                "JOHN SMITH / 46AVE / PO BOX 100 / CALGARY AB T6L 3B7 | JOHN SMITH | | | 46AVE | | |",
+                "JOHN SMITH / 46AVE / PO BOX 100 / CALGARY AB T6L 3B7 | JOHN SMITH | | | 46 | AVE | |",
+                "JOHN SMITH / 46BLVD / PO BOX 100 / CALGARY AB T6L 3B7 | JOHN SMITH | | | 46BLVD | | |",
                 "JOHN SMITH / 3M / PO BOX 100 / TORONTO ON M5V 2Y7 | JOHN SMITH | | | 3M | | |",
                 "JOHN SMITH / CP HOTELS / 3M CANADA / TORONTO ON M5V 2Y7 | JOHN SMITH | | | 3M | CANADA | |",
                 "KINGSWAY / PARKWAY / PO BOX 100 / TORONTO ON M5V 2Y7 | KINGSWAY | | | | PARKWAY | |",
@@ -542,7 +544,7 @@ class LineRoleTest {
     @ValueSource(
             strings = {
                 "123 BROADWAY, 4, TORONTO ON M5V 2Y7 | | | | 123 | BROADWAY | | | 4 TORONTO",
-                "10123 99ST, 200, EDMONTON, AB T5J 0H1 | | | | 10123 | ? | | | ?",
+                "10123 99ST, 200, EDMONTON, AB T5J 0H1 | | | | 10123 | 99 | ST | | 200 EDMONTON",
                 // The number after a unit word is the street's
                 "APT 394 QUEEN ST, 4, TORONTO ON M5V 2Y7 | | | | 394 | QUEEN | ST | | 4 TORONTO",
                 "UNIT 300 THE QUEENSWAY, 4, TORONTO ON M5V 2Y7 | | | | 300 | THE QUEENSWAY | | | 4 TORONTO",

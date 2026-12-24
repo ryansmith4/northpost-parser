@@ -135,6 +135,8 @@ Compound identifiers:             GD STN MAIN
 
 **Two numbers with a hyphen** are a unit and a street number, as Canada Post writes them (`5-456 ELM AVE` is unit 5 at 456). When the address also gives a unit with a unit word, that unit is kept and the street number holds both numbers: `1236-1238 QUEEN PL N` with `RM 710D` returns unit `710D` and street number `1236-1238`. So `streetNumber()` can contain a hyphen. People also write a hyphen between a street number and a numbered street, which Canada Post's format does not allow (`10123 - 99 ST NW`). That is read as number 10123 on 99 ST NW when the words, the numbers, the province or a unit word settle it, and as unit and street number otherwise; `10123 99 ST NW`, with a space and no hyphen, is never in doubt. The full rules for units and hyphens, and the forms the parser is known to get wrong, are in [docs/units-and-hyphen-pairs.md](docs/units-and-hyphen-pairs.md).
 
+**A street type written against its number** is read as the type: `10123 99ST` returns street name `99` and type `ST`, the same as `10123 99 ST`. `21ST` can also be the ordinal, so the province decides: name `21` and type `ST` in Alberta, name `21ST` and no type in Ontario. If you store street names or match on them, compare the name and the type together. The full rules are in [docs/street-words.md](docs/street-words.md#a-type-joined-to-its-number).
+
 ## Architecture
 
 ```

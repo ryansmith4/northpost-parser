@@ -7,7 +7,9 @@ import com.guidedbyte.address.model.AddressComponents.AddressType;
 import com.guidedbyte.address.model.AddressComponents.ParsingMode;
 import com.guidedbyte.address.model.NormalizationStrategy;
 import com.guidedbyte.address.service.AddressParserService;
+import com.guidedbyte.address.service.AddressParserService.ParsingStrategy;
 import java.util.List;
+import java.util.Random;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -6233,6 +6235,441 @@ class AddressParserTest {
         assertThat(c.streetName()).as("name, %s", address).isEqualTo(name);
         assertThat(c.streetType()).as("type, %s", address).isEqualTo(type == null ? "" : type);
         assertThat(c.streetDirection()).as("direction, %s", address).isEqualTo(direction == null ? "" : direction);
+    }
+
+    @Nested
+    @DisplayName("Street Type Joined To Its Number, And A Street Named By A Number Alone")
+    class JoinedStreetTypeTests {
+
+        private static final List<String> LAYOUTS = List.of(
+                "%s, EDMONTON AB T5J 0H1",
+                "%s, EDMONTON, AB T5J 0H1",
+                "%s\nEDMONTON AB T5J 0H1",
+                "JOHN SMITH, %s, EDMONTON AB T5J 0H1",
+                "JOHN SMITH\n%s, EDMONTON AB T5J 0H1",
+                "JOHN SMITH\n%s\nEDMONTON\nAB\nT5J 0H1");
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "10123 99ST         | 99  | ST     |    |",
+                    "10123 99st         | 99  | ST     |    |",
+                    "10123 99St.        | 99  | ST     |    |",
+                    "10123 99AVE        | 99  | AVE    |    |",
+                    "10123 99AV         | 99  | AV     |    |",
+                    "10123 99AVENUE     | 99  | AVENUE |    |",
+                    "10123 99STREET     | 99  | STREET |    |",
+                    "10123 99ST NW      | 99  | ST     | NW |",
+                    "10123 99ST N.W.    | 99  | ST     | N.W. |",
+                    "10123 99AVE SW     | 99  | AVE    | SW |",
+                    // The street's number may have a letter
+                    "10123 99AST        | 99A | ST     |    |",
+                    "10123 99ASTREET    | 99A | STREET |    |",
+                    "10123 99AAVE NW    | 99A | AVE    | NW |",
+                    // A hyphen before the street, and a comma
+                    "10123 - 99ST       | 99  | ST     |    |",
+                    "10123-99ST         | 99  | ST     |    |",
+                    "10123, 99ST        | 99  | ST     |    |",
+                    // A unit in front or after
+                    "APT 4, 10123 99ST  | 99  | ST     |    | 4",
+                    "APT 4 10123 99ST   | 99  | ST     |    | 4",
+                    "4-10123 99ST       | 99  | ST     |    | 4",
+                    "10123 99ST APT 4   | 99  | ST     |    | 4",
+                    "10123 99ST, APT 4  | 99  | ST     |    | 4",
+                    "10123 99ST - APT 4 | 99  | ST     |    | 4",
+                    "10123 99ST APT BSMT | 99 | ST     |    | BSMT",
+                    "10123 99ST NW #APT4 | 99 | ST     | NW | 4",
+                    // 21 St and 111 St in Alberta
+                    "10123 21ST         | 21  | ST     |    |",
+                    "10123 111ST        | 111 | ST     |    |"
+                })
+        @DisplayName("A type written against the street's number is the type, in every layout")
+        void shouldReadJoinedType(String street, String name, String type, String direction, String unit) {
+            for (String layout : LAYOUTS) {
+                String address = layout.formatted(street);
+                var c = parser.parseAddress(address).components();
+                assertStreet(address, c, "10123", name, type, direction);
+                assertThat(c.unitNumber()).as(address).isEqualTo(unit == null ? "" : unit);
+                assertThat(c.municipality()).as(address).isEqualTo("EDMONTON");
+                assertThat(c.province()).as(address).isEqualTo("AB");
+                assertThat(c.addressee()).as(address).isEqualTo(address.startsWith("JOHN") ? "JOHN SMITH" : "");
+            }
+        }
+
+        @Test
+        @DisplayName("A joined type gives the same result as one written with a space, whatever is around it")
+        void shouldReadJoinedTypeLikeSpacedOne() {
+            List<String> around = List.of(
+                    "%d %s\nEDMONTON AB T5J 0H1",
+                    "%d %s, EDMONTON AB T5J 0H1",
+                    "%d %s, 200, EDMONTON AB T5J 0H1",
+                    "%d %s, MAPLE COURT, EDMONTON AB T5J 0H1",
+                    "%d - %s NW\nEDMONTON AB T5J 0H1",
+                    "%d %s SW UNIT 12\nEDMONTON AB T5J 0H1",
+                    "SUITE 300\n%d %s\nEDMONTON AB T5J 0H1",
+                    "%d %s APT 4 BUZZER 12\nEDMONTON AB T5J 0H1",
+                    "JOHN SMITH\nA308-%d %s\nEDMONTON AB T5J 0H1",
+                    "JOHN SMITH\nC/O JANE DOE\n%d %s\nPO BOX 100\nEDMONTON AB T5J 0H1",
+                    "ACME WIDGETS\n%d %s\nEDMONTON AB T5J 0H1",
+                    "%d\n%s\nEDMONTON AB T5J 0H1");
+            Random random = new Random(143);
+            for (int i = 0; i < 2_000; i++) {
+                String number =
+                        1 + random.nextInt(250) + List.of("", "", "", "A").get(random.nextInt(4));
+                String type = List.of("ST", "AVE", "AV", "STREET", "AVENUE").get(random.nextInt(5));
+                String address = around.get(random.nextInt(around.size()));
+                int civic = 100 + random.nextInt(20_000);
+                var joined = parser.parseAddress(address.formatted(civic, number + type));
+                var spaced = parser.parseAddress(address.formatted(civic, number + " " + type));
+                assertThat(joined.components())
+                        .as(address.formatted(civic, number + type))
+                        .isEqualTo(spaced.components());
+            }
+        }
+
+        @ParameterizedTest(name = "{0}, {1}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // Alberta and the Northwest Territories write a plain number
+                    "21ST    | CALGARY AB          | 21   | ST | ''",
+                    "1ST SW  | CALGARY AB          | 1    | ST | SW",
+                    "21ST    | YELLOWKNIFE NT      | 21   | ST | ''",
+                    // With no province written, the postal code gives it
+                    "21ST    | CALGARY T2P 1J9     | 21   | ST | ''",
+                    "101ST   | SURREY V3T 1A1      | 101  | ST | ''",
+                    "21ST    | TORONTO M5V 2Y7     | 21ST | '' | ''",
+                    // The province written in full
+                    "21ST    | CALGARY ALBERTA     | 21   | ST | ''",
+                    // British Columbia: a plain number from 100 up, or with one of these directions
+                    "101ST   | SURREY BC           | 101  | ST | ''",
+                    "21ST NW | SALMON ARM BC       | 21   | ST | NW",
+                    "21ST SOUTHEAST | SALMON ARM BC | 21  | ST | SOUTHEAST",
+                    "21ST E  | NORTH VANCOUVER BC  | 21ST | '' | E",
+                    // The ordinal everywhere else
+                    "21ST    | TORONTO ON          | 21ST | '' | ''",
+                    "101ST   | TORONTO ON          | 101ST | '' | ''",
+                    "1ST     | TORONTO ON          | 1ST  | '' | ''",
+                    "21ST E  | SASKATOON SK        | 21ST | '' | E",
+                    // 11, 12 and 13 take TH, and so does 99: ST is the type in any province
+                    "11ST    | TORONTO ON          | 11   | ST | ''",
+                    "111ST   | TORONTO ON          | 111  | ST | ''",
+                    "99ST    | TORONTO ON          | 99   | ST | ''",
+                    "22ST    | SASKATOON SK        | 22   | ST | ''",
+                    // No ordinal ends with these: a type in any province
+                    "21AVE   | TORONTO ON          | 21   | AVE | ''",
+                    "21STREET | TORONTO ON         | 21   | STREET | ''",
+                    // RD is an ordinal's ending and not Road
+                    "3RD     | CALGARY AB          | 3RD  | '' | ''",
+                    "22ND    | CALGARY AB          | 22ND | '' | ''",
+                    "24TH    | CALGARY AB          | 24TH | '' | ''"
+                })
+        @DisplayName("21ST is 21 St where the province writes its streets so, and the ordinal elsewhere")
+        void shouldReadOrdinalByProvince(String street, String city, String name, String type, String direction) {
+            for (String address : List.of("123 " + street + ", " + city, "JOHN SMITH\n123 " + street + "\n" + city)) {
+                assertStreet(address, parser.parseAddress(address).components(), "123", name, type, direction);
+            }
+        }
+
+        @Test
+        @DisplayName("With no province and no postal code, 21ST is the ordinal")
+        void shouldKeepOrdinalWithoutProvince() {
+            var c = parser.parseAddress("123 21ST\nCALGARY").components();
+            assertStreet("123 21ST", c, "123", "21ST", "", "");
+            assertThat(c.municipality()).isEqualTo("CALGARY");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "123 21ST AVE          | 21ST    | AVE",
+                    "10123 99ST ST         | 99ST    | ST",
+                    "123 1ST ST            | 1ST     | ST",
+                    "123 21ST STREET       | 21ST    | STREET",
+                    "123 99ST PARK RD      | 99ST PARK | RD",
+                    // An ordinary word in front
+                    "123 OLD 99ST          | OLD 99ST | ''",
+                    // EST is a direction
+                    "123 99EST             | 99EST   | ''"
+                })
+        @DisplayName("With another word of the street after it or in front, the word stays whole")
+        void shouldKeepWordWhole(String street, String name, String type) {
+            for (String layout : List.of("%s, EDMONTON AB", "%s\nEDMONTON AB")) {
+                String address = layout.formatted(street);
+                var c = parser.parseAddress(address).components();
+                assertStreet(address, c, street.substring(0, street.indexOf(' ')), name, type, "");
+                assertThat(c.municipality()).as(address).isEqualTo("EDMONTON");
+            }
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "1ST CHOICE AUTO CENTRE / 100 KING ST W | 1ST CHOICE AUTO CENTRE | '' | ''",
+                    "99ST PIZZA / 100 KING ST W             | 99ST PIZZA             | '' | ''",
+                    "5AVE BAKERY / 100 KING ST W            | 5AVE BAKERY            | '' | ''",
+                    "CLUB 99AVE / 100 KING ST W             | CLUB 99AVE             | '' | ''",
+                    "JOHN SMITH / CLUB 99AVE / 100 KING ST W | JOHN SMITH            | CLUB 99AVE | ''",
+                    "JOHN SMITH / C/O 99AVE / 100 KING ST W | JOHN SMITH             | 99AVE | ''",
+                    "JOHN SMITH / 99ST / 100 KING ST W      | JOHN SMITH             | 99ST | ''",
+                    "3RD FL / 100 KING ST W                 | ''                     | '' | 3",
+                    "21ST FLOOR / 100 KING ST W             | ''                     | '' | 21",
+                    "21ST FLOOR SUITE 9 / 100 KING ST W     | ''                     | '' | 9",
+                    "21ST FLOOR 100 KING ST W               | ''                     | '' | 21",
+                    "APT 99ST / 100 KING ST W               | ''                     | '' | 99ST"
+                })
+        @DisplayName("Names are returned as written, and a floor is a floor, in Alberta too")
+        void shouldKeepNamesAndFloors(String lines, String addressee, String careOf, String unit) {
+            String address = lines.replace(" / ", "\n") + "\nCALGARY AB T2P 1J9";
+            var c = parser.parseAddress(address).components();
+            assertStreet(address, c, "100", "KING", "ST", "W");
+            assertThat(c.addressee()).isEqualTo(addressee);
+            assertThat(c.careOf()).isEqualTo(careOf);
+            assertThat(c.unitNumber()).isEqualTo(unit);
+        }
+
+        @Test
+        @DisplayName("A crossing named on its own line does not replace the street")
+        void shouldNotReadCrossingAsStreet() {
+            String address = "123 MAPLE PARK NW\n99ST AND 100AVE\nEDMONTON AB T5J 0H1";
+            var c = parser.parseAddress(address).components();
+            assertStreet(address, c, "123", "MAPLE", "PARK", "NW");
+            assertThat(c.addressee()).isEqualTo("99ST AND 100AVE");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "1234AV DU PARC / MONTRÉAL QC H2X 1Y4      | 1234   | DU PARC | AV     | ''",
+                    "1234AV DU PARC, MONTRÉAL QC H2X 1Y4       | 1234   | DU PARC | AV     | ''",
+                    "1234AVENUE DU PARC / MONTRÉAL H2X 1Y4     | 1234   | DU PARC | AVENUE | ''",
+                    "4-1234AVE DU PARC / MONTRÉAL QC H2X 1Y4   | 1234   | DU PARC | AVE    | 4",
+                    // Rue St-Denis without its type or hyphen: ST is Saint there
+                    "123ST DENIS / MONTRÉAL QC H2X 1Y4         | 123ST  | DENIS   | ''     | ''",
+                    // Outside Quebec the name comes first, so the word is left whole
+                    "1234AV DU PARC / TORONTO ON M5V 2Y7       | 1234AV | DU PARC | ''     | ''"
+                })
+        @DisplayName("In Quebec an avenue word joined to the street number is the type, with the name after it")
+        void shouldReadFrenchTypeJoinedToStreetNumber(
+                String lines, String number, String name, String type, String unit) {
+            var c = parser.parseAddress(lines.replace(" / ", "\n")).components();
+            assertStreet(lines, c, number, name, type, "");
+            assertThat(c.unitNumber()).isEqualTo(unit);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "123 99A             | 123     | 99A  |",
+                    "123 100             | 123     | 100  |",
+                    "123 4B              | 123     | 4B   |",
+                    "123 2E              | 123     | 2E   |",
+                    "123 3RD             | 123     | 3RD  |",
+                    "123 21ST            | 123     | 21ST |",
+                    "123 - 21ST          | 123     | 21ST |",
+                    "123A 100            | 123A    | 100  |",
+                    "123 1/2 99A         | 123 1/2 | 99A  |",
+                    "4-123 99A           | 123     | 99A  | 4",
+                    "APT 4 123 99A       | 123     | 99A  | 4",
+                    "APT 4, 123 99A      | 123     | 99A  | 4",
+                    "123 99A, APT 4      | 123     | 99A  | 4",
+                    // The type words that are not split: the city is right all the same
+                    "123 99BLVD          | 123     | 99BLVD |",
+                    // A comma between the street number and the ordinal
+                    "123, 21ST           | 123     | 21ST |",
+                    "123, 2E             | 123     | 2E   |",
+                    "123, 21ST, APT 4    | 123     | 21ST | 4",
+                    "123 APT 4, 3RD      | 123     | 3RD  | 4",
+                    "APT 4, 123, 3RD     | 123     | 3RD  | 4"
+                })
+        @DisplayName("A street number and one more number are the street when a comma comes before the city")
+        void shouldReadNumberAsStreetName(String street, String number, String name, String unit) {
+            for (String layout : List.of(
+                    "%s, TORONTO ON M5V 2Y7",
+                    "%s, TORONTO, ON M5V 2Y7",
+                    "JOHN SMITH, %s, TORONTO ON M5V 2Y7",
+                    "JOHN SMITH\n%s, TORONTO ON M5V 2Y7")) {
+                String address = layout.formatted(street);
+                var c = parser.parseAddress(address).components();
+                assertStreet(address, c, number, name, "", "");
+                assertThat(c.unitNumber()).as(address).isEqualTo(unit == null ? "" : unit);
+                assertThat(c.municipality()).as(address).isEqualTo("TORONTO");
+                assertThat(c.addressee()).as(address).isEqualTo(address.startsWith("JOHN") ? "JOHN SMITH" : "");
+            }
+        }
+
+        @Test
+        @DisplayName("A street number on the line above an ordinal is its street number")
+        void shouldReadNumberAboveOrdinal() {
+            for (String below : List.of("", "PO BOX 100\n", "ACME WIDGETS\n", "APT 4\n")) {
+                String address = "JOHN SMITH\n123\n21ST\n" + below + "TORONTO ON M5V 2Y7";
+                var c = parser.parseAddress(address).components();
+                assertStreet(address, c, "123", "21ST", "", "");
+                assertThat(c.municipality()).as(address).isEqualTo("TORONTO");
+            }
+        }
+
+        @Test
+        @DisplayName("A city with a street word in its name is not the type of the numbered street before it")
+        void shouldReadNumberAsStreetBeforeCityWithStreetWord() {
+            for (String address : List.of(
+                    "123 21ST, BARRYS BAY ON K0J 1B0",
+                    "123 21ST, BARRYS BAY, ON K0J 1B0",
+                    "JOHN SMITH, 123 21ST, BARRYS BAY, ON, K0J 1B0",
+                    "123, 21ST, BARRYS BAY ON K0J 1B0",
+                    "JOHN SMITH\n123\n21ST\nBARRYS BAY ON K0J 1B0")) {
+                var c = parser.parseAddress(address).components();
+                assertStreet(address, c, "123", "21ST", "", "");
+                assertThat(c.municipality()).as(address).isEqualTo("BARRYS BAY");
+            }
+        }
+
+        @Test
+        @DisplayName("An ordinal is not a street of its own before its type, or beside another street")
+        void shouldNotReadOrdinalAsStreetBesideTypeOrStreet() {
+            String type = "123, 28TH, AVENUE, MONTRÉAL QC H2X 1Y4";
+            assertStreet(type, parser.parseAddress(type).components(), "123", "28TH", "AVENUE", "");
+            String above = "123\n21ST\nMAIN ST\nTORONTO ON M5V 2Y7";
+            assertThat(parser.parseAddress(above).components().streetName()).isEqualTo("MAIN");
+            for (String floor :
+                    List.of("1ST FL N\n3RD\nTORONTO ON M5V 2Y7", "20TH FLOOR 2200\n3RD\nTORONTO ON M5V 2Y7")) {
+                assertThat(parser.parseAddress(floor).components().streetNumber())
+                        .as(floor)
+                        .isEqualTo("3RD");
+            }
+            String beside = "100 KING ST W\n4\n2E\nTORONTO ON M5V 2Y7";
+            var c = parser.parseAddress(beside).components();
+            assertThat(c.streetName()).isEqualTo("KING");
+            assertThat(c.streetDirection()).isEqualTo("W");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "100 KING ST W, 4 5B, TORONTO ON M5V 2Y7                | 100 | KING   | ST   | W",
+                    "JOHN SMITH / 100 KING ST W / 5B 323, TORONTO ON M5V 2Y7 | 100 | KING  | ST   | W",
+                    "100 KING ST W / 13MP 302, TORONTO ON M5V 2Y7           | 100 | KING   | ST   | W",
+                    "THE WEST MALL, 555 208, TORONTO ON M5V 2Y7              | ''  | THE WEST | MALL | ''"
+                })
+        @DisplayName("Beside a street, a number and a number are not the street")
+        void shouldNotReadTwoNumbersBesideStreet(
+                String lines, String number, String name, String type, String direction) {
+            var c = parser.parseAddress(lines.replace(" / ", "\n")).components();
+            assertStreet(lines, c, number, name, type, direction);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "JOHN SMITH / 10123 99ST, EDMONTON AB T5J 0H1 | true",
+                    "JOHN SMITH / 10123 99A, EDMONTON AB T5J 0H1  | true",
+                    "JOHN SMITH / 123 100, EDMONTON AB T5J 0H1    | true",
+                    "JOHN SMITH / 123, EDMONTON AB T5J 0H1        | false",
+                    "JOHN SMITH / 4-123A, EDMONTON AB T5J 0H1     | false",
+                    "JOHN SMITH / 416-555-1234, EDMONTON AB T5J 0H1 | false",
+                    "JOHN SMITH / EDMONTON AB T5J 0H1             | false"
+                })
+        @DisplayName("Strict parsing accepts these streets, and still rejects an address with no street")
+        void shouldAcceptOnlyStreetsInStrictParsing(String lines, boolean accepted) {
+            assertThat(parser.parseAddress(lines.replace(" / ", "\n"), ParsingStrategy.STRICT)
+                            .successful())
+                    .isEqualTo(accepted);
+        }
+
+        @Test
+        @DisplayName("Known limit: in British Columbia, 21ST with no other sign is the ordinal")
+        void shouldKeepOrdinalBelowHundredInBritishColumbia() {
+            String address = "123 21ST, VERNON BC V1T 1A1";
+            assertStreet(address, parser.parseAddress(address).components(), "123", "21ST", "", "");
+        }
+
+        @Test
+        @DisplayName("Known limit: 21ST is the ordinal when the postal code is alone on the line above the city")
+        void shouldKeepOrdinalWithPostalCodeAboveCity() {
+            String address = "123 21ST\nT2P 1J9\nCALGARY";
+            var c = parser.parseAddress(address).components();
+            assertStreet(address, c, "123", "21ST", "", "");
+            assertThat(c.province()).isEqualTo("AB");
+        }
+
+        @Test
+        @DisplayName("Known limit: a numbered street with no street number gives its number as the street number")
+        void shouldReadNumberedStreetWithoutStreetNumber() {
+            for (String street : List.of("99ST", "99 ST")) {
+                String box = street + "\nPO BOX 100\nEDMONTON AB T5J 0H1";
+                var c = parser.parseAddress(box).components();
+                assertStreet(box, c, "99", "ST", "", "");
+                assertThat(c.postalBoxNumber()).isEqualTo("100");
+                String alone = "JOHN SMITH\n" + street + "\nEDMONTON AB T5J 0H1";
+                assertThat(parser.parseAddress(alone, ParsingStrategy.STRICT).successful())
+                        .as(alone)
+                        .isTrue();
+            }
+        }
+
+        @Test
+        @DisplayName("Known limit: a street number joined to ST, with a comma before a French street, loses the street")
+        void shouldLoseFrenchStreetAfterNumberJoinedToSt() {
+            for (String number : List.of("123ST", "123 ST")) {
+                String address = number + ", RUE PRINCIPALE, MONTRÉAL QC H2X 1Y4";
+                var c = parser.parseAddress(address).components();
+                assertStreet(address, c, "123", "ST", "", "");
+                assertThat(c.municipality()).isEqualTo("RUE PRINCIPALE MONTRÉAL");
+            }
+        }
+
+        @Test
+        @DisplayName("Known limit: in Quebec, a name that starts with a joined avenue word is lost beside the street")
+        void shouldLoseNameStartingWithJoinedAvenueWordInQuebec() {
+            String address = "5AVE BAKERY\n100 RUE PRINCIPALE\nMONTRÉAL QC H2X 1Y4";
+            var c = parser.parseAddress(address).components();
+            assertStreet(address, c, "100", "PRINCIPALE", "RUE", "");
+            assertThat(c.addressee()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("Known limit: two numbers and a comma before a French street stay in the number and the name")
+        void shouldKeepTwoNumbersBeforeFrenchStreet() {
+            assertStreetName("123 4B, RUE PRINCIPALE, MONTRÉAL QC H2X 1Y4", "123", "4B RUE PRINCIPALE");
+            assertStreetName("123 125, RUE PRINCIPALE, MONTRÉAL QC H2X 1Y4", "123", "125 RUE PRINCIPALE");
+            // French writes 1250 with a space (#145)
+            assertStreetName("1 250, RUE PRINCIPALE, MONTRÉAL QC H2X 1Y4", "1", "250 RUE PRINCIPALE");
+            assertStreetName("1 250 RUE PRINCIPALE, MONTRÉAL QC H2X 1Y4", "1", "250 RUE PRINCIPALE");
+        }
+
+        @Test
+        @DisplayName("Known limit: a hyphen before a number with a letter, and a comma before the city, is not read")
+        void shouldNotReadHyphenBeforeNumberWithLetter() {
+            var c = parser.parseAddress("10123 - 99A, EDMONTON AB T5J 0H1").components();
+            assertThat(c.streetNumber()).isEmpty();
+            assertThat(c.municipality()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("Known limit: a direction or BASEMENT between commas after the street joins the city (#144)")
+        void shouldJoinDirectionAfterCommaToCity() {
+            for (String street : List.of("10123 99ST", "10123 99 ST")) {
+                for (String word : List.of("NW", "BASEMENT")) {
+                    String address = street + ", " + word + ", EDMONTON AB T5J 0H1";
+                    var c = parser.parseAddress(address).components();
+                    assertStreet(address, c, "10123", "99", "ST", "");
+                    assertThat(c.municipality()).isEqualTo(word + " EDMONTON");
+                }
+            }
+        }
+
+        private void assertStreetName(String address, String number, String name) {
+            var c = parser.parseAddress(address).components();
+            assertThat(c.streetNumber()).as(address).isEqualTo(number);
+            assertThat(c.streetName()).as(address).isEqualTo(name);
+        }
     }
 
     @Nested

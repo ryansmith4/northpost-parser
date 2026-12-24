@@ -41,6 +41,40 @@ From Canada Post's French list: `PROM`, `PASS`, `ESPL`, `CDS`, `PLAT`, `CUL-DE-S
 - **`CARREFOUR` also starts the names of shopping centres,** so beside a PO box a line such as `CARREFOUR LAVAL` stays a name.
 - **After nothing but linking words, a French type word is part of the name,** as it already was after `LA`: `123 DU CARREFOUR` is rue du Carrefour written without its type (20 real addresses), and `123 DU PARC` is rue du Parc (106 more, with `PARC`, `PONT`, `JARDIN` and others). After another French type, `CARREFOUR` and `ROND-POINT` are the name: `123 RUE CARREFOUR` keeps type `RUE`. A type English shares counts only in Quebec: `123 DU BOULEVARD` in Ontario keeps type `BOULEVARD`.
 
+## A type joined to its number
+
+People write `10123 99ST` for `10123 99 ST`. The parser takes the type off the number before it reads anything else (`splitJoinedTypes`), so both forms give the same result in every layout: number 10123, name `99`, type `ST`.
+
+- **The words.** `ST`, `STREET`, `AVE`, `AV` and `AVENUE`, in capitals or not. The number may have a letter: `99AST` is 99A St. No other type is taken off. After a street number, 1.9 million real addresses have `AVE` joined 216 times, `STREET` 31, `AVENUE` 14, `AV` 8, `RUE` 3, `HIGHWAY` 2, and `CRES`, `SIDEROAD` and `RANG` once each; `BLVD` never. `ST` is joined 411 times to a number that cannot be an ordinal, such as 99.
+- **The street must end there,** but for a direction and a unit: `99ST NW`, `99ST APT 4`. With another word after it the word stays whole: `21ST AVE`, `99ST ST`, `21ST FLOOR`, `99ST PIZZA`. So it does after an ordinary word: `CLUB 99AVE`.
+- **In Quebec a name may follow an avenue word,** because French puts the type first: `1234AV DU PARC` is number 1234 on avenue du Parc. Elsewhere it stays whole.
+- **`RD` is an ordinal's ending and not Road.** `123 3RD` gives name `3RD`. Of 10 real addresses written like it, none was found on a Road.
+- **A name is returned as it was written:** `99ST` on the addressee or care-of line stays `99ST`.
+
+### 21 St or 21st
+
+`ST` after a number that ends in 1, but not in 11, can be the type or the end of the ordinal. `99ST` and `111ST` can only be the type. Which one it is follows from how the province writes its streets:
+
+| Province | `123 21ST` is | Because |
+|---|---|---|
+| Alberta, Northwest Territories | 21 St | they write a plain number |
+| British Columbia, from 100 up, or with `NW`, `NE`, `SW` or `SE` after it | 21 St | `101 ST` in Surrey, `21 ST NW` in Salmon Arm |
+| British Columbia otherwise | the ordinal | both ways are common there |
+| any other, or none known | the ordinal | they write `21ST ST` |
+
+The province is the one on the city line, or the one the postal code gives. This writes the name as the register does for 98% of its 40,578 addresses on such streets, and for all 51 real addresses that could be checked. 47 of the 51 are in Alberta and 3 in British Columbia, so the rule for British Columbia rests mostly on the register.
+
+### Known limits of joined types
+
+The tests are in the nested class "Street Type Joined To Its Number, And A Street Named By A Number Alone" of `AddressParserTest`.
+
+- **In British Columbia, a number below 100 with none of those directions is read as the ordinal:** `123 21ST` in Vernon gives name `21ST` and no type. The register has 570 such addresses with a plain number from 20 to 99 and 775 with the ordinal. A list of cities could settle them (#142).
+- **The ordinal is also read when the postal code gives the province from a line of its own above the city** (`123 21ST` / `T2P 1J9` / `CALGARY`), because it is not joined to the city line.
+- **With no street number, the street's own number is taken for it.** `99ST` above `PO BOX 100` gives number 99 and name `ST`, as `99 ST` does, and strict parsing accepts it. 10 real addresses hold a joined type and no street number.
+- **A number joined to `ST`, then a comma and a French street:** `123ST, RUE PRINCIPALE, MONTRÉAL QC` gives name `ST` and the city `RUE PRINCIPALE MONTRÉAL`. No real address is written like this.
+- **In Quebec, a name that starts with a joined avenue word is lost beside the street:** `5AVE BAKERY` above `100 RUE PRINCIPALE`. None of 816,655 real names starts that way.
+- **A direction between commas joins the city** (#144): `10123 99ST, NW, EDMONTON AB` gives city `NW EDMONTON`, as `10123 99 ST, NW, EDMONTON AB` does.
+
 ## Province names
 
 Canada Post's six French province names that differ from the English ones are read as the province: `COLOMBIE-BRITANNIQUE`, `NOUVEAU-BRUNSWICK`, `TERRE-NEUVE-ET-LABRADOR`, `TERRITOIRES DU NORD-OUEST`, `NOUVELLE-ÉCOSSE`, `ÎLE-DU-PRINCE-ÉDOUARD`. Each is read with hyphens or spaces, and with or without its accents: `HALIFAX NOUVELLE ECOSSE` gives municipality `HALIFAX` and province `NS`.
