@@ -7,6 +7,7 @@ import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -1048,6 +1049,28 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     private static final Pattern ONLY_STREET_NUMBER =
             Pattern.compile("\\d+[A-Z]|\\d+( - \\d+)?( / \\d+| [1-7] / [2348])?");
 
+    /**
+     * A street number and then the number that is the street's name, with a space between tokens: {@code 123 100},
+     * {@code 10123 99A}, {@code 4 - 123 99A} and {@code 123 1 / 2 99A}. After a hyphen only an ordinal is the name
+     * ({@code 10123 - 21ST}), because {@code 4 - 123A} can be a unit and a street number.
+     */
+    private static final Pattern NUMBER_THEN_NUMBER =
+            Pattern.compile("(\\d+\\p{L}*|\\d+ - \\d+)( [1-7] / [2348])? \\d+\\p{L}*|\\d+ - \\d+(ST|ND|RD|TH)");
+
+    /**
+     * A street type written against the number in front of it: {@code 99ST}, {@code 99AVE}, {@code 99AST}. The number
+     * may have a letter, as streets do ({@code 99A ST}). {@code 99EST} is not one: {@code EST} is a direction.
+     */
+    private static final Pattern NUMBER_JOINED_TO_TYPE =
+            Pattern.compile("(\\d+(?!EST$)[A-E]?)(STREET|AVENUE|AVE|AV|ST)");
+
+    /** Provinces that write their numbered streets with a plain number: {@code 21 ST} and not {@code 21ST ST}. */
+    private static final Set<String> PROVINCES_WITH_PLAIN_STREET_NUMBERS = Set.of("AB", "NT");
+
+    /** The directions that a numbered street of type {@code ST} in British Columbia has after a plain number. */
+    private static final Set<String> QUADRANTS =
+            Set.of("NW", "NE", "SW", "SE", "NORTHWEST", "NORTHEAST", "SOUTHWEST", "SOUTHEAST");
+
     /** A number joined to a word: {@code 42MIND}. */
     private static final Pattern NUMBER_JOINED_TO_WORD = Pattern.compile("\\d+(\\p{L}{2,}[\\p{L}\\d]*)");
 
@@ -1374,8 +1397,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         // the first part is delivery and the last part is region.
         boolean commaSplit = false;
         int linesWritten = parsedLines.size();
-        parsedLines = joinRegionLines(parsedLines);
-        List<LineTokens> split = splitAtCommas(parsedLines.get(parsedLines.size() - 1));
+        parsedLines = joinRegionLines(splitJoinedTypes(parsedLines));
+        List<LineTokens> split =
+                splitAtCommas(parsedLines.get(parsedLines.size() - 1), parsedLines.subList(0, parsedLines.size() - 1));
         if (split != null) {
             // "JOHN SMITH, 123 MAIN ST, TORONTO ON" is read like the same address on several lines
             parsedLines = new ArrayList<>(parsedLines.subList(0, parsedLines.size() - 1));
@@ -1447,6 +1471,93 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         return finalizeComponents();
     }
 
+    // ---- Street types joined to their number ----
+
+    /**
+     * Takes a street type off the number it is written against, so that {@code 10123 99ST} is read by the same rules as
+     * {@code 10123 99 ST}. The two tokens keep their places in the text, which {@link #wasJoinedType} looks at.
+     */
+    private List<LineTokens> splitJoinedTypes(List<LineTokens> lines) {
+        List<LineTokens> result = new ArrayList<>();
+        for (LineTokens line : lines) {
+            List<TokenInfo> tokens = new ArrayList<>();
+            for (int i = 0; i < line.tokens.size(); i++) {
+                TokenInfo t = line.tokens.get(i);
+                Matcher joined = NUMBER_JOINED_TO_TYPE.matcher(t.text);
+                if (!joined.matches() || !isTypeJoinedToNumber(line, i, joined, lines)) {
+                    tokens.add(t);
+                    continue;
+                }
+                String number = joined.group(1);
+                int type = number.matches("\\d+") ? CanadianAddressParser.NUMBER : CanadianAddressParser.ALPHANUMERIC;
+                int typeStart = t.startIndex + number.length();
+                tokens.add(new TokenInfo(type, number, t.startIndex, typeStart - 1));
+                tokens.add(new TokenInfo(CanadianAddressParser.WORD, joined.group(2), typeStart, t.stopIndex));
+            }
+            result.add(new LineTokens(tokens, buildText(tokens)));
+        }
+        return result;
+    }
+
+    /**
+     * True when the letters after the number at {@code i} are the street's type. The street must end there, but for a
+     * direction and a unit: in {@code 21ST AVE}, {@code 21ST FLOOR} and {@code 99ST PIZZA} the word is whole. So it is
+     * after an ordinary word ({@code CLUB 99AVE}).
+     *
+     * <p>{@code 21ST} can be 21 St or the ordinal. Alberta and the Northwest Territories write such streets with a
+     * plain number. British Columbia does from 100 up and where the street has a direction such as NW, and other
+     * provinces write the ordinal. See docs/street-words.md for the counts.
+     */
+    private boolean isTypeJoinedToNumber(LineTokens line, int i, Matcher joined, List<LineTokens> lines) {
+        List<TokenInfo> tokens = line.tokens;
+        // "A308-123 99ST": a unit joined to the street number is one word too
+        if (i > 0 && isOrdinaryWord(tokens.get(i - 1)) && !hasDigit(tokens.get(i - 1))) return false;
+
+        boolean quadrant = false;
+        int end = i + 1;
+        while (end < tokens.size()
+                && (tokens.get(end).type == CanadianAddressParser.DOT
+                        || tokens.get(end).type == CanadianAddressParser.HYPHEN
+                        || DIRECTIONS.contains(withoutPeriods(tokens.get(end))))) {
+            quadrant |= QUADRANTS.contains(withoutPeriods(tokens.get(end)));
+            end++;
+        }
+        List<TokenInfo> after = tokens.subList(end, tokens.size()).stream()
+                .takeWhile(t -> t.type != CanadianAddressParser.COMMA)
+                .toList();
+        String type = joined.group(2);
+        if (!after.isEmpty()) {
+            if (FLOOR_WORDS.contains(withoutPeriods(after.get(0)))) return false;
+            if (unitOnlyLine(after) == null && startingUnit(after) == null) {
+                // "1234AV DU PARC": in Quebec the name follows the type
+                return AVENUE_WORDS.contains(type) && provinceOf(lines).equals("QC");
+            }
+        }
+
+        String number = joined.group(1);
+        boolean canBeOrdinal = type.equals("ST") && number.matches("(\\d*[^1])?1");
+        if (!canBeOrdinal) return true;
+        String province = provinceOf(lines);
+        return PROVINCES_WITH_PLAIN_STREET_NUMBERS.contains(province)
+                || (province.equals("BC") && (quadrant || number.length() > 2));
+    }
+
+    /** The province of an address whose lines are not joined yet; see {@link #provinceOfRegion}. */
+    private static String provinceOf(List<LineTokens> lines) {
+        AddressComponentVisitor region = new AddressComponentVisitor();
+        List<LineTokens> joined = region.joinRegionLines(lines);
+        region.interpretRegionLine(joined.get(joined.size() - 1));
+        return region.provinceOfRegion();
+    }
+
+    /** True for a type that {@link #splitJoinedTypes} took off the number before it. No other word touches a number. */
+    private static boolean wasJoinedType(List<TokenInfo> tokens, int i) {
+        return i > 0
+                && isNumberToken(tokens, i - 1)
+                && tokens.get(i).type == CanadianAddressParser.WORD
+                && areAdjacent(tokens.get(i - 1), tokens.get(i));
+    }
+
     // ---- Line interpretation methods ----
 
     private void interpretSingleLine(LineTokens line) {
@@ -1503,7 +1614,10 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         return endsWithOneOf(name, BUILDING_NAME_ENDINGS) || endsWithOneOf(name, STREET_OR_BUILDING_WORDS);
     }
 
-    /** The text of a name line, with the hyphen of {@code 7-ELEVEN} and {@code 9123-4567 QUÉBEC INC} as written. */
+    /**
+     * The text of a name line as written: with the hyphen of {@code 7-ELEVEN} and {@code 9123-4567 QUÉBEC INC}, and
+     * with a type joined to its number ({@code 99ST}).
+     */
     private String nameText(List<TokenInfo> tokens) {
         StringBuilder text = new StringBuilder();
         for (int i = 0; i < tokens.size(); i++) {
@@ -1511,7 +1625,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                     && areAdjacent(tokens.get(i - 1), tokens.get(i))
                     && (tokens.get(i).type == CanadianAddressParser.HYPHEN
                             || tokens.get(i - 1).type == CanadianAddressParser.HYPHEN);
-            if (i > 0 && !joined) text.append(' ');
+            if (i > 0 && !joined && !wasJoinedType(tokens, i)) text.append(' ');
             text.append(tokens.get(i).text);
         }
         return text.toString();
@@ -4009,7 +4123,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         // Skip C/O or A/S (3 tokens), collect the rest as the name
         StringBuilder sb = new StringBuilder();
         for (int i = 3; i < tokens.size(); i++) {
-            if (!sb.isEmpty()) sb.append(" ");
+            if (!sb.isEmpty() && !wasJoinedType(tokens, i)) sb.append(" ");
             sb.append(tokens.get(i).text);
         }
         return sb.toString().trim();
@@ -4371,7 +4485,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             boolean quebec = region.province && Set.of("QUEBEC", "QUÉBEC").contains(buildTextOf(last));
             boolean city =
                     comma > 0 && (quebec || canBeCity(regionWords(last).words, List.of(above.subList(0, comma))));
-            if (city && splitAtCommas(joinLines(lines.subList(start - 1, lines.size()))) != null) start--;
+            if (city
+                    && splitAtCommas(joinLines(lines.subList(start - 1, lines.size())), lines.subList(0, start - 1))
+                            != null) start--;
         }
         List<LineTokens> result = new ArrayList<>(lines.subList(0, start));
         result.add(joinLines(lines.subList(start, lines.size())));
@@ -4394,6 +4510,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             if (i + 2 < lines.size() && isStreetNumberAlone(number)) {
                 List<TokenInfo> below = lines.get(i + 1).tokens;
                 joins = isNumberedStreetAlone(below)
+                        || (!otherStreet
+                                && isNumberThenOrdinal(
+                                        number, below, i + 3 < lines.size() ? lines.get(i + 2).tokens : List.of()))
                         || (!otherStreet && isOneStreetNumber(number) && canBeNameLine(below) && readsAsStreet(below));
             }
             result.add(joins ? joinNumberToStreet(number, lines.get(++i).tokens) : lines.get(i));
@@ -4420,13 +4539,26 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * whose last part would become the street's name.
      */
     private static boolean isOnlyStreetNumber(List<TokenInfo> tokens) {
+        return matchesAfterUnit(tokens, ONLY_STREET_NUMBER);
+    }
+
+    /**
+     * True for a street number and then the number that is the street's name, with or without a unit in front:
+     * {@code 10123 99A}, {@code 123 100}, {@code 10123 - 21ST}, {@code APT 4 10123 99A}. Not {@code 416-555-1234} or
+     * {@code 123 1/2}.
+     */
+    private static boolean isNumberThenNumber(List<TokenInfo> tokens) {
+        return matchesAfterUnit(tokens, NUMBER_THEN_NUMBER);
+    }
+
+    /** True when a part that holds more than units matches the pattern, whole or after the unit in front of it. */
+    private static boolean matchesAfterUnit(List<TokenInfo> tokens, Pattern pattern) {
         return unitOnlyLine(tokens) == null
                 && IntStream.range(0, tokens.size())
                         .filter(i -> i == 0
                                 || (tokens.get(i - 1).type != CanadianAddressParser.HYPHEN
                                         && unitOnlyLine(tokens.subList(0, i)) != null))
-                        .anyMatch(i -> ONLY_STREET_NUMBER
-                                .matcher(buildTextOf(tokens.subList(i, tokens.size())))
+                        .anyMatch(i -> pattern.matcher(buildTextOf(tokens.subList(i, tokens.size())))
                                 .matches());
     }
 
@@ -4564,6 +4696,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         // "MAIN ST" is the street when nothing above it is, and after a number on its own
         boolean delivered = above.stream()
                 .anyMatch(l -> isBoxRouteOrGeneralDelivery(l)
+                        || isNumberThenNumber(l)
                         || (afterStreetNumber(l) >= 0 && !isNumberWithoutStreet(l) && !isCompanyName(l)));
         return delivered || !readsAsStreet(words);
     }
@@ -4618,6 +4751,20 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             end++;
         }
         return end == tokens.size() || unitOnlyLine(tokens.subList(end, tokens.size())) != null;
+    }
+
+    /**
+     * True for a street number and then {@code 21ST} or {@code 2E} on its own, a numbered street without its type. Not
+     * when the type is in the part after it, as in {@code 123, 28TH, AVENUE}, and not after a floor ({@code 1ST FL N}).
+     *
+     * @param number a part or line with a street number and no street
+     * @param after the part or line after the ordinal, empty when that is the city
+     */
+    private boolean isNumberThenOrdinal(List<TokenInfo> number, List<TokenInfo> ordinal, List<TokenInfo> after) {
+        return !startsWithOrdinalFloor(number)
+                && ordinal.size() == 1
+                && ORDINAL.matcher(ordinal.get(0).text).matches()
+                && (after.isEmpty() || !looksLikeStreetLine(after));
     }
 
     /**
@@ -4694,10 +4841,13 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * street with its number, a street number alone ({@code 123, TORONTO ON}), a unit, a box, a route, general delivery
      * or a company's name.
      *
-     * <p>Other words before the city join it: {@code NORTH YORK, TORONTO ON}. So does a number alone when the line has
-     * a street with its number: {@code 100 KING ST W, 4, TORONTO ON}.
+     * <p>A street number and a second number are a street too when nothing else in the address is: {@code 10123 99A,
+     * EDMONTON AB}. Other words before the city join it: {@code NORTH YORK, TORONTO ON}. So does a number alone when
+     * the line has a street with its number: {@code 100 KING ST W, 4, TORONTO ON}.
+     *
+     * @param above the lines above this one
      */
-    private List<LineTokens> splitAtCommas(LineTokens line) {
+    private List<LineTokens> splitAtCommas(LineTokens line, List<LineTokens> above) {
         List<List<TokenInfo>> parts = new ArrayList<>();
         int start = 0;
         for (int i = 0; i <= line.tokens.size(); i++) {
@@ -4715,7 +4865,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             if (!next.isEmpty()
                     && (isStreetNumberAlone(part) || isOnlyStreetNumber(part))
                     && !isBoxAfterNumber(next, part, lines)
-                    && (isNumberedStreetAlone(next) || (!isNumberToken(next, 0) && unitOnlyLine(next) == null))) {
+                    && (isNumberedStreetAlone(next)
+                            || isNumberThenOrdinal(part, next, i + 2 < region ? parts.get(i + 2) : List.of())
+                            || (!isNumberToken(next, 0) && unitOnlyLine(next) == null))) {
                 // "123, RUE PRINCIPALE" and "123, 102 AVE" are one part, "123, PO BOX 100" is two
                 lines.add(joinNumberToStreet(part, next));
                 i++;
@@ -4733,6 +4885,10 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         noteLinesBeforeRegion(lines, lines.size());
         List<TokenInfo> street = chooseStreetLine();
         boolean numberGiven = lines.stream().anyMatch(l -> givesNumberAndMore(l.tokens));
+        // Beside a street, "555 208" is something else: "THE WEST MALL, 555 208", "100 KING ST W, 4 5B"
+        boolean streetGiven = Stream.concat(above.stream(), lines.stream())
+                        .anyMatch(l -> givesNumberAndMore(l.tokens) && !isNumberThenNumber(l.tokens))
+                || lines.stream().anyMatch(l -> canBeNameLine(l.tokens) && readsAsStreet(l.tokens));
         int last = -1;
         boolean delivered = false;
         for (int i = 0; i < lines.size(); i++) {
@@ -4746,6 +4902,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                     || part.get(0).text.equals("GENERAL") // no city starts with it: "GENERAL HOSPITAL"
                     // "123, TORONTO ON". Beside a street with its number, a number alone may be the unit (issue #97)
                     || (!numberGiven && isOnlyStreetNumber(part))
+                    // "10123 99A, EDMONTON AB"
+                    || (!streetGiven && isNumberThenNumber(part))
                     // "4 IEME ETAGE": no city starts with a number
                     || (part != street
                             && (isNameStartingWithOrdinal(part)
