@@ -91,7 +91,8 @@ var parser = new AddressParserService();
 // Lenient (default) — extracts whatever is available, always succeeds
 var result = parser.parseAddress("123 MAIN ST");
 
-// Strict — requires a complete mailing address
+// Strict — requires a street, PO box, rural route or general delivery, and a municipality, province and postal code
+// A name is not required: without one, warnings() holds "No addressee"
 var result = parser.parseAddress(address, ParsingStrategy.STRICT);
 
 // Auto — tries strict, falls back to lenient

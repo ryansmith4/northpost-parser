@@ -78,7 +78,7 @@ Java 21 or later is required to build. Whichever JDK runs Gradle also compiles a
 ### Service (`AddressParserService`)
 - Plain Java class — instantiate directly with `new AddressParserService()`
 - Normalizes input to uppercase before parsing
-- `ParsingStrategy` enum: `LENIENT` (always succeeds), `STRICT` (rejects incomplete addresses), `STRICT_THEN_LENIENT` (tries strict, falls back to lenient)
+- `ParsingStrategy` enum: `LENIENT` (always succeeds), `STRICT` (rejects an address with no street, box, route or general delivery, or with no municipality, province or postal code; a missing name is only the warning `No addressee`), `STRICT_THEN_LENIENT` (tries strict, falls back to lenient)
 - Validated against 9.6M+ Statistics Canada ODA addresses with 100% parse success
 
 ### Model (`AddressComponents`)

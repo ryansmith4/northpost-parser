@@ -638,16 +638,16 @@ class AddressParserTest {
 
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"GD", "GD STN A", "GENERAL DELIVERY", "PR", "PR SUCC A", "POSTE RESTANTE"})
-        @DisplayName("With no name line, only the name is missing")
-        void shouldReportOnlyTheMissingName(String line) {
+        @DisplayName("With no name line, strict parsing accepts it and warns that there is no name")
+        void shouldAcceptGeneralDeliveryWithoutName(String line) {
             var strict =
                     parser.parseAddress(line + "\nMONTREAL QC H2X 1Y4", AddressParserService.ParsingStrategy.STRICT);
 
             assertGeneralDeliveryOnly(strict.components());
             assertThat(strict.components().addressee()).isEmpty();
-            assertThat(strict.successful()).isFalse();
-            assertThat(strict.errors())
-                    .containsExactly("Address is not complete for mailing purposes", "Missing addressee");
+            assertThat(strict.successful()).isTrue();
+            assertThat(strict.errors()).isEmpty();
+            assertThat(strict.warnings()).containsExactly("No addressee");
         }
 
         @ParameterizedTest(name = "{0}")
@@ -1429,6 +1429,69 @@ class AddressParserTest {
             assertThat(result.components().isComplete()).isTrue();
         }
 
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(
+                strings = {
+                    "4-123 MAIN ST, TORONTO ON M5V 2Y7",
+                    "4-123 Main St, Toronto, ON, M5V 2Y7",
+                    "123 MAIN ST / TORONTO ON M5V 2Y7",
+                    "123 MAIN ST / APT 4 / TORONTO ON M5V 2Y7",
+                    "123 RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4",
+                    "PO BOX 100 / TORONTO ON M5V 2Y7",
+                    "RR 2 / STONY PLAIN AB T7Z 1X1",
+                    "GD STN A / CALGARY AB T0H 1A0"
+                })
+        @DisplayName("Strict parsing does not require a name, and warns when there is none")
+        void shouldAcceptAddressWithoutName(String lines) {
+            String address = lines.replace(" / ", "\n");
+
+            var strict = parser.parseAddress(address, ParsingStrategy.STRICT);
+            assertThat(strict.successful()).isTrue();
+            assertThat(strict.errors()).isEmpty();
+            assertThat(strict.components().hasAddressee()).isFalse();
+            assertThat(strict.components().isComplete()).isTrue();
+            assertThat(strict.warnings()).containsExactly("No addressee");
+
+            // Not read a second time in lenient mode
+            var auto = parser.parseAddress(address, ParsingStrategy.STRICT_THEN_LENIENT);
+            assertThat(auto.modeUsed()).isEqualTo(ParsingMode.STRICT);
+            assertThat(auto.warnings()).containsExactly("No addressee");
+
+            var named = parser.parseAddress("JOHN SMITH\n" + address, ParsingStrategy.STRICT);
+            assertThat(named.successful()).isTrue();
+            assertThat(named.warnings()).isEmpty();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "APT 4 / TORONTO ON M5V 2Y7         | Missing delivery address",
+                    "ACME WIDGETS / TORONTO ON M5V 2Y7  | Missing delivery address",
+                    "123 MAIN ST / TORONTO ON           | Missing postal code",
+                    "123 MAIN ST / M5V 2Y7              | Missing municipality"
+                })
+        @DisplayName("Strict parsing without a name still rejects an address that lacks another part")
+        void shouldRejectIncompleteAddressWithoutName(String lines, String error) {
+            var strict = parser.parseAddress(lines.replace(" / ", "\n"), ParsingStrategy.STRICT);
+
+            assertThat(strict.successful()).isFalse();
+            assertThat(strict.components().isComplete()).isFalse();
+            assertThat(strict.errors()).containsExactly("Address is not complete for mailing purposes", error);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"24 HOUR PET CENTRE", "729 STUDIO"})
+        @DisplayName("Known limit: with only a city, a name that looks like a street is accepted by strict parsing")
+        void shouldStillAcceptStreetLikeNameWithOnlyCity(String name) {
+            for (String address :
+                    List.of(name + "\nTORONTO ON M5V 2Y7", "JOHN SMITH\n" + name + "\nTORONTO ON M5V 2Y7")) {
+                var strict = parser.parseAddress(address, ParsingStrategy.STRICT);
+                assertThat(strict.components().streetNumber()).as(address).isEqualTo(name.split(" ")[0]);
+                assertThat(strict.successful()).as(address).isTrue();
+            }
+        }
+
         @Test
         @DisplayName("Strict-then-lenient should fall back on incomplete address")
         void strictThenLenientShouldFallBack() {
@@ -1715,6 +1778,33 @@ class AddressParserTest {
 
             assertThat(completeComponents.isMailingValid()).isTrue();
             assertThat(incompleteComponents.isMailingValid()).isFalse();
+        }
+
+        @Test
+        @DisplayName("Mailing needs a place to deliver to, a municipality, a province and a postal code, but no name")
+        void shouldNotNeedNameForMailing() {
+            assertThat(region().build().isMailingValid()).isFalse();
+            assertThat(region().streetName("MAIN").build().isMailingValid()).isTrue();
+            assertThat(region().postalBoxNumber("100").build().isMailingValid()).isTrue();
+            assertThat(region().ruralRoute("2").build().isMailingValid()).isTrue();
+            assertThat(region().addressType(AddressType.GENERAL_DELIVERY)
+                            .build()
+                            .isMailingValid())
+                    .isTrue();
+
+            assertThat(region().streetName("MAIN").municipality("").build().isMailingValid())
+                    .isFalse();
+            assertThat(region().streetName("MAIN").province("").build().isMailingValid())
+                    .isFalse();
+            assertThat(region().streetName("MAIN").postalCode("").build().isMailingValid())
+                    .isFalse();
+        }
+
+        private AddressComponents.Builder region() {
+            return AddressComponents.builder()
+                    .municipality("TORONTO")
+                    .province("ON")
+                    .postalCode("M5V 2Y7");
         }
     }
 
