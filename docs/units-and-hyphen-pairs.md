@@ -28,7 +28,7 @@ A unit can sit on a line of its own or between commas, not only on the street li
 
 - It sets the unit and leaves the street fields alone, before or after the street line.
 - It is one or more unit words, each followed by a value: `APT 4`, `APT4`, `SUITE 200 FLOOR 2`, `BLDG 4, UNIT 12`.
-- A floor may be written as a number or ordinal before the floor word: `2ND FLOOR`, `3E ÉTAGE`, `SUITE 100 2ND FLOOR`.
+- A floor may be written as a number or ordinal before the floor word: `2ND FLOOR`, `3E ÉTAGE`, `SUITE 100 2ND FLOOR`. The two may be one word: `2ETAGE`, `2NDFLOOR`, `2FLR`. In the value of another unit word it is kept as written: `APT 8FLR` gives unit 8FLR and `UNIT 10-2NDFLOOR` gives unit 10-2NDFLOOR.
 - The check comes before the look-ahead that the parser uses after a unit word on a street line, which would take the value as the street number.
 
 ### What counts as a value (`unitValue`)
@@ -137,7 +137,7 @@ Which line is the street is decided over all the lines together; see [which-line
   - The unit word stays out of the name when what follows is a value it can have: a single letter after any unit word (`APT B QUEEN ST`), or a word such as `MAIN` or `FRONT` after an apartment, suite or unit word (`APT MAIN ST` gives name `MAIN`). It also stays out before another unit word, a comma or a hyphen.
   - The street number may be on the line above (`1001` then `BUR OAK AVE`), and a unit may be on a line of its own or after the street (`TOWER RD SUITE 9`).
 - **A unit, then a space or a comma, then a street number and a street** (`UNIT 4 250 KING ST W`) is the street, also under a business name that could be one (`24 HOUR PET CENTRE`).
-- **A unit word straight in front of a pair labels its first number** (`streetAfterLabeledPair`). `UNIT 5-123 MAIN ST` and `UNIT 5 - 123 MAIN ST` give unit 5 at 123, as does `UNIT 5-123` above `MAIN ST`. Another hyphen may stand before the street (`UNIT 5 - 123 - 99 ST NW`). `APT 394-396 QUEEN ST` gives unit 394 at 396. What comes after the pair can change that:
+- **A unit word straight in front of a pair labels its first number** (`streetAfterLabeledPair`). `UNIT 5-123 MAIN ST` and `UNIT 5 - 123 MAIN ST` give unit 5 at 123, as does `UNIT 5-123` above `MAIN ST`. The unit may have a letter after its number: `UNIT 4B-301 MAIN ST` is unit 4B at 301. It may also be one letter when the hyphen has a space before it: `UNIT B - 301 MAIN ST` is unit B at 301. Another hyphen may stand before the street (`UNIT 5 - 123 - 99 ST NW`). `APT 394-396 QUEEN ST` gives unit 394 at 396. What comes after the pair can change that:
   - A numbered street with nothing after it but a direction or a unit is the street: `UNIT 5-123 12TH AVE`, `UNIT 5 - 123 99 ST NW` and `UNIT 5-123` above `12TH AVE` give unit 5 at 123.
   - A street number makes the pair a compound unit: `APT 405-2 123 MAIN ST` gives unit `405-2` at 123. So does a number before a lettered avenue: `APT 405-2 123 AVENUE N` in Saskatoon is 123 on Avenue N.
   - A numbered street can take the second number: `APT 10123-99 ST NW` is number 10123 on 99 ST NW.
@@ -258,6 +258,9 @@ Each of these is what the parser does today. Every example here is read by a tes
 
 - **`#4`.** The lexer drops `#`, so it is a bare 4 and replaces the street number.
 - **A floor in words.** `SECOND FLOOR` goes to care-of.
+- **`5FL`** on its own line replaces the street number. Only `FLOOR`, `FLR` and `ÉTAGE` are taken off their number.
+- **A unit of one letter written against the hyphen:** `UNIT B-301 MAIN ST` gives name `B-301 MAIN`, since `B-301` can be a unit by itself.
+- **A floor in one word, with no ordinal, and a hyphen before the street number:** `2FLR-123 MAIN ST` gives number 2 and name `FLR-123 MAIN`. `2NDFLR-123 MAIN ST` gives unit 2 at 123.
 - **A name that starts with `LOCAL`, `PIECE` or `SALLE` and a number gives a unit below the street:** `PIECE 2 PEACE` or `LOCAL 41 GRILL` under `123 MAIN ST`. So does the local of a union whose name has no union's word: `ACME BUILDERS` / `LOCAL 12` above the street.
 - **`TOUR EST, BUREAU 200 C.P. 100`** gives unit EST: a unit line with a box on it gives only the unit it starts with.
 - **A street number on its own line after a unit word.** `APT 394` above `QUEEN ST` gives unit 394 and no street number.

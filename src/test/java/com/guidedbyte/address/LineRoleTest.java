@@ -97,7 +97,7 @@ class LineRoleTest {
                 "2 COMPLEX DESJARDINS / 15TH FLOOR TOWER EAST / MONTRÉAL QC H3B 1A1 | | | 15 | 2 | COMPLEX DESJARDINS | |",
                 "APT 12 5TH AVE / 729 STUDIO / TORONTO ON M5V 2Y7 | | | 12 | 729 | STUDIO | |",
                 "PH01-2511 STUDIO / 729 STUDIO / TORONTO ON M5V 2Y7 | | | PH01-2511 | 729 | STUDIO | |",
-                "25FLOOR / 123 MAIN ST / TORONTO ON M5V 2Y7 | | | | 123 | MAIN | ST |",
+                "25FLOOR / 123 MAIN ST / TORONTO ON M5V 2Y7 | | | 25 | 123 | MAIN | ST |",
                 "APT B HALL / 123 MAIN ST / TORONTO ON M5V 2Y7 | | | B | 123 | MAIN | ST |",
                 "RM & ACME WIDGETS / PO BOX 100 / TORONTO ON M5V 2Y7 | RM & ACME WIDGETS | | | | | |",
                 "123 MAIN ST SUITE 4 INC / TORONTO ON M5V 2Y7 | | | ? | 123 | MAIN | ST |"

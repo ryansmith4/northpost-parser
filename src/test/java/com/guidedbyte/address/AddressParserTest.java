@@ -7622,6 +7622,62 @@ class AddressParserTest {
         @CsvSource(
                 delimiter = '|',
                 value = {
+                    "123 BOUL MAPLE EST, 2ETAGE, LOCAL 200, MONTRÉAL QC H2X 1Y4 | | | 200 | 123 | MAPLE | BOUL | EST | MONTRÉAL",
+                    "123 BOUL MAPLE EST, 2ETAGE, BUREAU 200, MONTRÉAL QC H2X 1Y4 | | | 200 | 123 | MAPLE | BOUL | EST | MONTRÉAL",
+                    "123 RUE PRINCIPALE / 2ÉTAGE / MONTRÉAL QC H2X 1Y4 | | | 2 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "123 MAIN ST / 2NDFLOOR / TORONTO ON M5V 2Y7 | | | 2 | 123 | MAIN | ST | | TORONTO",
+                    "123 MAIN ST / SUITE 200, 2FLR / TORONTO ON M5V 2Y7 | | | 200 | 123 | MAIN | ST | | TORONTO",
+                    "2NDFLR-123 MAIN ST / TORONTO ON M5V 2Y7 | | | 2 | 123 | MAIN | ST | | TORONTO",
+                    "APT 8FLR 123 MAIN ST / REGINA SK S4P 3Y2 | | | 8FLR | 123 | MAIN | ST | | REGINA",
+                    "123 MAIN ST, UNIT 10 - 2NDFLOOR, TORONTO ON M5V 2Y7 | | | 10-2NDFLOOR | 123 | MAIN | ST | | TORONTO",
+                    "123 MAIN ST - 2NDFLOOR / TORONTO ON M5V 2Y7 | | | 2 | 123 | MAIN | ST | | TORONTO"
+                })
+        @DisplayName("Reads a floor written in one word with its number")
+        void shouldReadFloorJoinedToItsNumber(
+                String address,
+                String addressee,
+                String careOf,
+                String unit,
+                String number,
+                String name,
+                String type,
+                String direction,
+                String municipality) {
+            assertFields(address, addressee, careOf, unit, number, name, type, direction, municipality);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "PIÈCE 4B-301 RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | | | 4B | 301 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "UNIT 4B-301 MAIN ST / TORONTO ON M5V 2Y7 | | | 4B | 301 | MAIN | ST | | TORONTO",
+                    "UNIT 4B - 301 MAIN ST / TORONTO ON M5V 2Y7 | | | 4B | 301 | MAIN | ST | | TORONTO",
+                    "UNIT 4E-301 MAIN ST / TORONTO ON M5V 2Y7 | | | 4E | 301 | MAIN | ST | | TORONTO",
+                    "UNIT B - 301 MAIN ST / TORONTO ON M5V 2Y7 | | | B | 301 | MAIN | ST | | TORONTO",
+                    "LOCAL B - 301, RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | | | B | 301 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "UNIT 4B-301 / MAIN ST / TORONTO ON M5V 2Y7 | | | 4B | 301 | MAIN | ST | | TORONTO",
+                    "SUITE 2B14-301 12TH AVE / VANCOUVER BC V5N 2T7 | | | 2B14 | 301 | 12TH | AVE | | VANCOUVER",
+                    "123 MAIN ST / 2ND-301 HALL / TORONTO ON M5V 2Y7 | 2ND-301 HALL | | | 123 | MAIN | ST | | TORONTO"
+                })
+        @DisplayName("Reads a unit with a letter, after its unit word, before a hyphen and the street number")
+        void shouldReadLetteredUnitBeforeHyphen(
+                String address,
+                String addressee,
+                String careOf,
+                String unit,
+                String number,
+                String name,
+                String type,
+                String direction,
+                String municipality) {
+            assertFields(address, addressee, careOf, unit, number, name, type, direction, municipality);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
                     // Below the street and before an ordinary word, the number is still the unit
                     "123 MAIN ST / PIECE 2 PEACE / TORONTO ON M5V 2Y7 | | | 2 | 123 | MAIN | ST | | TORONTO",
                     "123 MAIN ST / LOCAL 41 GRILL / TORONTO ON M5V 2Y7 | | | 41 | 123 | MAIN | ST | | TORONTO",
@@ -7630,12 +7686,16 @@ class AddressParserTest {
                     // A street that ends with one of the words, before a number with no unit word
                     "123 TOURNAMENT TOUR 4 / TORONTO ON M5V 2Y7 | | | 4 | 123 | TOURNAMENT | | | TORONTO",
                     "123 TOURNAMENT TOUR N / TORONTO ON M5V 2Y7 | | | N | 123 | TOURNAMENT | | | TORONTO",
+                    // A floor in one word, with no ordinal, before a hyphen
+                    "2FLR-123 MAIN ST / TORONTO ON M5V 2Y7 | | | | 2 | FLR-123 MAIN | ST | | TORONTO",
+                    "123 MAIN ST / 5FL / TORONTO ON M5V 2Y7 | | | | 5FL | MAIN | ST | | TORONTO",
+                    "UNIT B-301 MAIN ST / TORONTO ON M5V 2Y7 | | | | | B-301 MAIN | ST | | TORONTO",
                     // A unit with a letter before a hyphen, with no unit word
                     "4B-301 MAIN ST / TORONTO ON M5V 2Y7 | | | | 4B | 301 MAIN | ST | | TORONTO",
                     // The suite after the tower, with a box after it
                     "123 RUE PRINCIPALE / TOUR EST, BUREAU 200 C.P. 100 / MONTRÉAL QC H2X 1Y4 | | | EST | 123 | PRINCIPALE | RUE | | MONTRÉAL"
                 })
-        @DisplayName("Known limit: names and streets that are not read as written")
+        @DisplayName("Known limit: names, streets and floors in one word that are not read as written")
         void shouldReadUnitFromNameWithFrenchUnitWord(
                 String address,
                 String addressee,

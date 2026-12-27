@@ -1135,6 +1135,10 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     private static final Pattern NUMBER_JOINED_TO_TYPE =
             Pattern.compile("(\\d+(?!EST$)[A-E]?)(STREET|AVENUE|AVE|AV|ST)");
 
+    /** A floor word written against its number: {@code 2ETAGE}, {@code 2NDFLOOR}. */
+    private static final Pattern NUMBER_JOINED_TO_FLOOR =
+            Pattern.compile("(\\d{1,2}(?:ST|ND|RD|TH|ER|E|È|IEME|IÈME|EME|ÈME)?)(FLOOR|FLR|ÉTAGE|ETAGE)");
+
     /** One of the {@link #UNIT_WORDS_BEFORE_A_UNIT} written against its number: {@code LOCAL12}, {@code LOCAL12B}. */
     private static final Pattern UNIT_WORD_JOINED_TO_NUMBER =
             Pattern.compile("(" + String.join("|", UNIT_WORDS_BEFORE_A_UNIT) + ")(\\d+[A-Z]?)");
@@ -1686,7 +1690,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     /**
      * Takes a street type off the number it is written against, so that {@code 10123 99ST} is read by the same rules as
-     * {@code 10123 99 ST}. The two tokens keep their places in the text, which {@link #wasJoined} looks at.
+     * {@code 10123 99 ST}, and a floor word off its number ({@code 2ETAGE}). The two tokens keep their places in the
+     * text, which {@link #wasJoined} looks at.
      */
     private List<LineTokens> splitJoinedTypes(List<LineTokens> lines) {
         List<LineTokens> result = new ArrayList<>();
@@ -1694,8 +1699,10 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             List<TokenInfo> tokens = new ArrayList<>();
             for (int i = 0; i < line.tokens.size(); i++) {
                 TokenInfo t = line.tokens.get(i);
-                Matcher joined = NUMBER_JOINED_TO_TYPE.matcher(t.text);
-                if (!joined.matches() || !isTypeJoinedToNumber(line, i, joined, lines)) {
+                Matcher joined = NUMBER_JOINED_TO_FLOOR.matcher(t.text);
+                boolean floor = joined.matches() && !isInUnitValue(line.tokens, i);
+                if (!floor) joined = NUMBER_JOINED_TO_TYPE.matcher(t.text);
+                if (!floor && (!joined.matches() || !isTypeJoinedToNumber(line, i, joined, lines))) {
                     tokens.add(t);
                     continue;
                 }
@@ -1708,6 +1715,12 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             result.add(new LineTokens(tokens, buildText(tokens)));
         }
         return result;
+    }
+
+    /** True in {@code APT 8FLR 123 MAIN ST} and {@code UNIT 10-2NDFLOOR}, where the unit is kept as it stands. */
+    private static boolean isInUnitValue(List<TokenInfo> tokens, int i) {
+        if (i > 0 && isUnitDesignator(tokens.get(i - 1))) return true;
+        return i > 2 && tokens.get(i - 1).type == CanadianAddressParser.HYPHEN && isUnitDesignator(tokens.get(i - 3));
     }
 
     /**
@@ -2937,8 +2950,16 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 && tokens.get(idx + 2).type == CanadianAddressParser.NUMBER;
     }
 
+    /**
+     * After a unit word the first of the two may have a letter or be one: {@code UNIT 4B-301 MAIN ST} is unit 4B at
+     * 301, and {@code UNIT B - 301 MAIN ST} is unit B at 301.
+     */
     private static boolean startsWithUnitWordAndPair(List<TokenInfo> tokens) {
-        return isNumberHyphenNumber(tokens, 1) && isUnitDesignator(tokens.get(0));
+        return tokens.size() > 3
+                && isUnitDesignator(tokens.get(0))
+                && (isNumberToken(tokens, 1) || tokens.get(1).text.matches("[A-Z]"))
+                && tokens.get(2).type == CanadianAddressParser.HYPHEN
+                && tokens.get(3).type == CanadianAddressParser.NUMBER;
     }
 
     /**
