@@ -119,6 +119,7 @@ Which line is the street is decided over all the lines together; see [which-line
   - The unit word stays out of the name when what follows is a value it can have: a single letter after any unit word (`APT B QUEEN ST`), or a word such as `MAIN` or `FRONT` after an apartment, suite or unit word (`APT MAIN ST` gives name `MAIN`). It also stays out before another unit word, a comma or a hyphen.
   - The street number may be on the line above (`1001` then `BUR OAK AVE`), and a unit may be on a line of its own or after the street (`TOWER RD SUITE 9`).
 - **A unit, then a space or a comma, then a street number and a street** (`UNIT 4 250 KING ST W`) is the street, also under a business name that could be one (`24 HOUR PET CENTRE`).
+- **A unit word can label the first number of a pair** (`UNIT 5-123 MAIN ST`, `UNIT 5 - 123 MAIN ST`). Both give unit 5 at 123, as does `UNIT 5-123` above `MAIN ST`. `APT 394-396 QUEEN ST` gives unit 394 at 396. If a separate street number follows, the pair can still be a compound unit (`APT 405-2 123 MAIN ST`), and a numbered street keeps its number (`APT 10123-99 ST NW` is number 10123 on 99 ST NW).
 - **A floor in front of the street number** is the unit: `2ND FLOOR 100 KING ST W` gives unit 2 at 100 KING ST W, and `2ND FLOOR 1236-1238 QUEEN PL N` gives unit 2 at `1236-1238`. A unit after the floor is kept instead: `2ND FLOOR, UNIT 1, 100 KING ST W` gives 1.
 - **What is a street number** (`isStreetNumberToken`): a number, with letters or not (`123A`, `20E`), but not an ordinal (`2ND`, `1ER`, `3EME`). A number with the single letter E can be either; the register has 4,063 street numbers that end in E.
   - It is an ordinal when a floor word comes next (`3E ÉTAGE`, `14E. FLOOR`), or a street type with nothing after it but a direction (`12E AVENUE`, `12E AVENUE O`).
@@ -250,7 +251,6 @@ Each of these is what the parser does today. Every example here is read by a tes
 - **A street that is only a type word, with a unit after it,** keeps the unit in its name: `123 AVENUE APT 4` for Avenue Rd gives street name `APT 4` and type AVENUE, and a hyphen before the unit stays with it (`- APT 4`).
 - **After a street that ends with its type, `STE` and a name is read as a suite.** `123 MAIN ST STE ANNE` gives unit `ANNE`. The words are not part of the street; the parser cannot tell a suite known by a word from a city written with no comma.
 - **After a French street name, `STE` and a word that is a suite or a city joins the name.** A suite known by letters, or by a word that is not listed, gives no unit: `12 AV DU PARC STE PHA` gives street name `DU PARC STE PHA`, and `STE RC` and `STE NO 200` do the same. After an ordinal or an adjective and a type the street loses its type as well: `2200 12E AVENUE STE STH` gives street name `12E AVENUE STE STH`. A city written with no comma joins the name too: `123 RUE DU PARC STE ADELE`.
-- **A unit word, its value, a hyphen with spaces and the street number** (issue #103). `UNIT 5 - 123 MAIN ST` gives no unit, number 5 and street name `123 MAIN`. `UNIT 5- 123` above `MAIN ST` gives number 5 and street name `123`.
 - **A unit and a numbered street with a number after its type** (`APT 5 12E AVENUE 2`) replaces the street.
 - **A unit with a letter before the street number with a hyphen** (issue #93). `PH01-2511 BLOOR ST W` gives unit `PH01-2511` and no street number.
 - **A unit of several letters on a line of its own, with text after it** (issue #98), goes to care-of and the address gets no unit: `APT PHA 2ND FLOOR` above the street. `PH A` on its own line and `APT PHA 123 MAIN ST` give `PHA`.
@@ -267,7 +267,7 @@ Names, company names and addresses with two street lines are covered in [which-l
 ### Pairs
 
 - **A range of street numbers with no unit word anywhere in the address** is read as unit and number: `1236-1238 QUEEN PL N` alone gives unit 1236 at 1238.
-- **A pair with letters is not read as a pair at all** (`1236A-1238A QUEEN ST` gives number `1236A` and name `1238A QUEEN`), nor is a pair straight after a unit word (`APT 394-396 QUEEN ST` gives number 394).
+- **A pair with letters is not read as a pair at all** (`1236A-1238A QUEEN ST` gives number `1236A` and name `1238A QUEEN`).
 
 ### The hyphen before a numbered street
 

@@ -1677,6 +1677,12 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         if (start < 0) {
             UnitPart unit = startingUnit(tokens);
             if (unit == null) return null;
+            int afterPair = streetAfterLabeledPair(tokens);
+            if (afterPair >= 0 && readsAsStreet(tokens.subList(afterPair, tokens.size()))) {
+                // "UNIT 4-250 KING ST W" under a business name, but "APT 405-2" may itself be the unit
+                // when another line gives a clear street.
+                return StreetForm.UNIT_WORD_AND_STREET;
+            }
             boolean unitAndNumber = unit.value().matches(".*-\\d+[A-Z]?") && !isUnitDesignator(tokens.get(0).text);
             if (unitAndNumber && readsAsStreet(tokens.subList(1, tokens.size()))) {
                 return StreetForm.UNIT_WORD_AND_STREET; // "PH01-2511 BLOOR ST W"
@@ -2619,10 +2625,15 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 recordUnitFromStreetLine(compound.text, designator);
                 idx = afterCompound;
             }
-            // else: no following civic — fall through to existing single-token logic
         }
 
-        // Existing single-token heuristic (only if compound didn't consume)
+        // "UNIT 5-123 MAIN ST": the unit word labels the first number, with or without spaces around the hyphen.
+        if (idx == 1 && streetAfterLabeledPair(tokens) >= 0) {
+            recordUnitFromStreetLine(tokens.get(1).text, designator);
+            idx = 3;
+        }
+
+        // A single token can still give the unit ("APT A 394 QUEEN ST").
         if (idx == 1) {
             TokenInfo candidate = tokens.get(idx);
             int afterCandidate = skipCommas(tokens, idx + 1);
@@ -2652,8 +2663,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 // A unit and its unit word came first: "RM 710D 1236-1238 QUEEN PL N"
                 idx = takeStreetNumber(tokens, idx, true);
             } else {
-                // "APT 394 QUEEN ST": the number straight after the unit word is the street number. Two numbers
-                // with a hyphen are not read as a pair there ("APT 394-396 QUEEN ST" gives number 394)
+                // "APT 394 QUEEN ST": the number straight after the unit word is the street number.
                 setStreetNumber(tokens.get(idx).text);
                 idx++;
             }
@@ -2695,6 +2705,21 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 && tokens.get(idx).type == CanadianAddressParser.NUMBER
                 && tokens.get(idx + 1).type == CanadianAddressParser.HYPHEN
                 && tokens.get(idx + 2).type == CanadianAddressParser.NUMBER;
+    }
+
+    private static boolean startsWithUnitWordAndPair(List<TokenInfo> tokens) {
+        return isNumberHyphenNumber(tokens, 1) && isUnitDesignator(tokens.get(0).text);
+    }
+
+    /**
+     * Where the street starts after a unit word and a pair, or -1. A further number can make the pair a compound unit
+     * ("APT 405-2 123 MAIN ST"), and a numbered street can take the second number ("APT 10123 - 99 ST NW").
+     */
+    private int streetAfterLabeledPair(List<TokenInfo> tokens) {
+        if (!startsWithUnitWordAndPair(tokens)) return -1;
+        int street = skipCommas(tokens, 4);
+        if (street == tokens.size() || tokens.get(street).type != CanadianAddressParser.WORD) return -1;
+        return readHyphenPair(tokens, 1, false) == PairReading.UNIT_AND_NUMBER ? street : -1;
     }
 
     /** How a street ends when the number in front of its type is its name; see {@link #endOfNumberedStreet}. */
@@ -4506,6 +4531,15 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         List<LineTokens> result = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) {
             List<TokenInfo> number = lines.get(i).tokens;
+            // "UNIT 5-123" can itself be a compound unit. Join it only to a street without a number.
+            if (!otherStreet && i + 2 < lines.size() && number.size() == 4 && startsWithUnitWordAndPair(number)) {
+                List<TokenInfo> below = lines.get(i + 1).tokens;
+                if (canBeNameLine(below) && readsAsStreet(below)) {
+                    result.add(joinLines(lines.subList(i, i + 2)));
+                    i++;
+                    continue;
+                }
+            }
             boolean joins = false;
             if (i + 2 < lines.size() && isStreetNumberAlone(number)) {
                 List<TokenInfo> below = lines.get(i + 1).tokens;
