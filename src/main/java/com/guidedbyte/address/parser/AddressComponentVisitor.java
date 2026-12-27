@@ -1643,7 +1643,10 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         NO_NUMBER,
         /** A number and then a unit, a floor or a box: {@code 1605 APT}, {@code 4 IEME ETAGE}, {@code 3000 PO 15}. */
         NUMBER_AND_UNIT,
-        /** Ends like a building's name: {@code 1900 MAPLE CTR}, {@code 1900 MAPLE TOWER}. */
+        /**
+         * Ends like a building's name: {@code 1900 MAPLE CTR}, {@code 1900 MAPLE TOWER}. Or a unit word, a pair and
+         * words that may be a building's name after a compound unit: {@code SUITE 405-2 COMMERCE COURT}.
+         */
         BUILDING,
         /**
          * No street-type word ({@code 2200 KINGSWAY}, {@code 729 STUDIO}), or one that says little ({@code 123 MAPLE
@@ -1674,15 +1677,14 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 || isNumberWithoutStreet(tokens)
                 || (startsWithOrdinalFloor(tokens) && streetNumberAfterFloor(tokens) < 0)) return null;
         int start = afterStreetNumber(tokens);
+        if (streetAfterLabeledPair(tokens) >= 0) {
+            // "UNIT 4-250 KING ST W" under a business name, but "APT 405-2" may itself be the unit
+            // when another line gives a clear street.
+            return isPairBeforeOtherWords(tokens) ? StreetForm.BUILDING : StreetForm.UNIT_WORD_AND_STREET;
+        }
         if (start < 0) {
             UnitPart unit = startingUnit(tokens);
             if (unit == null) return null;
-            int afterPair = streetAfterLabeledPair(tokens);
-            if (afterPair >= 0 && readsAsStreet(tokens.subList(afterPair, tokens.size()))) {
-                // "UNIT 4-250 KING ST W" under a business name, but "APT 405-2" may itself be the unit
-                // when another line gives a clear street.
-                return StreetForm.UNIT_WORD_AND_STREET;
-            }
             boolean unitAndNumber = unit.value().matches(".*-\\d+[A-Z]?") && !isUnitDesignator(tokens.get(0).text);
             if (unitAndNumber && readsAsStreet(tokens.subList(1, tokens.size()))) {
                 return StreetForm.UNIT_WORD_AND_STREET; // "PH01-2511 BLOOR ST W"
@@ -1986,6 +1988,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         if (isNumberToken(tokens, 0)) return startsWithOrdinal(tokens) ? 0 : 1;
         if (startsWithNumberInParentheses(tokens)) return 2;
         if (isUnitDesignator(tokens.get(0).text)) {
+            int afterPair = streetAfterLabeledPair(tokens);
+            if (afterPair >= 0) return afterPair;
             if (!hasStreetNumberAfterLeadingUnit(tokens)) return -1;
             CompoundResult compound = tryCoalesceAdjacentCompound(tokens, 1);
             return skipCommas(tokens, compound == null ? 2 : 1 + compound.tokensConsumed) + 1;
@@ -2613,6 +2617,12 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
         String designator = tokens.get(0).text;
 
+        // "UNIT 5-123 MAIN ST": the unit word labels the first number, with or without spaces around the hyphen.
+        if (streetAfterLabeledPair(tokens) >= 0) {
+            recordUnitFromStreetLine(tokens.get(1).text, designator);
+            idx = 3;
+        }
+
         // Try to coalesce adjacent compound tokens into a single unit value (1/2, 405-2, 1101.1)
         // A comma may separate the unit value from the civic number in the French form (APP 4, 123, RUE ...).
         CompoundResult compound = tryCoalesceAdjacentCompound(tokens, idx);
@@ -2625,12 +2635,6 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 recordUnitFromStreetLine(compound.text, designator);
                 idx = afterCompound;
             }
-        }
-
-        // "UNIT 5-123 MAIN ST": the unit word labels the first number, with or without spaces around the hyphen.
-        if (idx == 1 && streetAfterLabeledPair(tokens) >= 0) {
-            recordUnitFromStreetLine(tokens.get(1).text, designator);
-            idx = 3;
         }
 
         // A single token can still give the unit ("APT A 394 QUEEN ST").
@@ -2712,14 +2716,32 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     }
 
     /**
-     * Where the street starts after a unit word and a pair, or -1. A further number can make the pair a compound unit
-     * ("APT 405-2 123 MAIN ST"), and a numbered street can take the second number ("APT 10123 - 99 ST NW").
+     * Where the street starts after a unit word and a pair, or -1. A street number after the pair makes the pair a
+     * compound unit ("APT 405-2 123 MAIN ST"). A numbered street does not ("UNIT 5-123 12TH AVE", "UNIT 5 - 123 99 ST
+     * NW"), also after another hyphen ("UNIT 5 - 10123 - 99 ST NW"), but it can take the second number ("APT 10123 - 99
+     * ST NW").
      */
     private int streetAfterLabeledPair(List<TokenInfo> tokens) {
         if (!startsWithUnitWordAndPair(tokens)) return -1;
         int street = skipCommas(tokens, 4);
-        if (street == tokens.size() || tokens.get(street).type != CanadianAddressParser.WORD) return -1;
+        if (street < tokens.size() && tokens.get(street).type == CanadianAddressParser.HYPHEN) street++;
+        if (street == tokens.size()) return -1;
+        List<TokenInfo> rest = tokens.subList(street, tokens.size());
+        if (isNumberToken(tokens, street)) {
+            // "123 AVENUE N" in Saskatoon is number 123 on Avenue N, so the pair in front of it is the unit
+            boolean numberedStreet = isNumberedStreetAlone(rest)
+                    && (startsWithOrdinal(rest)
+                            || endOfNumberedStreet(tokens, street, false) != StreetEnd.NOT_A_NUMBERED_STREET);
+            return numberedStreet ? street : -1;
+        }
+        if (tokens.get(street).type != CanadianAddressParser.WORD) return -1;
         return readHyphenPair(tokens, 1, false) == PairReading.UNIT_AND_NUMBER ? street : -1;
+    }
+
+    /** True for a unit word, a pair and words that do not read like a street: {@code SUITE 1200-1201 TORONTO}. */
+    private boolean isPairBeforeOtherWords(List<TokenInfo> tokens) {
+        int street = streetAfterLabeledPair(tokens);
+        return street >= 0 && !readsAsStreet(tokens.subList(street, tokens.size()));
     }
 
     /** How a street ends when the number in front of its type is its name; see {@link #endOfNumberedStreet}. */
@@ -3263,6 +3285,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      */
     private boolean hasStreetNumberAfterLeadingUnit(List<TokenInfo> tokens) {
         if (tokens.size() < 2) return false;
+        if (streetAfterLabeledPair(tokens) >= 0) return true; // "UNIT 5-123 MAIN ST"
         if (tokens.get(1).type != CanadianAddressParser.WORD && !isNumberToken(tokens, 1)) return false;
 
         // The unit value is one token, or several written together ("405-2")
@@ -4525,17 +4548,24 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * with its number, {@code JANE LANE} below {@code 123} is a name and is left alone.
      */
     private List<LineTokens> joinNumberToStreetBelow(List<LineTokens> lines) {
-        boolean otherStreet = lines.subList(0, lines.size() - 1).stream()
+        long streets = lines.subList(0, lines.size() - 1).stream()
                 .filter(l -> !l.tokens.isEmpty())
-                .anyMatch(l -> afterStreetNumber(l.tokens) >= 0 && !isNumberWithoutStreet(l.tokens));
+                .filter(l -> afterStreetNumber(l.tokens) >= 0 && !isNumberWithoutStreet(l.tokens))
+                .count();
+        boolean otherStreet = streets > 0;
         List<LineTokens> result = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) {
             List<TokenInfo> number = lines.get(i).tokens;
-            // "UNIT 5-123" can itself be a compound unit. Join it only to a street without a number.
-            if (!otherStreet && i + 2 < lines.size() && number.size() == 4 && startsWithUnitWordAndPair(number)) {
+            // "UNIT 5-123" can itself be a compound unit. Join it only to a street without a number: "MAIN ST", or a
+            // numbered street such as "12TH AVE", which is then the one line counted as a street.
+            if (i + 2 < lines.size() && number.size() == 4 && startsWithUnitWordAndPair(number)) {
                 List<TokenInfo> below = lines.get(i + 1).tokens;
-                if (canBeNameLine(below) && readsAsStreet(below)) {
-                    result.add(joinLines(lines.subList(i, i + 2)));
+                LineTokens joined = joinLines(lines.subList(i, i + 2));
+                boolean street = isNumberToken(below, 0)
+                        ? streets == 1 && streetAfterLabeledPair(joined.tokens) >= 0
+                        : !otherStreet && canBeNameLine(below) && readsAsStreet(below);
+                if (street) {
+                    result.add(joined);
                     i++;
                     continue;
                 }
@@ -4941,7 +4971,10 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                     // "4 IEME ETAGE": no city starts with a number
                     || (part != street
                             && (isNameStartingWithOrdinal(part)
-                                    || (afterStreetNumber(part) >= 0 && !isNumberWithoutStreet(part))))) last = i;
+                                    // "123 MAIN ST, SUITE 1200-1201 TORONTO, ON": the words are the city
+                                    || (afterStreetNumber(part) >= 0
+                                            && !isNumberWithoutStreet(part)
+                                            && !isPairBeforeOtherWords(part))))) last = i;
         }
         linesBeforeRegion.clear();
         if (last < 0) return null;

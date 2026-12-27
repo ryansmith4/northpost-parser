@@ -17,7 +17,7 @@ These are the repository owner's rulings. The sections below give the detail.
 
 1. A line that holds only units sets the unit and leaves the street alone.
 2. With no unit word anywhere in the address, a pair is a unit and a street number, as Canada Post writes it.
-3. A unit given with a unit word, anywhere in the address, is kept over the first number of a pair. Both numbers then go to the street number, whatever they are.
+3. A unit given with a unit word, anywhere in the address, is kept over the first number of a pair. Both numbers then go to the street number, whatever they are. A unit word straight in front of the pair belongs to its first number instead: `UNIT 5-123 MAIN ST` is unit 5 at 123.
 4. A hyphen before a numbered street (`10123 - 99 ST NW`) is not Canada Post's form. It is read as a street number and a street only where something definite settles it. Everything else keeps Canada Post's reading and is listed under [Known limits](#known-limits).
 
 ## Units written away from the street line
@@ -119,7 +119,11 @@ Which line is the street is decided over all the lines together; see [which-line
   - The unit word stays out of the name when what follows is a value it can have: a single letter after any unit word (`APT B QUEEN ST`), or a word such as `MAIN` or `FRONT` after an apartment, suite or unit word (`APT MAIN ST` gives name `MAIN`). It also stays out before another unit word, a comma or a hyphen.
   - The street number may be on the line above (`1001` then `BUR OAK AVE`), and a unit may be on a line of its own or after the street (`TOWER RD SUITE 9`).
 - **A unit, then a space or a comma, then a street number and a street** (`UNIT 4 250 KING ST W`) is the street, also under a business name that could be one (`24 HOUR PET CENTRE`).
-- **A unit word can label the first number of a pair** (`UNIT 5-123 MAIN ST`, `UNIT 5 - 123 MAIN ST`). Both give unit 5 at 123, as does `UNIT 5-123` above `MAIN ST`. `APT 394-396 QUEEN ST` gives unit 394 at 396. If a separate street number follows, the pair can still be a compound unit (`APT 405-2 123 MAIN ST`), and a numbered street keeps its number (`APT 10123-99 ST NW` is number 10123 on 99 ST NW).
+- **A unit word straight in front of a pair labels its first number** (`streetAfterLabeledPair`). `UNIT 5-123 MAIN ST` and `UNIT 5 - 123 MAIN ST` give unit 5 at 123, as does `UNIT 5-123` above `MAIN ST`. Another hyphen may stand before the street (`UNIT 5 - 123 - 99 ST NW`). `APT 394-396 QUEEN ST` gives unit 394 at 396. What comes after the pair can change that:
+  - A numbered street with nothing after it but a direction or a unit is the street: `UNIT 5-123 12TH AVE`, `UNIT 5 - 123 99 ST NW` and `UNIT 5-123` above `12TH AVE` give unit 5 at 123.
+  - A street number makes the pair a compound unit: `APT 405-2 123 MAIN ST` gives unit `405-2` at 123. So does a number before a lettered avenue: `APT 405-2 123 AVENUE N` in Saskatoon is 123 on Avenue N.
+  - A numbered street can take the second number: `APT 10123-99 ST NW` is number 10123 on 99 ST NW.
+  - The counts: of 383 real addresses with a number after the pair, the register has 322, by street and by postal code or city. 222 are a unit and a street number, all on numbered streets. 100 are a compound unit before a street number, none of them on a numbered street.
 - **A floor in front of the street number** is the unit: `2ND FLOOR 100 KING ST W` gives unit 2 at 100 KING ST W, and `2ND FLOOR 1236-1238 QUEEN PL N` gives unit 2 at `1236-1238`. A unit after the floor is kept instead: `2ND FLOOR, UNIT 1, 100 KING ST W` gives 1.
 - **What is a street number** (`isStreetNumberToken`): a number, with letters or not (`123A`, `20E`), but not an ordinal (`2ND`, `1ER`, `3EME`). A number with the single letter E can be either; the register has 4,063 street numbers that end in E.
   - It is an ordinal when a floor word comes next (`3E ÉTAGE`, `14E. FLOOR`), or a street type with nothing after it but a direction (`12E AVENUE`, `12E AVENUE O`).
@@ -268,6 +272,11 @@ Names, company names and addresses with two street lines are covered in [which-l
 
 - **A range of street numbers with no unit word anywhere in the address** is read as unit and number: `1236-1238 QUEEN PL N` alone gives unit 1236 at 1238.
 - **A pair with letters is not read as a pair at all** (`1236A-1238A QUEEN ST` gives number `1236A` and name `1238A QUEEN`).
+- **A compound unit written with spaces is not read:** `UNIT 5 - 3 123 MAIN ST` gives no unit, number 5 and name `3 123 MAIN`.
+- **A pair with its unit word and the city, with no comma between them,** join the city after the street: `123 MAIN ST, SUITE 1200-1201 TORONTO, ON` gives no unit and the city `SUITE 1200 - 1201 TORONTO`.
+- **A third number or another mark after a unit word and a pair** is not read, unless a numbered street follows: `UNIT 5-6-123 MAIN ST` gives no unit, number 5 and name `6-123 MAIN`, and `UNIT 5-123 & 125 MAIN ST` gives number 5 and name `123 & 125 MAIN`.
+- **After a unit word, a pair and a comma or a line break, an avenue numbered 100 or more with one direction letter** takes the pair for the unit: `UNIT 5-123, 150 AVE W, CALGARY AB` gives unit `5-123` at number 150. The parts are joined before the province is read, so the letter may be the avenue's name. With a space instead of the comma it is read.
+- **After a unit word and a pair, a numbered street with other text after it** takes the pair for the unit: `UNIT 5-123 12TH AVE BOX 45` gives unit `5-123`, number `12TH` and name `BOX 45`.
 
 ### The hyphen before a numbered street
 
