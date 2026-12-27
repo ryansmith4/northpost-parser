@@ -94,7 +94,52 @@ class NarUnitLayoutTest {
             String write(String name, String unit, String street, String region) {
                 return street + " APT " + unit + ", " + region;
             }
+        },
+        LOCAL_LINE_AFTER_STREET(true) {
+            @Override
+            String write(String name, String unit, String street, String region) {
+                return name + "\n" + street + "\nLOCAL " + unit + "\n" + region;
+            }
+        },
+        LOCAL_AFTER_THE_STREET(true) {
+            @Override
+            String write(String name, String unit, String street, String region) {
+                return name + "\n" + street + " LOCAL " + unit + "\n" + region;
+            }
+        },
+        LOCAL_BEFORE_THE_STREET(true) {
+            @Override
+            String write(String name, String unit, String street, String region) {
+                return name + "\nLOCAL " + unit + " " + street + "\n" + region;
+            }
+        },
+        SINGLE_LINE_WITH_PIECE(true) {
+            @Override
+            String write(String name, String unit, String street, String region) {
+                return street + ", PIÈCE " + unit + ", " + region;
+            }
+
+            @Override
+            boolean canHold(String unit) {
+                // Between commas "BUREAU PH04" is not read either: a penthouse word follows only APT, SUITE and UNIT
+                return super.canHold(unit) && !unit.startsWith("PH");
+            }
         };
+
+        /** True when the layout's unit word is one only before a number, a code with a digit or a letter. */
+        private final boolean onlyBeforeUnit;
+
+        Layout() {
+            this(false);
+        }
+
+        Layout(boolean onlyBeforeUnit) {
+            this.onlyBeforeUnit = onlyBeforeUnit;
+        }
+
+        boolean canHold(String unit) {
+            return !onlyBeforeUnit || unit.length() == 1 || unit.chars().anyMatch(Character::isDigit);
+        }
 
         abstract String write(String name, String unit, String street, String region);
     }
@@ -130,6 +175,7 @@ class NarUnitLayoutTest {
         List<String> diffs = new ArrayList<>();
 
         for (Fixture expected : withUnit) {
+            if (!layout.canHold(expected.unit())) continue;
             Matcher m = UNIT_ADDRESS.matcher(expected.address());
             assertThat(m.matches()).isTrue();
             String rewritten = layout.write(m.group(1), m.group(2), m.group(3), m.group(4));

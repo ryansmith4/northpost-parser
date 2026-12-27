@@ -6,7 +6,7 @@ It describes what the parser does now. What changed between releases is in the r
 
 ## Words used here
 
-- **Unit word** (unit designator in the code): `APT`, `SUITE`, `UNIT`, `APP`, `RM`, `PH` and the like. A floor, building, tower or department word counts where the text says so.
+- **Unit word** (unit designator in the code): `APT`, `SUITE`, `UNIT`, `APP`, `RM`, `PH` and the like. A floor, building, tower or department word counts where the text says so. `LOCAL`, `PIÈCE`, `SALLE`, `CHAMBRE`, `TOUR` and `ÉDIFICE` are unit words only when a unit follows them; see [below](#french-words-that-are-unit-words-only-before-a-unit-markunitwords).
 - **Unit-only line**: a line that holds nothing but units (`APT 4`).
 - **Pair**: two numbers joined by a hyphen at the start of a street line (`5-123 MAIN ST`, `10123 - 99 ST NW`).
 - **The register**: Statistics Canada's National Address Register (NAR), 17.3 million addresses. **The municipal files**: the Open Database of Addresses (ODA). Counts in this file come from them.
@@ -91,6 +91,23 @@ The register has 14 streets that get a false unit without this rule when they ar
 - A penthouse word written first stays the unit word in front of an apartment, suite or unit word (`PENTHOUSE SUITE 4` gives `PH4`), but not in front of a floor, tower or building (`PENTHOUSE FLOOR 30` gives 30).
 - A comma at the end of the line and a period at the end of the value are ignored.
 
+### French words that are unit words only before a unit (`markUnitWords`)
+
+`LOCAL`, `PIÈCE`, `SALLE`, `CHAMBRE`, `TOUR` and `ÉDIFICE` name a room or a building in French addresses, and are ordinary words elsewhere. Each use is settled once, before anything else is read. Where it is a unit word, every rule in this file applies to it.
+
+- **A unit must follow:** a number, a code with a digit or one letter (`LOCAL 12`, `PIÈCE C-10`, `TOUR A`), also in one word (`LOCAL12`). After `TOUR` it may be a side: `TOUR EST` gives unit EST.
+- **`TOUR` and `ÉDIFICE` give the unit only when nothing else does.** A suite, a floor and the 4 of `4-123 RUE PRINCIPALE` are kept over them.
+- **It is not a unit word inside a name:**
+  - after a French linking word or adjective: `CH DE LA TOUR N`, `RUE DU GRAND TOUR E`;
+  - after an ordinal that starts a building's name: `9E TOUR EST`, but `123 AV 100E TOUR EST` gives unit EST;
+  - before an ordinary word, when the value is the letter A or the word is `TOUR` or `ÉDIFICE`: `CHAMBRE A COUCHER`, `ÉDIFICE 1234 MÉLÈZE`;
+  - above the street, before ordinary words with no other number: `LOCAL 41 GRILL`, `PIECE 2 PEACE`;
+  - at the start of a company's name: `ÉDIFICE 1234 (2020) INC`.
+- **`LOCAL 12` can also be a union's local.** It is a name above the street under a line with a union's word (`UNIFOR`, `SYNDICAT DES MÉTALLOS`; `UNION_WORDS`). With no street number in the address, it is a name on the first line or beside a box. Everywhere else it is a room, also in English and outside Quebec.
+- **`TOUR` or `ÉDIFICE` with no unit starts a building's name:** `TOUR DES PINS`, `ÉDIFICE LAFONTAINE`. It goes to the addressee or care-of and never to the street or the city. A street after it on the same line is read as if it were on its own line: `TOUR MAPLE, 123 AVENUE DES PINS`, also without the comma. `TOUR RD` and `TOUR HILL RD` are streets.
+
+Of 1.9 million real addresses, 2,705 have one of these words and a unit, 2,141 of them with `LOCAL`. Checked by a script against the address text, 2,597 of the 2,705 give the unit, a street without the unit's word, and the city when each part is on its own line, and 2,551 when the address is on one line.
+
 ### Which unit is kept (`recordUnitFromOwnLine`, `recordUnitFromStreetLine`)
 
 When an address gives more than one unit, one is kept, in this order:
@@ -99,7 +116,8 @@ When an address gives more than one unit, one is kept, in this order:
 2. a unit proper on a unit-only line;
 3. a floor, building, tower or department on the street line (`123 MAIN ST FLOOR 2`);
 4. a floor, building, tower or department on a unit-only line;
-5. the first number of a pair (`5-123 MAIN ST`), which no unit word marks as a unit.
+5. the first number of a pair (`5-123 MAIN ST`), which no unit word marks as a unit;
+6. `TOUR` or `ÉDIFICE`, wherever it is written.
 
 Notes:
 
@@ -240,6 +258,8 @@ Each of these is what the parser does today. Every example here is read by a tes
 
 - **`#4`.** The lexer drops `#`, so it is a bare 4 and replaces the street number.
 - **A floor in words.** `SECOND FLOOR` goes to care-of.
+- **A name that starts with `LOCAL`, `PIECE` or `SALLE` and a number gives a unit below the street:** `PIECE 2 PEACE` or `LOCAL 41 GRILL` under `123 MAIN ST`. So does the local of a union whose name has no union's word: `ACME BUILDERS` / `LOCAL 12` above the street.
+- **`TOUR EST, BUREAU 200 C.P. 100`** gives unit EST: a unit line with a box on it gives only the unit it starts with.
 - **A street number on its own line after a unit word.** `APT 394` above `QUEEN ST` gives unit 394 and no street number.
 - **A unit word, its value and a street with no number** gives no unit, and the value joins the street name: `APT B QUEEN ST` gives street name `B QUEEN`, and `SUITE BSMT QUEEN ST` gives `BSMT QUEEN`.
 - **A unit of several words before the street number** is not read. The line up to the street type is the street name, and there is no street number: `APT GAS BAR 115 MARQUIS DR W` gives street name `APT GAS BAR 115 MARQUIS`. The register has units written this way (`GAS BAR`, `ACC BLDG`, `DET ACC`).
@@ -249,7 +269,7 @@ Each of these is what the parser does today. Every example here is read by a tes
 - **Nor is such a unit found when the line starts with a unit, which is kept.** `APT 5 123 MAIN ST SUITE 9 BUZZER 12` gives unit 5 and street name `MAIN ST SUITE 9 BUZZER 12`.
 - **A direction of two letters or in full after the unit, after a street with no type or with its type first,** leaves the unit in the street name: `11580 HIGHWAY 7 UNIT 4 NORTH` gives street name `HIGHWAY 7 UNIT 4` and direction NORTH.
 - **Words between the street and the unit stay in the street name,** and the street loses its type as it does with no unit: `123 MAIN ST REAR APT 4` gives unit 4 and street name `MAIN ST REAR`. An ordinal before a floor word that has a value does the same: `123 MAIN ST 2ND FLOOR W` gives unit W and street name `MAIN ST 2ND`.
-- **A street that does not end with its type and whose last word is a unit word loses that word when a value follows it.** A direction letter is a value: `123 CLOCK TOWER N` gives unit N and street name `CLOCK`, and `123 RUE DU VIEUX BUREAU O` gives unit O on `DU VIEUX`. So is a number: `123 CLOCK TOWER 2` gives unit 2. An English street named by a unit word and written type first is one of these: `123 ST TOWER N` for Tower St N gives unit N and street name `ST`. The register has one street of this shape, chemin Poirier Office in New Brunswick, and it has no direction.
+- **A street that does not end with its type and whose last word is a unit word loses that word when a value follows it.** A direction letter is a value: `123 CLOCK TOWER N` gives unit N and street name `CLOCK`, and `123 RUE DU VIEUX BUREAU O` gives unit O on `DU VIEUX`. So is a number: `123 CLOCK TOWER 2` gives unit 2, and `123 TOURNAMENT TOUR 4` gives unit 4 (`TOURNAMENT TOUR`, in British Columbia, is the register's one street of this shape with `TOUR`; it has no direction). An English street named by a unit word and written type first is one of these: `123 ST TOWER N` for Tower St N gives unit N and street name `ST`. The register has one street of this shape, chemin Poirier Office in New Brunswick, and it has no direction.
 - **`TOWER`, `OFFICE`, `PORTE`, `BUREAU` or `BUILDING` with no value, in front of a unit, joins the street name** when the street does not end with its type, a direction, a number, a comma or a hyphen: `123 RUE SAINT-DENIS PORTE APP 4` gives unit 4 and street name `SAINT-DENIS PORTE`, and `2200 KINGSWAY TOWER SUITE 9` gives unit 9 and street name `KINGSWAY TOWER`. This is the price of reading chemin Poirier Office and `123 OLD POST OFFICE APT 4`.
 - **A floor word with no number, after a street that ends in a number,** takes that number as the floor: `11580 HIGHWAY 7 FLOOR` gives unit 7 and street name `HIGHWAY`.
 - **A street that is only a type word, with a unit after it,** keeps the unit in its name: `123 AVENUE APT 4` for Avenue Rd gives street name `APT 4` and type AVENUE, and a hyphen before the unit stays with it (`- APT 4`).
@@ -271,7 +291,7 @@ Names, company names and addresses with two street lines are covered in [which-l
 ### Pairs
 
 - **A range of street numbers with no unit word anywhere in the address** is read as unit and number: `1236-1238 QUEEN PL N` alone gives unit 1236 at 1238.
-- **A pair with letters is not read as a pair at all** (`1236A-1238A QUEEN ST` gives number `1236A` and name `1238A QUEEN`).
+- **A pair with letters and no unit word in front is not read as a pair at all** (`1236A-1238A QUEEN ST` gives number `1236A` and name `1238A QUEEN`, and `4B-301 MAIN ST` gives number `4B` and name `301 MAIN`).
 - **A compound unit written with spaces is not read:** `UNIT 5 - 3 123 MAIN ST` gives no unit, number 5 and name `3 123 MAIN`.
 - **A pair with its unit word and the city, with no comma between them,** join the city after the street: `123 MAIN ST, SUITE 1200-1201 TORONTO, ON` gives no unit and the city `SUITE 1200 - 1201 TORONTO`.
 - **A third number or another mark after a unit word and a pair** is not read, unless a numbered street follows: `UNIT 5-6-123 MAIN ST` gives no unit, number 5 and name `6-123 MAIN`, and `UNIT 5-123 & 125 MAIN ST` gives number 5 and name `123 & 125 MAIN`.

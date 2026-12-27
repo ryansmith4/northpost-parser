@@ -7491,4 +7491,179 @@ class AddressParserTest {
             return value == null ? "" : value;
         }
     }
+
+    @Nested
+    @DisplayName("LOCAL, PIÈCE, SALLE, CHAMBRE, TOUR and ÉDIFICE are unit words when a unit follows (#128)")
+    class FrenchUnitWordTests {
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // On a line of its own, after the street or before it
+                    "123 RUE PRINCIPALE / LOCAL 12 / MONTRÉAL QC H2X 1Y4 | | | 12 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "LOCAL C-10 / 123 RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | | | C-10 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "JEAN ROY / PIÈCE 4B / 123 RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | JEAN ROY | | 4B | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "JEAN ROY / 123 RUE PRINCIPALE / PIECE B / MONTRÉAL QC H2X 1Y4 | JEAN ROY | | B | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "123 MAIN ST W / SALLE 12 / TORONTO ON M5V 2Y7 | | | 12 | 123 | MAIN | ST | W | TORONTO",
+                    "123 RUE PRINCIPALE / CHAMBRE 5 / MONTRÉAL QC H2X 1Y4 | | | 5 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "123 RUE PRINCIPALE / TOUR A / MONTRÉAL QC H2X 1Y4 | | | A | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "123 RUE PRINCIPALE / ÉDIFICE 2 / MONTRÉAL QC H2X 1Y4 | | | 2 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "123 RUE PRINCIPALE / LOCAL 12 C.P. 100 / MONTRÉAL QC H2X 1Y4 | | | 12 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "123 MAPLE / LOCAL B 12 AILE NORD / MONTRÉAL QC H2X 1Y4 | | | B | 123 | MAPLE | | | MONTRÉAL",
+                    "JEAN ROY / LOCAL 12 P.O. BOX 100 STN A / MONTRÉAL QC H2X 1Y4 | JEAN ROY | | 12 | | | | | MONTRÉAL",
+                    "COMPLEXE MAPLE / LOCAL 12 C.P. 100 / MONTRÉAL QC H2X 1Y4 | COMPLEXE MAPLE | | 12 | | | | | MONTRÉAL",
+                    "COMPLEXE MAPLE / LOCAL 12 / MONTRÉAL QC H2X 1Y4 | COMPLEXE MAPLE | | 12 | | | | | MONTRÉAL",
+                    "123 HAVEN LOCAL 4 / HAVEN RD / TORONTO ON M5V 2Y7 | | | 4 | 123 | HAVEN | RD | | TORONTO",
+                    "123 8E LOCAL 4 / HAVEN RD / TORONTO ON M5V 2Y7 | | | 4 | 123 | HAVEN | RD | | TORONTO",
+                    // On the street line
+                    "123 RUE PRINCIPALE LOCAL 12 / MONTRÉAL QC H2X 1Y4 | | | 12 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "123 RUE PRINCIPALE O LOCAL 12 / MONTRÉAL QC H2X 1Y4 | | | 12 | 123 | PRINCIPALE | RUE | O | MONTRÉAL",
+                    "123 8E RUE, LOCAL 12 / MONTRÉAL QC H2X 1Y4 | | | 12 | 123 | 8E | RUE | | MONTRÉAL",
+                    "123 MAIN ST LOCAL 4 BUZZER 12 / TORONTO ON M5V 2Y7 | | | 4 BUZZER 12 | 123 | MAIN | ST | | TORONTO",
+                    "LOCAL 12 123 RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | | | 12 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "LOCAL 12, 123 RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | | | 12 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "SALLE A 123 RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | | | A | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "JEAN ROY / LOCAL 12 2200 KINGSWAY / TORONTO ON M5V 2Y7 | JEAN ROY | | 12 | 2200 | KINGSWAY | | | TORONTO",
+                    // As after APT, one number before a street is the street's
+                    "LOCAL 394 RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | | | | 394 | PRINCIPALE | RUE | | MONTRÉAL",
+                    // On one line
+                    "123 RUE PRINCIPALE, LOCAL 12, MONTRÉAL QC H2X 1Y4 | | | 12 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "LOCAL 12, 123 RUE PRINCIPALE, MONTRÉAL QC H2X 1Y4 | | | 12 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "123 RUE PRINCIPALE, TOUR EST, MONTRÉAL QC H2X 1Y4 | | | EST | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    // In one word
+                    "123 RUE PRINCIPALE / LOCAL12 / MONTRÉAL QC H2X 1Y4 | | | 12 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "123 RUE PRINCIPALE LOCAL12B / MONTRÉAL QC H2X 1Y4 | | | 12B | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "LOCAL12 GRILL / 123 MAIN ST / TORONTO ON M5V 2Y7 | LOCAL12 GRILL | | | 123 | MAIN | ST | | TORONTO",
+                    // A tower named by its side
+                    "123 RUE PRINCIPALE / TOUR EST / MONTRÉAL QC H2X 1Y4 | | | EST | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "123 RUE PRINCIPALE E, TOUR OUEST / MONTRÉAL QC H2X 1Y4 | | | OUEST | 123 | PRINCIPALE | RUE | E | MONTRÉAL",
+                    "123 RUE PRINCIPALE / TOUR SUD C.P. 100 / MONTRÉAL QC H2X 1Y4 | | | SUD | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    // TOUR and ÉDIFICE give the unit only when nothing else does
+                    "123 RUE PRINCIPALE / TOUR A / APP 4 / MONTRÉAL QC H2X 1Y4 | | | 4 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "123 RUE PRINCIPALE / APP 4 / TOUR A / MONTRÉAL QC H2X 1Y4 | | | 4 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "123 RUE PRINCIPALE / TOUR A / 2E ÉTAGE / MONTRÉAL QC H2X 1Y4 | | | 2 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "123 RUE PRINCIPALE / 2E ÉTAGE / TOUR A / MONTRÉAL QC H2X 1Y4 | | | 2 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "123 RUE PRINCIPALE, TOUR A, 2E ÉTAGE / MONTRÉAL QC H2X 1Y4 | | | 2 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "2E ÉTAGE 123 RUE PRINCIPALE TOUR EST / MONTRÉAL QC H2X 1Y4 | | | 2 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "ÉDIFICE 2 / 4-123 RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | | | 4 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "4-123 RUE PRINCIPALE / TOUR A / MONTRÉAL QC H2X 1Y4 | | | 4 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "123 RUE PRINCIPALE / LOCAL 12 / TOUR A / MONTRÉAL QC H2X 1Y4 | | | 12 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    // With a pair
+                    "LOCAL 5-123 RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | | | 5 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "LOCAL 5-123 MAPLE / MONTRÉAL QC H2X 1Y4 | | | 5 | 123 | MAPLE | | | MONTRÉAL",
+                    "PIÈCE 5 - 123, RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | | | 5 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "TOUR 2-100 RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | | | 2 | 100 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "123-125 RUE PRINCIPALE / LOCAL 12 / MONTRÉAL QC H2X 1Y4 | | | 12 | 123-125 | PRINCIPALE | RUE | | MONTRÉAL",
+                    // A building's name is a name
+                    "123 RUE PRINCIPALE / TOUR DES PINS / MONTRÉAL QC H2X 1Y4 | TOUR DES PINS | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "ÉDIFICE LAFONTAINE / 123 RUE PRINCIPALE / APP 4 / MONTRÉAL QC H2X 1Y4 | ÉDIFICE LAFONTAINE | | 4 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "JEAN ROY / 123 RUE PRINCIPALE / TOUR PETITE COUR / MONTRÉAL QC H2X 1Y4 | JEAN ROY | TOUR PETITE COUR | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "123 RUE PRINCIPALE, TOUR DES PINS, MONTRÉAL QC H2X 1Y4 | TOUR DES PINS | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "123 RUE PRINCIPALE, BUREAU 4, ÉDIFICE LAFONTAINE, MONTRÉAL QC H2X 1Y4 | ÉDIFICE LAFONTAINE | | 4 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "JEAN ROY / ÉDIFICE DU LAC / MONTRÉAL QC H2X 1Y4 | JEAN ROY | ÉDIFICE DU LAC | | | | | | MONTRÉAL",
+                    "123 RUE PRINCIPALE, TOUR PETITE COUR, MONTRÉAL QC H2X 1Y4 | TOUR PETITE COUR | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "123 RUE PRINCIPALE, ÉDIFICE GL, MONTRÉAL QC H2X 1Y4 | ÉDIFICE GL | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    // A building's name and the street on one line
+                    "JEAN ROY / TOUR MAPLE, 123 PINE AVENUE WEST / SUITE 200 / MONTRÉAL QC H2X 1Y4 | JEAN ROY | TOUR MAPLE | 200 | 123 | PINE | AVENUE | WEST | MONTRÉAL",
+                    "JEAN ROY / TOUR MAPLE, 123, AVENUE DES PINS OUEST / MONTRÉAL QC H2X 1Y4 | JEAN ROY | TOUR MAPLE | | 123 | DES PINS | AVENUE | OUEST | MONTRÉAL",
+                    "ÉDIFICE DU LAC 123 AVENUE DES PINS OUEST BUREAU 200 / MONTRÉAL QC H2X 1Y4 | ÉDIFICE DU LAC | | 200 | 123 | DES PINS | AVENUE | OUEST | MONTRÉAL",
+                    "TOUR DES PINS 2 / 123 RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | TOUR DES PINS 2 | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "TOUR MAPLE 2 AILE NORD / 123 RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | TOUR MAPLE 2 AILE NORD | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "JEAN ROY / ÉDIFICE PLACE MAPLE / MONTRÉAL QC H2X 1Y4 | JEAN ROY | ÉDIFICE PLACE MAPLE | | | | | | MONTRÉAL",
+                    // Part of a street's name
+                    "123 CH DE LA TOUR / MONTRÉAL QC H2X 1Y4 | | | | 123 | DE LA TOUR | CH | | MONTRÉAL",
+                    "123 CH DU LAC-LA SALLE N / MONTRÉAL QC H2X 1Y4 | | | | 123 | DU LAC-LA SALLE | CH | N | MONTRÉAL",
+                    "123 AV 100E LOCAL 12 / MONTRÉAL QC H2X 1Y4 | | | 12 | 123 | 100E | AV | | MONTRÉAL",
+                    "123 AV 100E TOUR EST / MONTRÉAL QC H2X 1Y4 | | | EST | 123 | 100E | AV | | MONTRÉAL",
+                    "123 CH DE LA TOUR N / MONTRÉAL QC H2X 1Y4 | | | | 123 | DE LA TOUR | CH | N | MONTRÉAL",
+                    "123 RUE DE LA SALLE LOCAL 12 / MONTRÉAL QC H2X 1Y4 | | | 12 | 123 | DE LA SALLE | RUE | | MONTRÉAL",
+                    "123 RUE DU GRAND TOUR E / MONTRÉAL QC H2X 1Y4 | | | | 123 | DU GRAND TOUR | RUE | E | MONTRÉAL",
+                    "JEAN ROY / TOUR RD / TORONTO ON M5V 2Y7 | JEAN ROY | | | | TOUR | RD | | TORONTO",
+                    "JEAN ROY / TOUR HILL RD / TORONTO ON M5V 2Y7 | JEAN ROY | | | | TOUR HILL | RD | | TORONTO",
+                    "123 RUE PRINCIPALE, BUREAU 4, 9E TOUR EST, MONTRÉAL QC H2X 1Y4 | 9E TOUR EST | | 4 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    // Part of a name
+                    "LOCAL HEROES PIZZA / 123 MAIN ST / TORONTO ON M5V 2Y7 | LOCAL HEROES PIZZA | | | 123 | MAIN | ST | | TORONTO",
+                    "LOCAL 41 GRILL AND TAPS / 123 MAIN ST / TORONTO ON M5V 2Y7 | LOCAL 41 GRILL AND TAPS | | | 123 | MAIN | ST | | TORONTO",
+                    "PIECE 2 PEACE / 123 MAIN ST / TORONTO ON M5V 2Y7 | PIECE 2 PEACE | | | 123 | MAIN | ST | | TORONTO",
+                    "SALLE À MANGER LAVOIE / 123 RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | SALLE À MANGER LAVOIE | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "123 RUE PRINCIPALE / CHAMBRE A COUCHER LAVOIE / MONTRÉAL QC H2X 1Y4 | CHAMBRE A COUCHER LAVOIE | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "123 RUE PRINCIPALE / ÉDIFICE 1234 MÉLÈZE / MONTRÉAL QC H2X 1Y4 | ÉDIFICE 1234 MÉLÈZE | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "ÉDIFICE 1234 (2020) INC / 123 RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | ÉDIFICE 1234 ( 2020 ) INC | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "ACME INC / LOCAL 41 GRILL / 123 MAIN ST / TORONTO ON M5V 2Y7 | ACME INC | LOCAL 41 GRILL | | 123 | MAIN | ST | | TORONTO",
+                    "123 RUE PRINCIPALE / SALLE À MANGER LAVOIE / MONTRÉAL QC H2X 1Y4 | SALLE À MANGER LAVOIE | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "123 RUE PRINCIPALE / LOCAL OUEST / MONTRÉAL QC H2X 1Y4 | LOCAL OUEST | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    // A union's local
+                    "UNIFOR / LOCAL 1-234 / 123 MAIN ST / TORONTO ON M5V 2Y7 | UNIFOR | LOCAL 1-234 | | 123 | MAIN | ST | | TORONTO",
+                    "UNIFOR, LOCAL 12, 123 MAIN ST, TORONTO ON M5V 2Y7 | UNIFOR | LOCAL 12 | | 123 | MAIN | ST | | TORONTO",
+                    "UNIFOR / SALLE 12 / 123 MAIN ST / TORONTO ON M5V 2Y7 | UNIFOR | | 12 | 123 | MAIN | ST | | TORONTO",
+                    "UNIFOR / LOCAL 12 / 123 MAIN ST / TORONTO ON M5V 2Y7 | UNIFOR | LOCAL 12 | | 123 | MAIN | ST | | TORONTO",
+                    "SYNDICAT DES MÉTALLOS / LOCAL 12 / 123 RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | SYNDICAT DES MÉTALLOS | LOCAL 12 | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "UNIFOR / 123 MAIN ST / LOCAL 12 / TORONTO ON M5V 2Y7 | UNIFOR | | 12 | 123 | MAIN | ST | | TORONTO",
+                    "UNIFOR / LOCAL 12 123 MAIN ST / TORONTO ON M5V 2Y7 | UNIFOR | | 12 | 123 | MAIN | ST | | TORONTO",
+                    "LOCAL 12 / PO BOX 100 / TORONTO ON M5V 2Y7 | LOCAL 12 | | | | | | | TORONTO",
+                    "JEAN ROY / LOCAL 12 / PO BOX 100 / TORONTO ON M5V 2Y7 | JEAN ROY | LOCAL 12 | | | | | | TORONTO"
+                })
+        @DisplayName("Gives the unit, and leaves the word alone in names and streets")
+        void shouldReadFrenchUnitWords(
+                String address,
+                String addressee,
+                String careOf,
+                String unit,
+                String number,
+                String name,
+                String type,
+                String direction,
+                String municipality) {
+            assertFields(address, addressee, careOf, unit, number, name, type, direction, municipality);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // Below the street and before an ordinary word, the number is still the unit
+                    "123 MAIN ST / PIECE 2 PEACE / TORONTO ON M5V 2Y7 | | | 2 | 123 | MAIN | ST | | TORONTO",
+                    "123 MAIN ST / LOCAL 41 GRILL / TORONTO ON M5V 2Y7 | | | 41 | 123 | MAIN | ST | | TORONTO",
+                    // A union with no such word in its name
+                    "ACME BUILDERS / LOCAL 12 / 123 MAIN ST / TORONTO ON M5V 2Y7 | ACME BUILDERS | | 12 | 123 | MAIN | ST | | TORONTO",
+                    // A street that ends with one of the words, before a number with no unit word
+                    "123 TOURNAMENT TOUR 4 / TORONTO ON M5V 2Y7 | | | 4 | 123 | TOURNAMENT | | | TORONTO",
+                    "123 TOURNAMENT TOUR N / TORONTO ON M5V 2Y7 | | | N | 123 | TOURNAMENT | | | TORONTO",
+                    // A unit with a letter before a hyphen, with no unit word
+                    "4B-301 MAIN ST / TORONTO ON M5V 2Y7 | | | | 4B | 301 MAIN | ST | | TORONTO",
+                    // The suite after the tower, with a box after it
+                    "123 RUE PRINCIPALE / TOUR EST, BUREAU 200 C.P. 100 / MONTRÉAL QC H2X 1Y4 | | | EST | 123 | PRINCIPALE | RUE | | MONTRÉAL"
+                })
+        @DisplayName("Known limit: names and streets that are not read as written")
+        void shouldReadUnitFromNameWithFrenchUnitWord(
+                String address,
+                String addressee,
+                String careOf,
+                String unit,
+                String number,
+                String name,
+                String type,
+                String direction,
+                String municipality) {
+            assertFields(address, addressee, careOf, unit, number, name, type, direction, municipality);
+        }
+
+        private void assertFields(String address, String... expected) {
+            var c = parser.parseAddress(address.replace(" / ", "\n")).components();
+            assertThat(List.of(
+                            c.addressee(),
+                            c.careOf(),
+                            c.unitNumber(),
+                            c.streetNumber(),
+                            c.streetName(),
+                            c.streetType(),
+                            c.streetDirection(),
+                            c.municipality()))
+                    .as(address)
+                    .isEqualTo(Stream.of(expected)
+                            .map(value -> value == null ? "" : value)
+                            .toList());
+        }
+    }
 }

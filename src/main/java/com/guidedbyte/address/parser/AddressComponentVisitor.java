@@ -6,6 +6,7 @@ import com.guidedbyte.address.model.AddressComponents.ParsingMode;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
@@ -582,13 +583,12 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         return word.matches("\\d{1,2}[A-Za-z]?");
     }
 
-    /** Checks if a word is a unit designator, stripping trailing period if needed. */
-    private static boolean isUnitDesignator(String word) {
-        if (UNIT_DESIGNATORS.contains(word)) return true;
-        if (word.endsWith(".")) {
-            return UNIT_DESIGNATORS.contains(word.substring(0, word.length() - 1));
-        }
-        return false;
+    /**
+     * True for a unit word. This is the only test for one: {@link #markUnitWords} settles, when the address is split
+     * into words, which of them are. {@code LOCAL} is one in {@code LOCAL 12} and not in {@code LOCAL HEROES}.
+     */
+    private static boolean isUnitDesignator(TokenInfo token) {
+        return token.unitWord;
     }
 
     /**
@@ -768,7 +768,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         };
     }
 
-    /** Unit designators (English and French) */
+    /** Unit designators (English and French) that are unit words wherever they stand */
     private static final Set<String> UNIT_DESIGNATORS = Set.of(
             "APT",
             "APARTMENT",
@@ -799,6 +799,20 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             "UNITE");
 
     /**
+     * French words for a room or a building that are unit words only when a unit follows them: {@code LOCAL 12},
+     * {@code TOUR A}. Elsewhere they are ordinary words: {@code LOCAL HEROES}, {@code CH DE LA TOUR}. See
+     * {@link #markUnitWords} and docs/units-and-hyphen-pairs.md.
+     */
+    private static final Set<String> UNIT_WORDS_BEFORE_A_UNIT =
+            Set.of("LOCAL", "PIÈCE", "PIECE", "SALLE", "CHAMBRE", "TOUR", "ÉDIFICE", "EDIFICE");
+
+    /** The French words for a building. They give the unit only when nothing else in the address does. */
+    private static final Set<String> FRENCH_BUILDING_WORDS = Set.of("TOUR", "ÉDIFICE", "EDIFICE");
+
+    /** The sides that name a tower: {@code TOUR EST}. */
+    private static final Set<String> TOWER_SIDES = Set.of("EST", "OUEST", "NORD", "SUD");
+
+    /**
      * Unit designators that name part of a building, not the unit itself. When an address gives one of these and a unit
      * proper ("FLOOR 2" and "SUITE 200"), the unit proper is kept.
      */
@@ -807,7 +821,20 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     private static boolean isBuildingPartDesignator(String word) {
         String upper = word.toUpperCase();
-        return BUILDING_PART_DESIGNATORS.contains(upper.endsWith(".") ? upper.substring(0, upper.length() - 1) : upper);
+        return BUILDING_PART_DESIGNATORS.contains(upper.endsWith(".") ? upper.substring(0, upper.length() - 1) : upper)
+                || isFrenchBuildingWord(word);
+    }
+
+    /**
+     * Which unit is kept when an address gives several: a unit proper, then a floor or building, then TOUR or ÉDIFICE.
+     */
+    private static int unitRank(String word) {
+        if (isFrenchBuildingWord(word)) return 0;
+        return isBuildingPartDesignator(word) ? 1 : 2;
+    }
+
+    private static boolean isFrenchBuildingWord(String word) {
+        return FRENCH_BUILDING_WORDS.contains(stripPeriod(word.toUpperCase()));
     }
 
     /**
@@ -1039,6 +1066,50 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             "MANITOBA",
             "SASKATCHEWAN");
 
+    /** Words of a union's name, and the unions' own short names. */
+    private static final Set<String> UNION_WORDS = Set.of(
+            "UNION",
+            "UNIONS",
+            "SYNDICAT",
+            "SYNDICATS",
+            "SYNDICALE",
+            "BROTHERHOOD",
+            "FRATERNITÉ",
+            "FRATERNITE",
+            "WORKERS",
+            "TRAVAILLEURS",
+            "TRAVAILLEUSES",
+            "EMPLOYEES",
+            "EMPLOYÉS",
+            "EMPLOYÉES",
+            "STEELWORKERS",
+            "MÉTALLOS",
+            "TEAMSTERS",
+            "UNIFOR",
+            "CUPE",
+            "SCFP",
+            "IBEW",
+            "FIOE",
+            "UFCW",
+            "TUAC",
+            "USW",
+            "CAW",
+            "TCA",
+            "SEIU",
+            "UIES",
+            "LIUNA",
+            "IATSE",
+            "AIEST",
+            "OPSEU",
+            "SEFPO",
+            "PSAC",
+            "AFPC",
+            "ILWU",
+            "COPE",
+            "SEPB",
+            "MÉTIS",
+            "METIS");
+
     /** A unit written as a letter and a number: {@code C70}. */
     private static final Pattern LETTER_AND_NUMBER = Pattern.compile("[A-Z]\\d+");
 
@@ -1063,6 +1134,10 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      */
     private static final Pattern NUMBER_JOINED_TO_TYPE =
             Pattern.compile("(\\d+(?!EST$)[A-E]?)(STREET|AVENUE|AVE|AV|ST)");
+
+    /** One of the {@link #UNIT_WORDS_BEFORE_A_UNIT} written against its number: {@code LOCAL12}, {@code LOCAL12B}. */
+    private static final Pattern UNIT_WORD_JOINED_TO_NUMBER =
+            Pattern.compile("(" + String.join("|", UNIT_WORDS_BEFORE_A_UNIT) + ")(\\d+[A-Z]?)");
 
     /** Provinces that write their numbered streets with a plain number: {@code 21 ST} and not {@code 21ST ST}. */
     private static final Set<String> PROVINCES_WITH_PLAIN_STREET_NUMBERS = Set.of("AB", "NT");
@@ -1312,6 +1387,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     /** True while the unit number in the builder came from a building or floor word ("FLOOR 2", "TOWER B"). */
     private boolean unitIsBuildingPart;
 
+    /** True while the unit number in the builder came from one of the {@link #FRENCH_BUILDING_WORDS} ("TOUR A"). */
+    private boolean unitIsFrenchBuilding;
+
     /**
      * True while the unit number in the builder is the first number of a hyphen pair ("1236" from "1236-1238 QUEEN PL
      * N"), which no unit word marks as a unit; see {@link #recordUnitFromOwnLine}.
@@ -1397,7 +1475,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         // the first part is delivery and the last part is region.
         boolean commaSplit = false;
         int linesWritten = parsedLines.size();
-        parsedLines = joinRegionLines(splitJoinedTypes(parsedLines));
+        parsedLines = joinRegionLines(splitJoinedTypes(markUnitWords(parsedLines)));
         List<LineTokens> split =
                 splitAtCommas(parsedLines.get(parsedLines.size() - 1), parsedLines.subList(0, parsedLines.size() - 1));
         if (split != null) {
@@ -1471,11 +1549,144 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         return finalizeComponents();
     }
 
+    // ---- French words that are unit words only when a unit follows ----
+
+    /**
+     * Marks the words of {@link #UNIT_WORDS_BEFORE_A_UNIT} that are unit words where they stand. From here on every
+     * rule for unit words applies to them, and to no other use of the same word.
+     */
+    private List<LineTokens> markUnitWords(List<LineTokens> lines) {
+        List<LineTokens> marked = new ArrayList<>();
+        List<List<TokenInfo>> parts = new ArrayList<>();
+        for (LineTokens line : lines) {
+            List<TokenInfo> tokens = splitJoinedUnitWords(line.tokens);
+            for (int i = 0; i < tokens.size(); i++) {
+                if (isUnitWordBeforeUnit(tokens, i)) tokens.set(i, tokens.get(i).asUnitWord(true));
+            }
+            marked.add(new LineTokens(tokens, line.text));
+            parts.addAll(partsBetweenCommas(tokens));
+        }
+        for (int i = 0; i < parts.size(); i++) {
+            // The part is a view of its line, so this changes the line
+            if (isNameWithUnitWord(parts, i))
+                parts.get(i).set(0, parts.get(i).get(0).asUnitWord(false));
+        }
+        return marked;
+    }
+
+    /** Takes {@code LOCAL12} apart, so that it is read by the same rules as {@code LOCAL 12}. */
+    private static List<TokenInfo> splitJoinedUnitWords(List<TokenInfo> tokens) {
+        List<TokenInfo> result = new ArrayList<>();
+        for (TokenInfo t : tokens) {
+            Matcher joined = UNIT_WORD_JOINED_TO_NUMBER.matcher(t.text);
+            if (!joined.matches()) {
+                result.add(t);
+                continue;
+            }
+            String number = joined.group(2);
+            int type = number.matches("\\d+") ? CanadianAddressParser.NUMBER : CanadianAddressParser.ALPHANUMERIC;
+            int numberStart = t.startIndex + joined.start(2);
+            result.add(new TokenInfo(CanadianAddressParser.WORD, joined.group(1), t.startIndex, numberStart - 1));
+            result.add(new TokenInfo(type, number, numberStart, t.stopIndex));
+        }
+        return result;
+    }
+
+    /** The parts of a line between its commas, as views of the line. */
+    private static List<List<TokenInfo>> partsBetweenCommas(List<TokenInfo> tokens) {
+        List<List<TokenInfo>> parts = new ArrayList<>();
+        int start = 0;
+        for (int i = 0; i <= tokens.size(); i++) {
+            if (i < tokens.size() && tokens.get(i).type != CanadianAddressParser.COMMA) continue;
+            if (i > start) parts.add(tokens.subList(start, i));
+            start = i + 1;
+        }
+        return parts;
+    }
+
+    /**
+     * True when the word at {@code i} is one of the {@link #UNIT_WORDS_BEFORE_A_UNIT} and a unit follows it: a number,
+     * a code with a digit or one letter ({@code LOCAL 12}, {@code PIÈCE B-4}, {@code TOUR A}), or the side of a tower
+     * ({@code TOUR EST}). Not when the word is part of a name:
+     *
+     * <ul>
+     *   <li>after a French linking word or adjective: {@code CH DE LA TOUR N}, {@code RUE DU GRAND TOUR E};
+     *   <li>after an ordinal that starts the building's name: {@code 9E TOUR EST};
+     *   <li>when an ordinary word follows a building's number or the letter A: {@code ÉDIFICE 1234 MAPLE INC},
+     *       {@code CHAMBRE A COUCHER};
+     *   <li>at the start of a company's name: {@code ÉDIFICE 1234 (2020) INC}.
+     * </ul>
+     */
+    private static boolean isUnitWordBeforeUnit(List<TokenInfo> tokens, int i) {
+        String word = stripPeriod(tokens.get(i).text);
+        if (!UNIT_WORDS_BEFORE_A_UNIT.contains(word) || i + 1 == tokens.size()) return false;
+        TokenInfo unit = tokens.get(i + 1);
+        String value = stripTrailingDots(unit.text);
+        boolean letter = unit.type == CanadianAddressParser.WORD && value.length() == 1 && !value.equals("À");
+        if (!hasDigit(unit) && !letter && !isTowerSide(tokens, i)) return false;
+        boolean building = FRENCH_BUILDING_WORDS.contains(word);
+        if (i > 0) {
+            String before = tokens.get(i - 1).text;
+            String lastPart = before.substring(before.lastIndexOf('-') + 1); // "CH DU LAC-LA SALLE N"
+            if (FRENCH_LINKING_WORDS.contains(lastPart) || FRENCH_ADJECTIVES_BEFORE_TYPE.contains(before)) return false;
+            boolean startsPart = i == 1 || tokens.get(i - 2).type == CanadianAddressParser.COMMA;
+            if (building && startsPart && FRENCH_ORDINAL.matcher(before).matches()) return false;
+        }
+        if ((building || value.equals("A")) && i + 2 < tokens.size() && isWordOfName(tokens.get(i + 2))) return false;
+        return !isCompanyNameFrom(tokens, i);
+    }
+
+    /** True when the part between commas that starts at {@code i} ends with a company ending. */
+    private static boolean isCompanyNameFrom(List<TokenInfo> tokens, int i) {
+        return partsBetweenCommas(tokens).stream()
+                .anyMatch(part -> part.get(0) == tokens.get(i)
+                        && COMPANY_ENDINGS.contains(withoutPeriods(part.get(part.size() - 1))));
+    }
+
+    /** True for an ordinary word that is not part of a box either: {@code GRILL}, not {@code CP} or {@code C.P.100}. */
+    private static boolean isWordOfName(TokenInfo token) {
+        return isOrdinaryWord(token) && !hasDigit(token) && !PO_BOX_KEYWORDS.contains(token.text);
+    }
+
+    /**
+     * True when the part starts with one of the {@link #UNIT_WORDS_BEFORE_A_UNIT} and its number and is a name all the
+     * same. Below the street, and before a street number, it is a unit. Above the street it is a name when other words
+     * follow and no second number ({@code LOCAL 41 GRILL}, {@code PIECE 2 PEACE}).
+     *
+     * <p>A union writes its local like a room, so {@code LOCAL 12} alone takes a sign: a union's word above it
+     * ({@code UNIFOR} / {@code LOCAL 12}), or an address with no street, where a room has nothing to be in.
+     */
+    private boolean isNameWithUnitWord(List<List<TokenInfo>> parts, int part) {
+        List<TokenInfo> own = parts.get(part);
+        String word = stripPeriod(own.get(0).text);
+        if (!isUnitDesignator(own.get(0)) || !UNIT_WORDS_BEFORE_A_UNIT.contains(word)) return false;
+        List<List<TokenInfo>> above = parts.subList(0, part);
+        if (above.stream().anyMatch(p -> isNumberToken(p, 0))) return false;
+
+        int end = 2;
+        while (end < own.size() && areAdjacent(own.get(end - 1), own.get(end))) {
+            end++; // "LOCAL 1-234"
+        }
+        List<TokenInfo> after = own.subList(end, own.size());
+        boolean unit = hasStreetNumberAfterLeadingUnit(own) // "LOCAL 5-123 RUE PRINCIPALE"
+                || readsAsStreet(after) // "LOCAL 394 RUE PRINCIPALE"
+                || after.stream().anyMatch(AddressComponentVisitor::hasDigit);
+        if (unit) return false;
+        if (after.stream().anyMatch(AddressComponentVisitor::isWordOfName)) return true;
+        if (!word.equals("LOCAL")) return false;
+
+        boolean union = above.stream().flatMap(List::stream).anyMatch(t -> UNION_WORDS.contains(withoutPeriods(t)));
+        boolean streetBelow = parts.subList(part + 1, parts.size()).stream().anyMatch(p -> isNumberToken(p, 0));
+        boolean noStreet = !streetBelow
+                && (part == 0 || parts.stream().anyMatch(AddressComponentVisitor::isBoxRouteOrGeneralDelivery));
+        return union || noStreet;
+    }
+
     // ---- Street types joined to their number ----
 
     /**
      * Takes a street type off the number it is written against, so that {@code 10123 99ST} is read by the same rules as
-     * {@code 10123 99 ST}. The two tokens keep their places in the text, which {@link #wasJoinedType} looks at.
+     * {@code 10123 99 ST}. The two tokens keep their places in the text, which {@link #wasJoined} looks at.
      */
     private List<LineTokens> splitJoinedTypes(List<LineTokens> lines) {
         List<LineTokens> result = new ArrayList<>();
@@ -1550,11 +1761,15 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         return region.provinceOfRegion();
     }
 
-    /** True for a type that {@link #splitJoinedTypes} took off the number before it. No other word touches a number. */
-    private static boolean wasJoinedType(List<TokenInfo> tokens, int i) {
+    /**
+     * True for the second half of a word that {@link #splitJoinedTypes} or {@link #splitJoinedUnitWords} took apart. No
+     * other word touches a number.
+     */
+    private static boolean wasJoined(List<TokenInfo> tokens, int i) {
         return i > 0
-                && isNumberToken(tokens, i - 1)
-                && tokens.get(i).type == CanadianAddressParser.WORD
+                && isNumberToken(tokens, i) != isNumberToken(tokens, i - 1)
+                && (tokens.get(i).type == CanadianAddressParser.WORD
+                        || tokens.get(i - 1).type == CanadianAddressParser.WORD)
                 && areAdjacent(tokens.get(i - 1), tokens.get(i));
     }
 
@@ -1616,7 +1831,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     /**
      * The text of a name line as written: with the hyphen of {@code 7-ELEVEN} and {@code 9123-4567 QUÉBEC INC}, and
-     * with a type joined to its number ({@code 99ST}).
+     * with a number joined to a word ({@code 99ST}, {@code LOCAL12}).
      */
     private String nameText(List<TokenInfo> tokens) {
         StringBuilder text = new StringBuilder();
@@ -1625,7 +1840,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                     && areAdjacent(tokens.get(i - 1), tokens.get(i))
                     && (tokens.get(i).type == CanadianAddressParser.HYPHEN
                             || tokens.get(i - 1).type == CanadianAddressParser.HYPHEN);
-            if (i > 0 && !joined && !wasJoinedType(tokens, i)) text.append(' ');
+            if (i > 0 && !joined && !wasJoined(tokens, i)) text.append(' ');
             text.append(tokens.get(i).text);
         }
         return text.toString();
@@ -1685,18 +1900,18 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         if (start < 0) {
             UnitPart unit = startingUnit(tokens);
             if (unit == null) return null;
-            boolean unitAndNumber = unit.value().matches(".*-\\d+[A-Z]?") && !isUnitDesignator(tokens.get(0).text);
+            boolean unitAndNumber = unit.value().matches(".*-\\d+[A-Z]?") && !isUnitDesignator(tokens.get(0));
             if (unitAndNumber && readsAsStreet(tokens.subList(1, tokens.size()))) {
                 return StreetForm.UNIT_WORD_AND_STREET; // "PH01-2511 BLOOR ST W"
             }
-            return isUnitDesignator(tokens.get(0).text)
+            return isUnitDesignator(tokens.get(0))
                             && tokens.size() > 2
                             && tokens.get(1).type == CanadianAddressParser.NUMBER
                             && tokens.get(2).type == CanadianAddressParser.WORD
                             && tokens.get(2).text.length() > 1
                             && readsAsStreet(tokens.subList(2, tokens.size()))
                     ? StreetForm.UNIT_WORD_AND_STREET
-                    : StreetForm.UNIT_AND_TEXT;
+                    : givesOnlyUnit(tokens) ? null : StreetForm.UNIT_AND_TEXT;
         }
         List<TokenInfo> street = tokens.subList(start, tokens.size());
         // "585 DRIVE" has no name, and "123 ESPLANADE" is a street
@@ -1730,10 +1945,19 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         // Names seldom start with a unit and a number, so "UNIT 4 2200 KINGSWAY" is surer than "2200 KINGSWAY"
         boolean unitInFront =
                 startsWithOrdinalFloor(tokens) || (!isNumberToken(tokens, 0) && !startsWithNumberInParentheses(tokens));
-        if (unitInFront) return StreetForm.CAN_BE_NAME;
+        // "LOCAL B 12 AILE NORD" says more about the room, so "123 MAPLE" beside it is the street
+        if (unitInFront) return givesOnlyUnit(tokens) ? StreetForm.UNIT_AND_TEXT : StreetForm.CAN_BE_NAME;
         return looksLikeStreetLine(street) && !endsWithOneOf(street, STREET_OR_BUILDING_WORDS)
                 ? StreetForm.CAN_BE_NAME
                 : StreetForm.NO_TYPE;
+    }
+
+    /**
+     * True for {@code LOCAL 12 C P 100}. After {@code APT} the number can be the street's, also before words that do
+     * not read like a street; after {@code LOCAL} and the like it is the unit.
+     */
+    private static boolean givesOnlyUnit(List<TokenInfo> tokens) {
+        return UNIT_WORDS_BEFORE_A_UNIT.contains(stripPeriod(tokens.get(0).text));
     }
 
     /** The form of words that read like a street: {@link StreetForm#STREET}, unless they end like {@code MAPLE CRT}. */
@@ -1755,11 +1979,11 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * 7} can be a street's name.
      */
     private static boolean isUnitOrBoxAfterNumber(List<TokenInfo> tokens) {
-        List<String> words = tokens.stream()
-                .filter(t -> !isPunctuation(t))
-                .map(AddressComponentVisitor::withoutPeriods)
-                .toList();
-        if (words.isEmpty()) return false;
+        List<TokenInfo> wordTokens =
+                tokens.stream().filter(t -> !isPunctuation(t)).toList();
+        if (wordTokens.isEmpty()) return false;
+        List<String> words =
+                wordTokens.stream().map(AddressComponentVisitor::withoutPeriods).toList();
         String first = words.get(0);
         int floor = IntStream.range(0, words.size())
                 .filter(i -> FLOOR_WORDS.contains(words.get(i)))
@@ -1771,7 +1995,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         return (floor >= 0 && !streetBeforeFloor)
                 || PO_BOX_KEYWORDS.contains(first)
                 || MISSPELLED_UNIT_WORDS.contains(first.split("#")[0])
-                || (isUnitDesignator(first) && !isBuildingPartDesignator(first))
+                || (isUnitDesignator(wordTokens.get(0)) && !isBuildingPartDesignator(first))
                 || (words.size() == 1
                         && (first.length() == 1
                                 || LETTER_AND_NUMBER.matcher(first).matches()));
@@ -1808,7 +2032,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     private static UnitPart startingUnit(List<TokenInfo> tokens) {
         String first = tokens.get(0).text;
         if (startsWithOrdinalFloor(tokens)) return new UnitPart("FLOOR", first.replaceAll("\\D.*", ""));
-        if (isUnitDesignator(first)) {
+        if (isUnitDesignator(tokens.get(0))) {
             String value = leadingUnitValue(tokens);
             return value == null ? null : new UnitPart(first, value);
         }
@@ -1836,7 +2060,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         }
         if (next == tokens.size()) return -1;
         List<TokenInfo> rest = tokens.subList(next, tokens.size());
-        boolean unitNext = isUnitDesignator(rest.get(0).text) && hasStreetNumberAfterLeadingUnit(rest);
+        boolean unitNext = isUnitDesignator(rest.get(0)) && hasStreetNumberAfterLeadingUnit(rest);
         return unitNext || startsWithStreetNumberAndWord(tokens, next) ? next : -1;
     }
 
@@ -1848,7 +2072,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      */
     private boolean isNameStartingWithUnit(List<TokenInfo> tokens) {
         boolean floor = startsWithOrdinalFloor(tokens);
-        if (tokens != firstLine || !(floor || isUnitDesignator(tokens.get(0).text))) return false;
+        if (tokens != firstLine || !(floor || isUnitDesignator(tokens.get(0)))) return false;
         if (tokens.size() < 3 || !hasOtherDeliveryLine(tokens)) return false;
         boolean company = COMPANY_ENDINGS.contains(withoutPeriods(tokens.get(tokens.size() - 1)));
         if (!floor && !isNumberToken(tokens, 1) && !company) return false;
@@ -1864,7 +2088,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         return token.type == CanadianAddressParser.WORD
                 && !isStreetType(word)
                 && !DIRECTIONS.contains(word)
-                && !isUnitDesignator(word)
+                && !isUnitDesignator(token)
                 && !isUnitValueWord(word);
     }
 
@@ -1947,7 +2171,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 && tokens.get(1).type == CanadianAddressParser.HYPHEN
                 && tokens.get(2).type == CanadianAddressParser.WORD
                 && tokens.get(2).text.length() > 1
-                && !isUnitDesignator(tokens.get(2).text)
+                && !isUnitDesignator(tokens.get(2))
                 && !LETTER_AND_NUMBER.matcher(tokens.get(2).text).matches()
                 && areAdjacent(tokens.get(0), tokens.get(1))
                 && areAdjacent(tokens.get(1), tokens.get(2));
@@ -1987,7 +2211,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         }
         if (isNumberToken(tokens, 0)) return startsWithOrdinal(tokens) ? 0 : 1;
         if (startsWithNumberInParentheses(tokens)) return 2;
-        if (isUnitDesignator(tokens.get(0).text)) {
+        if (isUnitDesignator(tokens.get(0))) {
             int afterPair = streetAfterLabeledPair(tokens);
             if (afterPair >= 0) return afterPair;
             if (!hasStreetNumberAfterLeadingUnit(tokens)) return -1;
@@ -2045,7 +2269,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * True for {@code TOWER HILL RD}: the first word is a unit word. The caller has ruled out that a unit follows it.
      */
     private static boolean isNameStartingWithUnitWord(List<TokenInfo> tokens) {
-        return tokens.size() > 1 && isUnitDesignator(tokens.get(0).text);
+        return tokens.size() > 1 && isUnitDesignator(tokens.get(0));
     }
 
     /**
@@ -2062,10 +2286,11 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         if (isUnitOrBoxAfterNumber(numbered.subList(afterStreetNumber(numbered), numbered.size()))) return below;
 
         List<String> words = numbered.subList(afterStreetNumber(numbered), numbered.size()).stream()
-                .filter(t -> t.type == CanadianAddressParser.WORD)
+                .filter(t -> t.type == CanadianAddressParser.WORD && !isUnitDesignator(t))
                 .map(AddressComponentVisitor::withoutPeriods)
-                .filter(w ->
-                        w.length() > 1 && !UNIT_VALUES_BESIDE_NUMBER.contains(w) && !isUnitDesignator(w.split("-")[0]))
+                .filter(w -> w.length() > 1
+                        && !UNIT_VALUES_BESIDE_NUMBER.contains(w)
+                        && !UNIT_DESIGNATORS.contains(w.split("-")[0]))
                 .toList();
         boolean sameStreet = !words.isEmpty()
                         && below.subList(0, below.size() - 1).stream()
@@ -2116,7 +2341,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         // GD is also a street type, so without this the line would be read as a street and replace the street line's
         if (isIdentifierWithOtherWords(tokens)) return LineRole.NAME;
         if (isSiteLine(tokens)) return LineRole.SITE_INFO;
-        if (isCompanyName(tokens)) return LineRole.NAME;
+        if (isCompanyName(tokens) || isFrenchBuildingName(tokens)) return LineRole.NAME;
         if (unitOnlyLine(tokens) != null) return LineRole.UNITS;
 
         if (isNameStartingWithUnit(tokens)) return LineRole.NAME;
@@ -2142,10 +2367,11 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 && !isCivicNumberSegment(tokens)) return LineRole.NAME;
         if (form != null || isNumberToken(tokens, 0)) return LineRole.STREET;
 
-        if (isUnitDesignator(tokens.get(0).text)) {
+        if (isUnitDesignator(tokens.get(0))) {
             boolean streetKnown = streetLine != null && afterStreetNumber(streetLine) >= 0;
             // "APT 4 123": a number alone, or a second number beside a street that has its own
-            if (startingUnit(tokens) != null) return streetKnown ? LineRole.LEADING_UNIT : LineRole.STREET;
+            if (startingUnit(tokens) != null)
+                return streetKnown || givesOnlyUnit(tokens) ? LineRole.LEADING_UNIT : LineRole.STREET;
             if (streetKnown) return LineRole.NAME;
             // "TOWER LOGISTICS" beside a delivery line is a name, "TOWER HILL RD" is a street
             boolean otherStreet = streetLine != null && tokens != streetLine;
@@ -2484,13 +2710,13 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     }
 
     private boolean startsLikeUnitOrGeneralDelivery(List<TokenInfo> tokens) {
-        return isUnitDesignator(tokens.get(0).text) || isIdentifierWithOtherWords(tokens);
+        return isUnitDesignator(tokens.get(0)) || isIdentifierWithOtherWords(tokens);
     }
 
     /** Reads a street line: a street number, with or without a unit in front, and the street. */
     private void interpretStreetLine(List<TokenInfo> tokens) {
         String first = tokens.get(0).text;
-        if (isUnitDesignator(first)) {
+        if (isUnitDesignator(tokens.get(0))) {
             interpretCivicLineWithLeadingUnit(tokens);
             return;
         }
@@ -2695,7 +2921,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      */
     private static boolean unitWordStartsStreetName(List<TokenInfo> tokens) {
         TokenInfo next = tokens.get(1);
-        if (next.type != CanadianAddressParser.WORD || isUnitDesignator(next.text.toUpperCase())) return false;
+        if (next.type != CanadianAddressParser.WORD || isUnitDesignator(next)) return false;
         boolean wordValueAllowed =
                 WORD_VALUE_DESIGNATORS.contains(stripPeriod(tokens.get(0).text.toUpperCase()));
         return unitValue(tokens, 1, 2, wordValueAllowed) == null;
@@ -2712,7 +2938,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     }
 
     private static boolean startsWithUnitWordAndPair(List<TokenInfo> tokens) {
-        return isNumberHyphenNumber(tokens, 1) && isUnitDesignator(tokens.get(0).text);
+        return isNumberHyphenNumber(tokens, 1) && isUnitDesignator(tokens.get(0));
     }
 
     /**
@@ -2817,7 +3043,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             // A unit after the street is whatever a unit-only line may hold: "UNIT BSMT", "2ND FLOOR"
             if (unitOnlyLine(tokens.subList(i, tokens.size())) != null) return StreetEnd.UNIT;
             // A unit word counts only with a value after it: "AVENUE STE CROIX" is a street, STE is not a suite
-            if (!isUnitDesignator(word) || i + 1 >= tokens.size()) return StreetEnd.NOT_A_NUMBERED_STREET;
+            if (!isUnitDesignator(t) || i + 1 >= tokens.size()) return StreetEnd.NOT_A_NUMBERED_STREET;
             String value = tokens.get(i + 1).text;
             return isSingleLetter(value) || value.chars().anyMatch(Character::isDigit)
                     ? StreetEnd.UNIT
@@ -2947,7 +3173,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             return idx + 1;
         }
         String second = tokens.get(idx + 2).text;
-        return switch (readHyphenPair(tokens, idx, unitKnown)) {
+        // "TOUR A" gives way to the 4 of "4-123 RUE PRINCIPALE"
+        return switch (readHyphenPair(tokens, idx, unitKnown && !unitIsFrenchBuilding)) {
             case UNIT_AND_NUMBER -> {
                 takePairAsUnitAndNumber(first, second);
                 yield idx + 3;
@@ -2994,7 +3221,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      */
     private void recordUnitFromOwnLine(String value, String designator) {
         boolean buildingPart = isBuildingPartDesignator(designator);
-        boolean replacesBuildingPart = unitIsBuildingPart && !buildingPart;
+        boolean frenchBuilding = isFrenchBuildingWord(designator);
+        if (frenchBuilding && builder.build().hasUnitNumber()) return;
+        boolean replacesBuildingPart = unitIsFrenchBuilding || (unitIsBuildingPart && !buildingPart);
         if (!builder.build().hasUnitNumber() || replacesBuildingPart || unitWithoutWord) {
             builder.unitNumber(unitAsRecorded(value, designator));
             if (unitWithoutWord) {
@@ -3002,6 +3231,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             }
             unitFromOwnLine = true;
             unitIsBuildingPart = buildingPart;
+            unitIsFrenchBuilding = frenchBuilding;
             unitWithoutWord = false;
         }
     }
@@ -3017,6 +3247,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      */
     private void recordUnitFromStreetLine(String value, String designator) {
         boolean buildingPart = designator != null && isBuildingPartDesignator(designator);
+        boolean frenchBuilding = designator != null && isFrenchBuildingWord(designator);
+        if (frenchBuilding && builder.build().hasUnitNumber()) return;
         if (unitFromOwnLine && !unitIsBuildingPart && buildingPart) {
             return;
         }
@@ -3026,6 +3258,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         }
         unitFromOwnLine = false;
         unitIsBuildingPart = buildingPart;
+        unitIsFrenchBuilding = frenchBuilding;
         unitWithoutWord = designator == null;
     }
 
@@ -3114,7 +3347,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             if (t.type != CanadianAddressParser.WORD) return null;
             String word = t.text.toUpperCase();
 
-            if (!isUnitDesignator(word)) {
+            if (!isUnitDesignator(t)) {
                 // "APT4": unit word and value written together
                 UnitSplit joined = tryExtractUnitPrefix(word);
                 if (joined == null) return null;
@@ -3151,7 +3384,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 return parts;
             }
 
-            String value = unitValue(tokens, valueStart, valueEnd, wordValueAllowed);
+            String value = isTowerSide(tokens, i) && valueEnd == valueStart + 1
+                    ? tokens.get(valueStart).text
+                    : unitValue(tokens, valueStart, valueEnd, wordValueAllowed);
             if (value == null) return null;
             parts.add(new UnitPart(penthouseAhead != null ? penthouseAhead : word, value));
             penthouseAhead = null;
@@ -3170,7 +3405,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         if (floorNumberAt(tokens, i, end) != null) return true;
         if (t.type != CanadianAddressParser.WORD) return false;
         String word = t.text.toUpperCase();
-        return isUnitDesignator(word) || tryExtractUnitPrefix(word) != null;
+        return isUnitDesignator(t) || tryExtractUnitPrefix(word) != null;
     }
 
     /**
@@ -3206,7 +3441,15 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 && (end == 1 || areAdjacent(tokens.get(end - 1), tokens.get(end)))) {
             end++;
         }
+        if (end == 2 && isTowerSide(tokens, 0)) return tokens.get(1).text;
         return end > 1 ? unitValue(tokens, 1, end, false) : null;
+    }
+
+    /** True for {@code TOUR EST}: a tower and the side that names it. */
+    private static boolean isTowerSide(List<TokenInfo> tokens, int i) {
+        return stripPeriod(tokens.get(i).text).equals("TOUR")
+                && i + 1 < tokens.size()
+                && TOWER_SIDES.contains(tokens.get(i + 1).text);
     }
 
     /**
@@ -3504,7 +3747,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         } else if (unitWanted && words.size() >= 3) {
             // No end of the line reads as a unit-only line, or one does and leaves a unit in front of it ("APT 4
             // BUZZER 12"): look for a unit word after the street type
-            extractTrailingUnit(words);
+            extractTrailingUnit(words, unitWordsOf(tokens));
         }
 
         classifyStreetNameAndType(words);
@@ -3561,12 +3804,17 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     private void recordUnitFromStreetLine(List<UnitPart> parts) {
         UnitPart kept = parts.get(0);
         for (UnitPart part : parts) {
-            if (!isBuildingPartDesignator(part.designator())) {
-                kept = part;
-                break;
-            }
+            if (unitRank(part.designator()) > unitRank(kept.designator())) kept = part;
         }
         recordUnitFromStreetLine(kept.value(), kept.designator());
+    }
+
+    /** The unit words of a line as written, for the search in its street words, which are text and no longer tokens. */
+    private static Set<String> unitWordsOf(List<TokenInfo> tokens) {
+        return tokens.stream()
+                .filter(AddressComponentVisitor::isUnitDesignator)
+                .map(TokenInfo::text)
+                .collect(Collectors.toSet());
     }
 
     private static boolean isCommaOrHyphen(TokenInfo token) {
@@ -3707,14 +3955,12 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             last--;
         }
         TokenInfo before = tokens.get(last);
-        if (last != nameWord
-                && before.type == CanadianAddressParser.WORD
-                && isUnitDesignator(before.text.toUpperCase())) {
+        if (last != nameWord && before.type == CanadianAddressParser.WORD && isUnitDesignator(before)) {
             return true;
         }
         List<String> words = new ArrayList<>(street);
         takeStreetDirection(words);
-        return words.size() >= 3 && findTrailingUnit(words) != null;
+        return words.size() >= 3 && findTrailingUnit(words, unitWordsOf(tokens)) != null;
     }
 
     /**
@@ -3722,8 +3968,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * takes its words, and the direction before them, off the street words. This is the search used when
      * {@link #unitStartAfterStreet} finds no end of the line that reads whole as a unit-only line.
      */
-    private void extractTrailingUnit(List<String> words) {
-        TrailingUnit unit = findTrailingUnit(words);
+    private void extractTrailingUnit(List<String> words, Set<String> unitWords) {
+        TrailingUnit unit = findTrailingUnit(words, unitWords);
         if (unit == null) return;
         recordUnitFromStreetLine(unit.value(), unit.designator());
         if (unit.direction() != null) {
@@ -3746,8 +3992,10 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * Scans for a unit designator and its value after the street type. E.g., words = [MAIN, ST, APT, 5] → finds APT 5,
      * which leaves [MAIN, ST]. Also handles concatenated form via tryExtractUnitPrefix (e.g., [MAIN, ST, APT5]).
      * Returns null if no trailing unit is found. Changes nothing.
+     *
+     * @param unitWords the unit words of the line, from {@link #unitWordsOf}
      */
-    private static TrailingUnit findTrailingUnit(List<String> words) {
+    private static TrailingUnit findTrailingUnit(List<String> words, Set<String> unitWords) {
         // Need at least: streetName + streetType + unitDesignator + unitNumber = 4 words
         // or: streetName + streetType + concatenatedUnit = 3 words
         if (words.size() < 3) return null;
@@ -3775,17 +4023,17 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         // Case 1: Separate designator + number (APT 5, SUITE 200)
         if (afterType + 1 < words.size()) {
             String possibleDesignator = words.get(afterType).toUpperCase();
-            if (isUnitDesignator(possibleDesignator)) {
+            if (unitWords.contains(possibleDesignator)) {
                 if (directionFound == null
                         && isTypeWordInsideName(words, streetTypeIdx)
-                        && isSteForSainte(possibleDesignator, words.get(afterType + 1))) {
+                        && isSteForSainte(possibleDesignator, words.get(afterType + 1), unitWords)) {
                     // "CH DE LA COTE STE CATHERINE": COTE is part of the street name, and the name goes on.
                     // After a direction the name is over, so "AV DU PARC O STE ANNE" is not read this way.
                     return null;
                 }
                 int valueFrom = afterType + 1;
                 if (valueFrom + 1 < words.size()
-                        && isUnitDesignator(words.get(valueFrom).toUpperCase())) {
+                        && unitWords.contains(words.get(valueFrom).toUpperCase())) {
                     // "UNIT PH 4": the first unit word only introduces the second, as on a line of its own.
                     // A penthouse word written first stays the unit word ("PENTHOUSE SUITE 4" is PH4), but not
                     // in front of a floor, tower or building ("PENTHOUSE FLOOR 30" is floor 30).
@@ -3880,11 +4128,11 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * another unit word: {@code STE 200}, {@code STE 4B}, {@code STE B}, {@code STE BSMT}, {@code STE PH}. Any other
      * word is a name: {@code STE CATHERINE}.
      */
-    private static boolean isSteForSainte(String unitWord, String next) {
+    private static boolean isSteForSainte(String unitWord, String next, Set<String> unitWords) {
         if (!stripPeriod(unitWord.toUpperCase()).equals("STE")) return false;
         String value = stripTrailingDots(next);
         if (value.chars().anyMatch(Character::isDigit)) return false;
-        return !isUnitValueWord(value) && !isUnitDesignator(value.toUpperCase());
+        return !isUnitValueWord(value) && !unitWords.contains(next.toUpperCase());
     }
 
     /**
@@ -4171,7 +4419,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         // Skip C/O or A/S (3 tokens), collect the rest as the name
         StringBuilder sb = new StringBuilder();
         for (int i = 3; i < tokens.size(); i++) {
-            if (!sb.isEmpty() && !wasJoinedType(tokens, i)) sb.append(" ");
+            if (!sb.isEmpty() && !wasJoined(tokens, i)) sb.append(" ");
             sb.append(tokens.get(i).text);
         }
         return sb.toString().trim();
@@ -4290,7 +4538,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         }
         if (isSiteLine(tokens)) return ruralRouteAfterSite(tokens) > 0;
         String first = tokens.get(0).text;
-        if (isUnitDesignator(first)) return hasStreetNumberAfterLeadingUnit(tokens);
+        if (isUnitDesignator(tokens.get(0))) return hasStreetNumberAfterLeadingUnit(tokens);
         return tryExtractUnitPrefix(first) != null && startsWithStreetNumberAndWord(tokens, 1);
     }
 
@@ -4487,7 +4735,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             switch (t.type) {
                 case CanadianAddressParser.NUMBER, CanadianAddressParser.ALPHANUMERIC -> hasNumber = true;
                 case CanadianAddressParser.WORD -> {
-                    if (i != 0 || !isUnitDesignator(t.text.toUpperCase())) return false;
+                    if (i != 0 || !isUnitDesignator(t)) return false;
                 }
                 case CanadianAddressParser.HYPHEN, CanadianAddressParser.SLASH, CanadianAddressParser.COMMA -> {
                     // separators inside a compound civic (4-123, 123 1/2) or a stray comma
@@ -4636,7 +4884,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         // The number after a unit word is the street's: "APT 394 QUEEN ST", "PH01-2511 BLOOR ST W"
         StreetForm form = streetForm(tokens);
         return form == StreetForm.UNIT_WORD_AND_STREET
-                || (form == StreetForm.UNIT_AND_TEXT && isUnitDesignator(tokens.get(0).text));
+                || (form == StreetForm.UNIT_AND_TEXT && isUnitDesignator(tokens.get(0)));
     }
 
     /**
@@ -4752,7 +5000,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         // "100 MILE HOUSE" and "108 MILE RANCH" are the only places whose name starts with a number
         if (hasDigit(words.get(0))) return buildTextOf(words).matches("\\d+ MILE (HOUSE|RANCH).*");
         // "RM OF DUNDURN": a unit word with no unit after it
-        boolean unitWordOnly = isUnitDesignator(words.get(0).text) && startingUnit(words) == null;
+        boolean unitWordOnly = isUnitDesignator(words.get(0)) && startingUnit(words) == null;
         if (!canBeNameLine(words) && !unitWordOnly) return false;
         if (COMPANY_ENDINGS.contains(withoutPeriods(words.get(words.size() - 1)))) return false;
         if (isBuildingName(words)) return false;
@@ -4770,9 +5018,24 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * whether {@code CENTRE} is written {@code CENTER} or the other way.
      */
     private static boolean isBuildingName(List<TokenInfo> tokens) {
+        if (isFrenchBuildingName(tokens)) return true;
         return tokens.size() > 1
                 && BUILDING_NAME_ENDINGS.contains(withoutPeriods(tokens.get(tokens.size() - 1)))
                 && !PLACES_NAMED_LIKE_BUILDINGS.contains(placeKey(buildTextOf(tokens)));
+    }
+
+    /**
+     * True for {@code TOUR DES PINS} and {@code ÉDIFICE LAFONTAINE}, not for {@code TOUR A} or for a street such as
+     * {@code TOUR HILL RD}.
+     */
+    private static boolean isFrenchBuildingName(List<TokenInfo> tokens) {
+        if (tokens.size() < 2 || !isFrenchBuildingWord(tokens.get(0).text) || isUnitDesignator(tokens.get(0)))
+            return false;
+        // "TOUR PETITE COUR" is a tower: COUR is a French type, which goes before a street's name
+        boolean englishStreet = stripPeriod(tokens.get(0).text).equals("TOUR")
+                && readsAsStreet(tokens)
+                && tokens.stream().noneMatch(t -> isFrenchStreetType(withoutPeriods(t)));
+        return tokens.get(1).type == CanadianAddressParser.WORD && !englishStreet;
     }
 
     /**
@@ -4851,15 +5114,19 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * its own line: {@code ACME WIDGETS, 123 MAIN ST} and {@code 123 MAIN ST, ACME WIDGETS}. Parts that hold only units
      * may sit between them. The street needs its number and no French street type, since a French street may go on
      * after a comma ({@code 123 AVE, DE L'ACADÉMIE}). Null for any other line, so {@code SMITH, JOHN} stays one name.
+     *
+     * <p>After a building's name the street may be French, and the comma may be missing: {@code TOUR MAPLE 123 AVENUE
+     * DES PINS}.
      */
     private List<LineTokens> splitNameFromDelivery(LineTokens line) {
-        List<List<TokenInfo>> parts = new ArrayList<>();
-        int start = 0;
-        for (int i = 0; i <= line.tokens.size(); i++) {
-            if (i < line.tokens.size() && line.tokens.get(i).type != CanadianAddressParser.COMMA) continue;
-            if (i > start) parts.add(line.tokens.subList(start, i));
-            start = i + 1;
+        int number = streetNumberAfterFrenchBuilding(line.tokens);
+        if (number > 0) {
+            int nameEnd = line.tokens.get(number - 1).type == CanadianAddressParser.COMMA ? number - 1 : number;
+            return Stream.of(line.tokens.subList(0, nameEnd), line.tokens.subList(number, line.tokens.size()))
+                    .map(p -> new LineTokens(p, buildText(p)))
+                    .toList();
         }
+        List<List<TokenInfo>> parts = partsBetweenCommas(line.tokens);
         boolean name = false;
         boolean delivery = false;
         for (List<TokenInfo> part : parts) {
@@ -4882,6 +5149,16 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         return parts.stream().map(p -> new LineTokens(p, buildText(p))).toList();
     }
 
+    /** Where the street number stands in {@code TOUR MAPLE, 123 AVENUE DES PINS}, or -1. */
+    private static int streetNumberAfterFrenchBuilding(List<TokenInfo> tokens) {
+        for (int i = 2; i + 1 < tokens.size(); i++) {
+            if (!isNumberToken(tokens, i)) continue;
+            boolean streetFollows = readsAsStreet(tokens.subList(i + 1, tokens.size()));
+            return streetFollows && isFrenchBuildingName(tokens.subList(0, i)) ? i : -1;
+        }
+        return -1;
+    }
+
     /**
      * True for a part between commas that can only be a name: words with no digit, not starting with a unit word or a
      * direction, and with no street type unless they end like a building ({@code SMITH & JONES TOWER}). {@code EAST
@@ -4893,7 +5170,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         return part.get(0).type == CanadianAddressParser.WORD
                 && part.get(0).text.length() > 1
                 && !DIRECTIONS.contains(withoutPeriods(part.get(0)))
-                && !isUnitDesignator(part.get(0).text)
+                && !isUnitDesignator(part.get(0))
                 && part.stream().noneMatch(AddressComponentVisitor::hasDigit)
                 && (!looksLikeStreetLine(part) || isBuildingName(part))
                 && canBeNameLine(part);
@@ -4912,13 +5189,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * @param above the lines above this one
      */
     private List<LineTokens> splitAtCommas(LineTokens line, List<LineTokens> above) {
-        List<List<TokenInfo>> parts = new ArrayList<>();
-        int start = 0;
-        for (int i = 0; i <= line.tokens.size(); i++) {
-            if (i < line.tokens.size() && line.tokens.get(i).type != CanadianAddressParser.COMMA) continue;
-            if (i > start) parts.add(line.tokens.subList(start, i));
-            start = i + 1;
-        }
+        List<List<TokenInfo>> parts = partsBetweenCommas(line.tokens);
         int region = regionStart(parts);
         if (region < 1) return null;
 
@@ -5238,7 +5509,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         if (isPostalBoxLine(tokens) || isRuralRouteLine(tokens) || isGeneralDeliveryLine(tokens)) {
             return true;
         }
-        if (isUnitDesignator(firstText)) {
+        if (isUnitDesignator(first)) {
             return true;
         }
         // Concatenated unit prefix (e.g., "APT5", "STE200")
@@ -5328,7 +5599,15 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     private record LineTokens(List<TokenInfo> tokens, String text) {}
 
     /** A single token with its type, uppercased text, and character positions for adjacency detection */
-    private record TokenInfo(int type, String text, int startIndex, int stopIndex) {}
+    private record TokenInfo(int type, String text, int startIndex, int stopIndex, boolean unitWord) {
+        TokenInfo(int type, String text, int startIndex, int stopIndex) {
+            this(type, text, startIndex, stopIndex, UNIT_DESIGNATORS.contains(stripPeriod(text)));
+        }
+
+        TokenInfo asUnitWord(boolean isUnitWord) {
+            return new TokenInfo(type, text, startIndex, stopIndex, isUnitWord);
+        }
+    }
 
     /**
      * Extract tokens from an addressLine context, returning uppercased text and preserving token type info for semantic
