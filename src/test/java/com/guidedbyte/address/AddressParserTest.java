@@ -3103,6 +3103,8 @@ class AddressParserTest {
                     "UNIT 4 250 KING ST W     | 24 HOUR PET CENTRE                | 250 | KING          | ST | W     | 4",
                     "UNIT 4-250 KING ST W     | 24 HOUR PET CENTRE                | 250 | KING          | ST | W     | 4",
                     "UNIT 4 - 250 KING ST W   | 24 HOUR PET CENTRE                | 250 | KING          | ST | W     | 4",
+                    "UNIT 4-250 12TH AVE W    | 24 HOUR PET CENTRE                | 250 | 12TH          | AVE | W    | 4",
+                    "UNIT 4-250 BROADWAY      | 24 HOUR PET CENTRE                | 250 | BROADWAY      |    |       | 4",
                     "SUITE 200 1 MAIN ST      | 4 CORNERS HEALTH CENTRE           | 1   | MAIN          | ST |       | 200",
                     "UNIT 4 250 KING ST W     | 1234567 ONTARIO INC ATTN MR SMITH | 250 | KING          | ST | W     | 4",
                     "UNIT 405-2 250 KING ST W | 24 HOUR PET CENTRE                | 250 | KING          | ST | W     | 405-2",
@@ -3200,11 +3202,13 @@ class AddressParserTest {
                 value = {
                     "UNIT 4 (250) KING ST W  | 4     | ''",
                     "UNIT 12 B 250 KING ST W | 12    | ''",
+                    // A unit with a letter before the hyphen is one word (issue #93)
+                    "UNIT A-250 KING ST W    | A-250 | ''",
                     // With two unit words the line gives nothing and is kept as a name
                     "UNIT PH A 250 KING ST W | ''    | UNIT PH A 250 KING ST W"
                 })
-        @DisplayName("Known limit: a street number in parentheses, after a two-part unit or after two unit words "
-                + "does not make a street line")
+        @DisplayName("Known limit: a street number in parentheses, after a two-part unit, after two unit words or "
+                + "joined to a unit with a letter does not make a street line")
         void shouldStillSetAsideLineWhoseStreetNumberIsNotSetOff(String line, String unit, String addressee) {
             // Under a business name that reads like a street, the line gives only its unit
             var c = parser.parseAddress("24 HOUR PET CENTRE\n" + line + "\nKITCHENER ON N2G 1B6")
@@ -3598,6 +3602,7 @@ class AddressParserTest {
             "UNIT 5 - 123 MAIN ST, 5, 123, MAIN",
             "UNIT 5- 123 MAIN ST, 5, 123, MAIN",
             "UNIT 5 -123 MAIN ST, 5, 123, MAIN",
+            "UNIT 5-123 - MAIN ST, 5, 123, MAIN",
             "'UNIT 5-123, MAIN ST', 5, 123, MAIN",
             "APT 394-396 QUEEN ST, 394, 396, QUEEN",
             "PH 4-123 MAIN ST, PH4, 123, MAIN"
@@ -3612,6 +3617,181 @@ class AddressParserTest {
                 assertThat(c.streetName()).as(address).isEqualTo(name);
                 assertThat(c.streetType()).as(address).isEqualTo("ST");
             }
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "UNIT 5-123 12TH AVE           | 5   | 123 | 12TH | AVE    |    | EDMONTON AB T5J 0H1",
+                    "UNIT 5 - 123 12TH AVE         | 5   | 123 | 12TH | AVE    |    | EDMONTON AB T5J 0H1",
+                    "UNIT 5- 123 99 ST NW          | 5   | 123 | 99   | ST     | NW | EDMONTON AB T5J 0H1",
+                    "SUITE 200-123 4 AVE SW        | 200 | 123 | 4    | AVE    | SW | CALGARY AB T2P 1H7",
+                    "UNIT 5-123 10A ST             | 5   | 123 | 10A  | ST     |    | CALGARY AB T2P 1H7",
+                    "APP 5-123 8E RUE              | 5   | 123 | 8E   | RUE    |    | QUEBEC QC G1L 2N4",
+                    "APP 5-123, 12E AVENUE         | 5   | 123 | 12E  | AVENUE |    | QUEBEC QC G1L 2N4",
+                    "UNIT 5-123, 12TH AVE          | 5   | 123 | 12TH | AVE    |    | EDMONTON AB T5J 0H1",
+                    "UNIT 5-123 / 12TH AVE         | 5   | 123 | 12TH | AVE    |    | EDMONTON AB T5J 0H1",
+                    "UNIT 5 - 123 / 99 ST NW       | 5   | 123 | 99   | ST     | NW | EDMONTON AB T5J 0H1",
+                    // Another hyphen before the numbered street
+                    "UNIT 5 - 123 - 99 ST NW       | 5   | 123 | 99   | ST     | NW | EDMONTON AB T5J 0H1",
+                    "SUITE 200-123-12TH AVE        | 200 | 123 | 12TH | AVE    |    | EDMONTON AB T5J 0H1",
+                    "UNIT 5-123 12 AVE N           | 5   | 123 | 12   | AVE    | N  | SASKATOON SK S7K 1A1",
+                    "UNIT 5-123 12TH AVE SUITE 200 | 5   | 123 | 12TH | AVE    |    | EDMONTON AB T5J 0H1"
+                })
+        @DisplayName("A numbered street can follow a unit word and two numbers joined by a hyphen (#103)")
+        void shouldReadNumberedStreetAfterUnitWordAndPair(
+                String lines, String unit, String number, String name, String type, String direction, String city) {
+            for (String address : List.of(
+                    "JOHN SMITH\n" + lines.replace(" / ", "\n") + "\n" + city,
+                    lines.replace(" / ", ", ") + ", " + city)) {
+                var c = parser.parseAddress(address).components();
+                assertThat(c.unitNumber()).as(address).isEqualTo(unit);
+                assertThat(c.streetNumber()).as(address).isEqualTo(number);
+                assertThat(c.streetName()).as(address).isEqualTo(name);
+                assertThat(c.streetType()).as(address).isEqualTo(type);
+                assertThat(c.streetDirection()).as(address).isEqualTo(direction == null ? "" : direction);
+            }
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "APT 405-2 12 MAIN ST     | 12  | MAIN     | TORONTO ON M5V 2Y7",
+                    "APT 405-2, 99 MAPLE AVE  | 99  | MAPLE    | TORONTO ON M5V 2Y7",
+                    // Avenue N is a street in Saskatoon, so 123 is the street number
+                    "APT 405-2 123 AVENUE N   | 123 | AVENUE N | SASKATOON SK S7K 1A1",
+                    "APT 405-2 123 AVENUE N S | 123 | AVENUE N | SASKATOON SK S7K 1A1"
+                })
+        @DisplayName("A pair with a street number after it is a compound unit")
+        void shouldKeepCompoundUnitBeforeStreetNumber(String line, String number, String name, String city) {
+            for (String address : List.of("JOHN SMITH\n" + line + "\n" + city, line + ", " + city)) {
+                var c = parser.parseAddress(address).components();
+                assertThat(c.unitNumber()).as(address).isEqualTo("405-2");
+                assertThat(c.streetNumber()).as(address).isEqualTo(number);
+                assertThat(c.streetName()).as(address).isEqualTo(name);
+            }
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // A compound unit written with spaces
+                    "UNIT 5 - 3 123 MAIN ST      |       | 5    | 3 123 MAIN",
+                    // Another hyphen and no numbered street, or another mark
+                    "UNIT 5-6-123 MAIN ST        |       | 5    | 6-123 MAIN",
+                    "UNIT 5-123 & 125 MAIN ST    |       | 5    | 123 & 125 MAIN",
+                    // Text after the numbered street that a unit-only line cannot hold
+                    "UNIT 5-123 12TH AVE BOX 45  | 5-123 | 12TH | BOX 45"
+                })
+        @DisplayName("Known limit: other numbers after a unit word and a pair")
+        void shouldStillMisreadOtherNumbersAfterUnitWordAndPair(String line, String unit, String number, String name) {
+            var c = parser.parseAddress("JOHN SMITH\n" + line + CITY_LINE).components();
+            assertThat(c.unitNumber()).isEqualTo(unit == null ? "" : unit);
+            assertThat(c.streetNumber()).isEqualTo(number);
+            assertThat(c.streetName()).isEqualTo(name);
+        }
+
+        @Test
+        @DisplayName("Known limit: a comma or a line break before an avenue from 100 up with one direction letter")
+        void knownLimitPairThenAvenueFromHundredUpWithDirectionLetter() {
+            // The two parts are joined before the province is read, so W may be the avenue's letter
+            for (String address :
+                    List.of("UNIT 5-123, 150 AVE W, CALGARY AB T2P 1H7", "UNIT 5-123\n150 AVE W\nCALGARY AB T2P 1H7")) {
+                var c = parser.parseAddress(address).components();
+                assertThat(c.unitNumber()).as(address).isEqualTo("5-123");
+                assertThat(c.streetNumber()).as(address).isEqualTo("150");
+                assertThat(c.streetName()).as(address).isEqualTo("AVE W");
+            }
+            var c = parser.parseAddress("UNIT 5-123 150 AVE W, CALGARY AB T2P 1H7")
+                    .components();
+            assertThat(c.unitNumber()).isEqualTo("5");
+            assertThat(c.streetNumber()).isEqualTo("123");
+            assertThat(c.streetName()).isEqualTo("150");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "ACME WIDGETS / UNIT 5-123 MAIN ST       | ACME WIDGETS       |",
+                    "ACME WIDGETS / UNIT 5 - 123 MAIN ST     | ACME WIDGETS       |",
+                    "ACME WIDGETS / UNIT 5-123 / MAIN ST     | ACME WIDGETS       |",
+                    "24 HOUR PET CENTRE / UNIT 5-123 MAIN ST | 24 HOUR PET CENTRE |",
+                    "MAPLE COURT / UNIT 5-123 MAIN ST        | MAPLE COURT        |",
+                    "UNIT 5-123 MAIN ST / MAPLE CENTRE       | MAPLE CENTRE       |",
+                    "GD HOLDINGS LTD / UNIT 5-123 MAIN ST    | GD HOLDINGS LTD    |",
+                    "C/O BOB JONES / UNIT 5-123 MAIN ST      |                    | BOB JONES",
+                    "SUITE 246 / UNIT 5-123 MAIN ST          |                    |",
+                    "2ND FLOOR / UNIT 5-123 MAIN ST          |                    |"
+                })
+        @DisplayName("A name or another unit beside UNIT 5-123 MAIN ST, on lines or between commas (#103)")
+        void shouldReadPairAfterUnitWordBesideOtherLines(String lines, String addressee, String careOf) {
+            for (String address : List.of(
+                    lines.replace(" / ", "\n") + CITY_LINE, lines.replace(" / ", ", ") + ", TORONTO ON M5V 2Y7")) {
+                var c = parser.parseAddress(address).components();
+                assertThat(c.unitNumber()).as(address).isEqualTo("5");
+                assertThat(c.streetNumber()).as(address).isEqualTo("123");
+                assertThat(c.streetName()).as(address).isEqualTo("MAIN");
+                assertThat(c.streetType()).as(address).isEqualTo("ST");
+                assertThat(c.municipality()).as(address).isEqualTo("TORONTO");
+                assertThat(c.addressee()).as(address).isEqualTo(addressee == null ? "" : addressee);
+                assertThat(c.careOf()).as(address).isEqualTo(careOf == null ? "" : careOf);
+            }
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    "UNIT 5-123 MAIN ST / GD HOLDINGS LTD | GD HOLDINGS LTD | MAIN",
+                    "UNIT 5-123 BROADWAY / MAIN ST        | MAIN ST         | BROADWAY"
+                })
+        @DisplayName("Below UNIT 5-123 MAIN ST, words that could be a delivery line are a name (#103)")
+        void shouldKeepNameBelowPairAfterUnitWord(String lines, String addressee, String name) {
+            var c = parser.parseAddress(lines.replace(" / ", "\n") + CITY_LINE).components();
+            assertThat(c.addressee()).isEqualTo(addressee);
+            assertThat(c.unitNumber()).isEqualTo("5");
+            assertThat(c.streetNumber()).isEqualTo("123");
+            assertThat(c.streetName()).isEqualTo(name);
+            assertThat(c.addressType()).isEqualTo(AddressType.CIVIC);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({
+            "123 BROADWAY / SUITE 405-2 COMMERCE COURT, 405-2, 123, BROADWAY",
+            "123 MAIN ST / SUITE 405-2 COMMERCE COURT, 405-2, 123, MAIN"
+        })
+        @DisplayName("Beside a street, a unit word, a pair and other words are a compound unit and a name")
+        void shouldKeepStreetBesidePairBeforeOtherWords(String lines, String unit, String number, String name) {
+            var c = parser.parseAddress(lines.replace(" / ", "\n") + CITY_LINE).components();
+            assertThat(c.unitNumber()).isEqualTo(unit);
+            assertThat(c.streetNumber()).isEqualTo(number);
+            assertThat(c.streetName()).isEqualTo(name);
+        }
+
+        @Test
+        @DisplayName("Known limit: a pair and the city with no comma between them, after the street, join the city")
+        void knownLimitPairAndCityWithNoComma() {
+            var c = parser.parseAddress("123 MAIN ST, SUITE 1200-1201 TORONTO, ON M5V 2Y7")
+                    .components();
+            assertThat(c.streetNumber()).isEqualTo("123");
+            assertThat(c.streetName()).isEqualTo("MAIN");
+            assertThat(c.unitNumber()).isEmpty();
+            assertThat(c.municipality()).isEqualTo("SUITE 1200 - 1201 TORONTO");
+        }
+
+        @Test
+        @DisplayName("A name and UNIT 5-123 MAIN ST can share the line above the city (#103)")
+        void shouldSplitNameFromPairAfterUnitWord() {
+            var c = parser.parseAddress("ACME WIDGETS, UNIT 5-123 MAIN ST" + CITY_LINE)
+                    .components();
+            assertThat(c.addressee()).isEqualTo("ACME WIDGETS");
+            assertThat(c.unitNumber()).isEqualTo("5");
+            assertThat(c.streetNumber()).isEqualTo("123");
+            assertThat(c.streetName()).isEqualTo("MAIN");
         }
 
         /**
@@ -5895,6 +6075,53 @@ class AddressParserTest {
             assertThat(c.streetNumber()).isEqualTo("123");
             assertThat(c.streetName()).isEqualTo("MAIN");
             assertThat(c.streetType()).isEqualTo("ST");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(
+                delimiter = '|',
+                value = {
+                    // Another line gives the street
+                    "APT 405-2 / MAIN ST / 100 KING ST W  | MAIN ST      |         | 405-2 | 100 | KING",
+                    "APT 405-2 / 12TH AVE / 100 KING ST W | 12TH AVE     |         | 405-2 | 100 | KING",
+                    "100 KING ST W / APT 405-2 / MAIN ST  | MAIN ST      |         | 405-2 | 100 | KING",
+                    // The next line is no street
+                    "APT 405-2 / ACME WIDGETS             | ACME WIDGETS |         | 405-2 |     |",
+                    "APT 405-2 / C/O MAIN ST              |              | MAIN ST | 405-2 |     |",
+                    // The first word is no unit word
+                    "ACME 5-123 / MAIN ST                 | ACME 5-123   |         |       |     | MAIN"
+                })
+        @DisplayName("Two numbers with a hyphen above a line are joined only to a street without a number")
+        void shouldNotJoinPairToOtherLines(
+                String lines, String addressee, String careOf, String unit, String number, String name) {
+            var c = parser.parseAddress(lines.replace(" / ", "\n") + "\nTORONTO ON M5V 2Y7")
+                    .components();
+            assertThat(c.addressee()).isEqualTo(addressee == null ? "" : addressee);
+            assertThat(c.careOf()).isEqualTo(careOf == null ? "" : careOf);
+            assertThat(c.unitNumber()).isEqualTo(unit == null ? "" : unit);
+            assertThat(c.streetNumber()).isEqualTo(number == null ? "" : number);
+            assertThat(c.streetName()).isEqualTo(name == null ? "" : name);
+        }
+
+        @Test
+        @DisplayName("The last line is the city line, also below UNIT 5-123")
+        void shouldNotJoinPairToCityLine() {
+            var c = parser.parseAddress("JOHN SMITH\nUNIT 5-123\nMAIN ST").components();
+            assertThat(c.addressee()).isEqualTo("JOHN SMITH");
+            assertThat(c.unitNumber()).isEqualTo("5-123");
+            assertThat(c.municipality()).isEqualTo("MAIN ST");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({"MAIN ST, 24", "12TH AVE, 12TH"})
+        @DisplayName(
+                "Known limit: under a name that could be a street, UNIT 5-123 is not joined to the street below it")
+        void knownLimitPairAboveStreetUnderNameWithNumber(String street, String number) {
+            var c = parser.parseAddress("24 HOUR PET CENTRE\nUNIT 5-123\n" + street + "\nTORONTO ON M5V 2Y7")
+                    .components();
+
+            assertThat(c.unitNumber()).isEqualTo("5-123");
+            assertThat(c.streetNumber()).isEqualTo(number);
         }
 
         @Test

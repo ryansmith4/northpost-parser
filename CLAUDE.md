@@ -65,6 +65,7 @@ Java 21 or later is required to build. Whichever JDK runs Gradle also compiles a
   - **On a single line,** a unit between commas is read as a unit-only line (`tryCommaSplit`).
   - **Two numbers with a hyphen and no unit word** are unit and street number, as Canada Post writes them: `5-123 MAIN ST` is unit 5 at 123.
   - **With a unit word anywhere in the address,** that unit is kept and both numbers go to the street number, whatever they are: `1236-1238 QUEEN PL N` with `RM 710D` is unit 710D at `1236-1238`. A floor or building counts as a unit word here.
+  - **With a unit word straight in front of the pair,** the first number is the unit: `UNIT 5-123 MAIN ST` and `UNIT 5-123 12TH AVE` are unit 5 at 123. A street number after the pair makes it a compound unit: `APT 405-2 123 MAIN ST` (`streetAfterLabeledPair`).
   - **A hyphen before a numbered street** (`10123 - 99 ST NW`) is not Canada Post's form. It is read as street number and street only where something definite settles it (`endOfNumberedStreet`):
     - a street type that numbered streets use, with nothing after it but a direction and a unit;
     - for an avenue word and one direction letter (`1237 - 4 AVE S`): the province is Alberta or British Columbia, or the second number is below 100. A second direction after the letter makes the letter the avenue's name instead (`5-123 AVENUE N S` in Saskatoon);
