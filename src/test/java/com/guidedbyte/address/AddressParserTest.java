@@ -3101,6 +3101,8 @@ class AddressParserTest {
                     // A name with a number and a street-type word (CENTRE, MR) could be a street, but a line that
                     // gives a unit and then a street is surer
                     "UNIT 4 250 KING ST W     | 24 HOUR PET CENTRE                | 250 | KING          | ST | W     | 4",
+                    "UNIT 4-250 KING ST W     | 24 HOUR PET CENTRE                | 250 | KING          | ST | W     | 4",
+                    "UNIT 4 - 250 KING ST W   | 24 HOUR PET CENTRE                | 250 | KING          | ST | W     | 4",
                     "SUITE 200 1 MAIN ST      | 4 CORNERS HEALTH CENTRE           | 1   | MAIN          | ST |       | 200",
                     "UNIT 4 250 KING ST W     | 1234567 ONTARIO INC ATTN MR SMITH | 250 | KING          | ST | W     | 4",
                     "UNIT 405-2 250 KING ST W | 24 HOUR PET CENTRE                | 250 | KING          | ST | W     | 405-2",
@@ -3196,15 +3198,13 @@ class AddressParserTest {
         @CsvSource(
                 delimiter = '|',
                 value = {
-                    "UNIT 4-250 KING ST W    | 4-250 | ''",
-                    "UNIT 4 - 250 KING ST W  | 4     | ''",
                     "UNIT 4 (250) KING ST W  | 4     | ''",
                     "UNIT 12 B 250 KING ST W | 12    | ''",
                     // With two unit words the line gives nothing and is kept as a name
                     "UNIT PH A 250 KING ST W | ''    | UNIT PH A 250 KING ST W"
                 })
-        @DisplayName("Known limit: a street number joined to the unit, in parentheses, after a two-part unit or after "
-                + "two unit words does not make a street line")
+        @DisplayName("Known limit: a street number in parentheses, after a two-part unit or after two unit words "
+                + "does not make a street line")
         void shouldStillSetAsideLineWhoseStreetNumberIsNotSetOff(String line, String unit, String addressee) {
             // Under a business name that reads like a street, the line gives only its unit
             var c = parser.parseAddress("24 HOUR PET CENTRE\n" + line + "\nKITCHENER ON N2G 1B6")
@@ -3592,6 +3592,28 @@ class AddressParserTest {
             }
         }
 
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({
+            "UNIT 5-123 MAIN ST, 5, 123, MAIN",
+            "UNIT 5 - 123 MAIN ST, 5, 123, MAIN",
+            "UNIT 5- 123 MAIN ST, 5, 123, MAIN",
+            "UNIT 5 -123 MAIN ST, 5, 123, MAIN",
+            "'UNIT 5-123, MAIN ST', 5, 123, MAIN",
+            "APT 394-396 QUEEN ST, 394, 396, QUEEN",
+            "PH 4-123 MAIN ST, PH4, 123, MAIN"
+        })
+        @DisplayName("A unit word can label the first of two numbers joined by a hyphen (#103)")
+        void shouldReadHyphenPairAfterUnitWord(String streetLine, String unit, String number, String name) {
+            for (String address :
+                    List.of("JOHN SMITH\n" + streetLine + CITY_LINE, streetLine + ", TORONTO ON M5V 2Y7")) {
+                var c = parser.parseAddress(address).components();
+                assertThat(c.unitNumber()).as(address).isEqualTo(unit);
+                assertThat(c.streetNumber()).as(address).isEqualTo(number);
+                assertThat(c.streetName()).as(address).isEqualTo(name);
+                assertThat(c.streetType()).as(address).isEqualTo("ST");
+            }
+        }
+
         /**
          * A unit written with a unit word is a surer sign of a unit than the first number of a hyphen pair, so it is
          * the unit and the pair is a range of street numbers. In each row " / " stands for a line break.
@@ -3826,15 +3848,14 @@ class AddressParserTest {
         @CsvSource(
                 delimiter = '|',
                 value = {
-                    "APT 394-396 QUEEN ST            |      | 394   | 396 QUEEN",
                     "1236A-1238A QUEEN ST / RM 710D  | 710D | 1236A | 1238A QUEEN",
                     "1236A-1238 QUEEN ST / RM 710D   | 710D | 1236A | 1238 QUEEN",
                     "1236-1238A QUEEN ST / RM 710D   | 710D | 1236  | 1238A QUEEN",
                     "UNIT PH 4 1236-1238 QUEEN ST    | PH   | 4     | 1236-1238 QUEEN"
                 })
-        @DisplayName("Known limit: a pair straight after a unit word, with letters, or after two unit words")
+        @DisplayName("Known limit: a pair with letters or after two unit words")
         void shouldStillMisreadOtherHyphenPairs(String lines, String unit, String number, String name) {
-            // As before #91. Only two plain numbers are read as a pair, and only after a unit and its value.
+            // As before #91. Only two plain numbers are read as a pair.
             var c = parser.parseAddress("JOHN SMITH\n" + lines.replace(" / ", "\n") + CITY_LINE)
                     .components();
             assertThat(c.unitNumber()).isEqualTo(unit == null ? "" : unit);
@@ -3853,6 +3874,7 @@ class AddressParserTest {
                 value = {
                     "10123 - 99 ST NW                 |      | 10123 | 99 | ST     | NW",
                     "10123-99 ST NW                   |      | 10123 | 99 | ST     | NW",
+                    "APT 10123-99 ST NW               |      | 10123 | 99 | ST     | NW",
                     "10123 - 99 STREET NW             |      | 10123 | 99 | STREET | NW",
                     "10123 - 99 AVENUE N.W.           |      | 10123 | 99 | AVENUE | N.W.",
                     "15300 - 68 AVE                   |      | 15300 | 68 | AVE    |",
@@ -4398,8 +4420,6 @@ class AddressParserTest {
         @CsvSource(
                 delimiter = '|',
                 value = {
-                    // A unit word, its value, a hyphen with spaces and the street number
-                    "UNIT 5 - 123 MAIN ST                    |      | 5     | 123 MAIN",
                     // A period after a two-letter direction: the street number is right, the rest is not split.
                     // Differs from the parser before #91, which gave unit 10123 at number 99.
                     "10123 - 99 ST NW.                       |      | 10123 | 99 ST NW.",
@@ -5853,15 +5873,28 @@ class AddressParserTest {
             }
         }
 
-        @Test
-        @DisplayName("Known limit: a unit, a hyphen and the street number above the street are not joined to it (#103)")
-        void knownLimitUnitHyphenNumberAboveStreet() {
-            var c = parser.parseAddress("UNIT 5- 123\nMAIN ST\nTORONTO ON M5V 2Y7")
-                    .components();
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"UNIT 5-123", "UNIT 5 - 123", "UNIT 5- 123", "UNIT 5 -123"})
+        @DisplayName("A unit and street number joined by a hyphen can stand above the street (#103)")
+        void shouldReadUnitHyphenNumberAboveStreet(String line) {
+            var c = parser.parseAddress(line + "\nMAIN ST\nTORONTO ON M5V 2Y7").components();
 
-            assertThat(c.streetNumber()).isEqualTo("5");
-            assertThat(c.streetName()).isEqualTo("123");
-            assertThat(c.addressee()).isEqualTo("MAIN ST");
+            assertThat(c.unitNumber()).isEqualTo("5");
+            assertThat(c.streetNumber()).isEqualTo("123");
+            assertThat(c.streetName()).isEqualTo("MAIN");
+            assertThat(c.streetType()).isEqualTo("ST");
+            assertThat(c.addressee()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A compound unit stays together when the next line gives its own street number")
+        void shouldKeepCompoundUnitAboveNumberedLine() {
+            var c = parser.parseAddress("APT 405-2\n123 MAIN ST\nTORONTO ON M5V 2Y7")
+                    .components();
+            assertThat(c.unitNumber()).isEqualTo("405-2");
+            assertThat(c.streetNumber()).isEqualTo("123");
+            assertThat(c.streetName()).isEqualTo("MAIN");
+            assertThat(c.streetType()).isEqualTo("ST");
         }
 
         @Test
