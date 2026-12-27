@@ -19,8 +19,8 @@ import org.slf4j.LoggerFactory;
  * semantic interpretation is in the visitor. Input is normalized to uppercase before parsing.
  *
  * <p>Supports three parsing strategies: - LENIENT: always succeeds, extracts whatever components are available -
- * STRICT: fails if the address is not complete for mailing purposes - STRICT_THEN_LENIENT: tries strict first, falls
- * back to lenient
+ * STRICT: fails if the address is not complete for mailing purposes (a missing name is a warning, not a failure) -
+ * STRICT_THEN_LENIENT: tries strict first, falls back to lenient
  */
 public class AddressParserService {
 
@@ -30,7 +30,10 @@ public class AddressParserService {
     public enum ParsingStrategy {
         /** Always succeeds — extracts whatever components are available */
         LENIENT,
-        /** Fails if the address is not complete for mailing purposes */
+        /**
+         * Fails if the address is not complete for mailing purposes: it needs a street, a PO box, a rural route or
+         * general delivery, and a municipality, a province and a postal code. A name is not required.
+         */
         STRICT,
         /** Tries strict first, falls back to lenient on failure */
         STRICT_THEN_LENIENT
@@ -174,7 +177,6 @@ public class AddressParserService {
     private List<String> buildStrictErrors(AddressComponents components) {
         List<String> errors = new ArrayList<>();
         errors.add("Address is not complete for mailing purposes");
-        if (!components.hasAddressee()) errors.add("Missing addressee");
         if (!components.hasStreetNumber()
                 && !components.hasPostalBoxNumber()
                 && !components.hasRuralRoute()
@@ -198,6 +200,11 @@ public class AddressParserService {
         // Incomplete for mailing
         if (!components.isMailingValid()) {
             warnings.add("Address may be incomplete for mailing purposes");
+        }
+
+        // No name: enough to deliver to, but a caller printing labels may want one
+        if (!components.hasAddressee()) {
+            warnings.add("No addressee");
         }
 
         // Street name without number
