@@ -1512,9 +1512,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     /** The street numbers that a floor or building stood in front of: {@code 123} in {@code 2ND FLOOR 123 KING ST}. */
     private final Set<TokenInfo> numbersAfterPlace = new HashSet<>();
 
-    /**
-     * The first tokens of the lines that a floor was taken off, after something else; see {@link #chooseStreetLine}.
-     */
+    /** The first tokens of the lines that a floor was taken off; see {@link #chooseStreetLine}. */
     private final Set<TokenInfo> startsOfLinesWithFloor = new HashSet<>();
 
     /** True for an address in Quebec; set when a line starts with {@code TOUR}. */
@@ -1963,9 +1961,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 if (partsLeft.get(p + 1).rest.isEmpty()) partsLeft.set(p, takeFloorInFront(partsLeft.get(p)));
             }
             left.add(partsLeft);
-            TokenInfo first = lines.get(i).tokens.get(0);
-            boolean startKept = !partsLeft.isEmpty() && partsLeft.get(0).rest.contains(first);
-            if (startKept && !floor.equals(floorBefore)) startsOfLinesWithFloor.add(first);
+            if (!floor.equals(floorBefore)) {
+                startsOfLinesWithFloor.add(lines.get(i).tokens.get(0));
+            }
         }
         if (!taken) return lines;
 
@@ -2025,10 +2023,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         for (int box = 2; box < tokens.size(); box++) {
             List<TokenInfo> units = withoutPunctuationAtEnd(tokens.subList(0, box));
             List<TokenInfo> after = withoutApartPO(tokens.subList(box, tokens.size()));
-            if (!units.isEmpty()
-                    && isPostalBoxLine(after)
-                    && isClearlyDeliveryLine(after)
-                    && unitOnlyLine(units) != null) return box;
+            if (isPostalBoxLine(after) && isClearlyDeliveryLine(after) && unitOnlyLine(units) != null) return box;
         }
         return -1;
     }
@@ -2061,7 +2056,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 || (before.placeAtEnd && givesNumberAndMore(before.rest)) // "100 KING ST W TOWER B, #501"
                 || (part + 1 < ofLine.size() && ofLine.get(part + 1).rest.isEmpty());
         boolean pairAlone = own.rest.size() == 3 && isNumberHyphenNumber(own.rest, 0); // "9TH FLOOR, 9-050"
-        boolean numberAlone = pairAlone || (own.rest.size() == 1 && isStreetNumberToken(own.rest, 0));
+        boolean numberAlone = pairAlone
+                || (own.rest.size() == 1 && (isStreetNumberToken(own.rest, 0) || startsWithOrdinal(own.rest)));
         if (!own.buildingPair && !own.numberLeft && !(numberAlone && besidePlace)) return false;
         // "100, 9TH FLOOR, KING ST W" above "1 MAPLE PLACE"
         boolean streetFollows = numberAlone
@@ -2238,6 +2234,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         int start = unitStartAfterStreet(tokens, street);
         if (start < 0 || (!numbered && !readsAsStreet(tokens.subList(0, start)))) return tokens;
         if (AND_WORDS.contains(tokens.get(start - 1).text)) return tokens; // "2 ET 3E ÉTAGE"
+
         List<TokenInfo> end = tokens.subList(start, tokens.size());
         List<UnitPart> units = unitOnlyLine(end);
         if (!holdsPlace(units)) return tokens;
@@ -3038,12 +3035,10 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 }
             }
             // "729 STUDIO" above "100 BROADWAY, 5TH FLOOR"
-            boolean lessSure = chosen != null
+            boolean lessSure = form == StreetForm.NO_TYPE
                     && form == chosenForm
-                    && form == StreetForm.NO_TYPE
                     && !looksLikeStreetLine(line)
-                    && startsOfLinesWithFloor.contains(line.get(0))
-                    && !startsOfLinesWithFloor.contains(chosen.get(0));
+                    && startsOfLinesWithFloor.contains(line.get(0));
             if (form != null && form.compareTo(chosenForm) >= 0 && !lessSure) {
                 chosen = line;
                 chosenForm = form;
@@ -3135,12 +3130,11 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     /**
      * True for a street with no number below a floor or a building: {@code LARKSPUR BUILDING} above {@code MAIN ST}.
-     * With nothing above it the first line is a name, but the building says that this one is not. When another line
-     * gives a street number and its street, that is the street: {@code 100 BROADWAY, TOWER B} above {@code HIGHWAY 7}.
+     * With nothing above it the first line is a name, but the building says that this one is not. When another line is
+     * the street, this one is a name: {@code HIGHWAY 7} below {@code 100 BROADWAY, TOWER B}.
      */
     private boolean isStreetBelowPlace(List<TokenInfo> tokens) {
-        boolean otherStreet = streetLine != null && streetLine != tokens && afterStreetNumber(streetLine) >= 0;
-        return !otherStreet && tokens.get(0).startIndex > firstPlaceAt && readsAsStreet(tokens);
+        return streetLine == null && tokens.get(0).startIndex > firstPlaceAt && readsAsStreet(tokens);
     }
 
     /** The role of a line that is not the addressee. */

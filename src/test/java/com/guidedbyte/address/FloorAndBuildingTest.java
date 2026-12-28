@@ -594,6 +594,8 @@ class FloorAndBuildingTest {
                 "100 KING ST W TOWER B, 501, TORONTO ON M5V 2Y7 | unit=501; building=TOWER B; number=100; name=KING; type=ST; direction=W",
                 "100 KING ST W / TOWER 1, 9TH FLOOR, 9-050 | unit=9-050; floor=9; building=TOWER 1; number=100; name=KING; type=ST; direction=W",
                 "100 KING ST W, TOWER 1, 9TH FLOOR, 9-050, TORONTO ON M5V 2Y7 | unit=9-050; floor=9; building=TOWER 1; number=100; name=KING; type=ST; direction=W",
+                "100 KING ST W / 3RD, TOWER B | unit=3RD; building=TOWER B; number=100; name=KING; type=ST; direction=W",
+                "100 KING ST W BUILDING 3-12 | building=BUILDING 3-12; number=100; name=KING; type=ST; direction=W",
                 "2-1404, TOWER 2, 100 KING ST W | unit=2-1404; building=TOWER 2; number=100; name=KING; type=ST; direction=W",
                 "100 KING ST W / LARKSPUR CENTRE, EAST TOWER, 1900 | addressee=LARKSPUR CENTRE; unit=1900; building=EAST TOWER; number=100; name=KING; type=ST; direction=W",
                 "100 KING ST W / #2600, SOUTH TOWER, LARKSPUR CENTRE | addressee=LARKSPUR CENTRE; unit=2600; building=SOUTH TOWER; number=100; name=KING; type=ST; direction=W",
@@ -611,6 +613,11 @@ class FloorAndBuildingTest {
     @CsvSource(
             delimiter = '|',
             value = {
+                "33 LARKSPUR, 2 ET 3 IEME ÉTAGE, MONTRÉAL QC H2X 1Y4 | addressee=2 ET; unit=3; floor=3; number=33; name=LARKSPUR",
+                "100 KING ST W / 21ST CENTURY REALTY, 6TH FLOOR | addressee=21ST CENTURY REALTY; unit=6; floor=6; number=100; name=KING; type=ST; direction=W",
+                "5TH FLOOR 100 KING ST W, 6TH FLOOR | unit=5; floor=5; number=100; name=KING; type=ST; direction=W",
+                "5TH FLOOR 5-123 MAIN ST, 6TH FLOOR | unit=5; floor=5; number=123; name=MAIN; type=ST",
+                "100 KING ST W / 5TH FLOOR, 6TH FLOOR | unit=5; floor=5; number=100; name=KING; type=ST; direction=W",
                 "100 KING ST W / 2ND, 3RD FLOOR | addressee=2ND , 3RD FLOOR; number=100; name=KING; type=ST; direction=W",
                 "33 LARKSPUR / 2 ET 3 IEME ÉTAGE / MONTRÉAL QC H2X 1Y4 | addressee=2 ET; unit=3; floor=3; number=33; name=LARKSPUR"
             })
@@ -629,6 +636,8 @@ class FloorAndBuildingTest {
                 "729 STUDIO / 100 BROADWAY, 5TH FLOOR | addressee=100 BROADWAY; unit=5; floor=5; number=729; name=STUDIO",
                 "729 STUDIO, 5TH FLOOR / 100 BROADWAY | addressee=729 STUDIO; unit=5; floor=5; number=100; name=BROADWAY",
                 "100 KING ST W / 55 BAY ST, 5TH FLOOR | unit=5; floor=5; number=55; name=BAY; type=ST",
+                "1900 MAPLE CTR / 100 BROADWAY, 5TH FLOOR | addressee=1900 MAPLE CTR; unit=5; floor=5; number=100; name=BROADWAY",
+                "UNIT 3 100 BROADWAY / UNIT 4 200 KINGSWAY, 5TH FLOOR | unit=4; floor=5; number=200; name=KINGSWAY",
                 "729 STUDIO / 100 BROADWAY, TOWER B | addressee=729 STUDIO; building=TOWER B; number=100; name=BROADWAY",
                 "1 MAPLE PLACE / 55 PINE PLACE, 5TH FLOOR | addressee=1 MAPLE PLACE; unit=5; floor=5; number=55; name=PINE; type=PLACE",
                 "1 MAPLE COURT / 55 PINE COURT, 5TH FLOOR | addressee=1 MAPLE COURT; unit=5; floor=5; number=55; name=PINE; type=COURT"
@@ -647,6 +656,7 @@ class FloorAndBuildingTest {
                 "BUILDING 7, MAIN ST / JOHN SMITH | addressee=JOHN SMITH; building=BUILDING 7; name=MAIN; type=ST",
                 "2ND FLOOR / MAIN ST | unit=2; floor=2; name=MAIN; type=ST",
                 "100 BROADWAY, TOWER B / HIGHWAY 7 | addressee=HIGHWAY 7; building=TOWER B; number=100; name=BROADWAY",
+                "LARKSPUR BUILDING / MAIN ST / HIGHWAY 7 | addressee=MAIN ST; building=LARKSPUR BUILDING; name=HIGHWAY 7",
                 "2ND FLOOR / 1 LARKSPUR COURT / HIGHWAY 7 | addressee=HIGHWAY 7; unit=2; floor=2; number=1; name=LARKSPUR; type=COURT",
                 "LARKSPUR BUILDING / MAIN ST / PO BOX 100 | building=LARKSPUR BUILDING; name=MAIN; type=ST; box=100",
                 "ÉDIFICE LAFONTAINE / RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | building=ÉDIFICE LAFONTAINE; name=PRINCIPALE; type=RUE",
