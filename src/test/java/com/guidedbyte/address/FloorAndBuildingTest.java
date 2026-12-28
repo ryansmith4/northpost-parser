@@ -82,6 +82,13 @@ class FloorAndBuildingTest {
                 "123 MAIN ST / ROOM 42 E FLOOR | unit=42; number=123; name=MAIN; type=ST",
                 "12 MAIN FLOOR 2 | unit=2; floor=2; number=12; name=MAIN",
                 // A floor joined to the street number by a hyphen
+                "4TH FLOOR- 100 KING ST W | unit=4; floor=4; number=100; name=KING; type=ST; direction=W",
+                "4TH FLOOR- / 100 KING ST W | unit=4; floor=4; number=100; name=KING; type=ST; direction=W",
+                "4TH FLOOR- SUITE 5 / 100 KING ST W | unit=5; floor=4; number=100; name=KING; type=ST; direction=W",
+                "123 RUE PRINCIPALE / 4È ÉTAGE | unit=4; floor=4; number=123; name=PRINCIPALE; type=RUE",
+                "123 RUE PRINCIPALE, TOUR EST, 16È ÉTAGE | unit=16; floor=16; building=TOUR EST; number=123; name=PRINCIPALE; type=RUE",
+                "4È ÉTAGE 123 RUE PRINCIPALE | unit=4; floor=4; number=123; name=PRINCIPALE; type=RUE",
+                "123 4È AVENUE / 2È ÉTAGE | unit=2; floor=2; number=123; name=4È; type=AVENUE",
                 "6TH FLOOR-123 MAIN ST                  | unit=6; floor=6; number=123; name=MAIN; type=ST",
                 "2FLR-123 MAIN ST                       | unit=2; floor=2; number=123; name=MAIN; type=ST",
                 "9TH FLOOR, - 123 MAIN ST               | unit=9; floor=9; number=123; name=MAIN; type=ST",

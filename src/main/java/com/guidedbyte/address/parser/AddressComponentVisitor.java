@@ -1231,7 +1231,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             Pattern.compile("(\\d{1,2}(?:ST|ND|RD|TH|ER|E|È|IEME|IÈME|EME|ÈME)?)(FLOOR|FLR|ÉTAGE|ETAGE)");
 
     /** A floor word and the street number after it: {@code FLOOR-20}. */
-    private static final Pattern FLOOR_JOINED_TO_NUMBER = Pattern.compile("(FLOOR|FLR|FL|ÉTAGE|ETAGE)-(\\d+[A-Z]?)");
+    private static final Pattern FLOOR_JOINED_TO_NUMBER = Pattern.compile("(FLOOR|FLR|FL|ÉTAGE|ETAGE)-(\\d+[A-Z]?)?");
 
     /** One of the {@link #UNIT_WORDS_BEFORE_A_UNIT} written against its number: {@code LOCAL12}, {@code LOCAL12B}. */
     private static final Pattern UNIT_WORD_JOINED_TO_NUMBER =
@@ -1830,7 +1830,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     /**
      * Joins an ordinal's ending to its number in front of a floor word ({@code 12 TH FLOOR}, {@code 2 IEME ETAGE}) and
-     * drops a period or hyphen between the two ({@code 14E. FLOOR}), so that both read like {@code 12TH FLOOR}.
+     * drops a period or hyphen between the two ({@code 14E. FLOOR}), so that both read like {@code 12TH FLOOR}. The
+     * misspelled {@code 2È ÉTAGE} is read as {@code 2E ÉTAGE}.
      */
     private static List<LineTokens> joinFloorEndings(List<LineTokens> lines) {
         return lines.stream()
@@ -1861,13 +1862,17 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             while (next < line.size() && isPunctuation(line.get(next))) {
                 next++;
             }
-            boolean ordinal = ORDINAL.matcher(t.text).matches();
-            if (ordinal && next < line.size() && isFloorWord(line.get(next))) i = next - 1;
+            if (next == line.size() || !isFloorWord(line.get(next))) continue;
+            if (t.text.matches("\\d+È")) {
+                t = new TokenInfo(t.type, t.text.replace('È', 'E'), t.startIndex, t.stopIndex);
+                tokens.set(tokens.size() - 1, t);
+            }
+            if (ORDINAL.matcher(t.text).matches()) i = next - 1;
         }
         return tokens;
     }
 
-    /** Takes {@code 6TH FLOOR-20} apart, where the 20 is the street number. */
+    /** Takes {@code 6TH FLOOR-20} and {@code 6TH FLOOR- 20} apart, where the 20 is the street number. */
     private static List<TokenInfo> splitFloorFromNumber(List<TokenInfo> line) {
         List<TokenInfo> tokens = new ArrayList<>();
         for (int i = 0; i < line.size(); i++) {
@@ -1877,12 +1882,12 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 tokens.add(t);
                 continue;
             }
-            String number = joined.group(2);
+            String number = t.text.substring(joined.end(1) + 1);
             int hyphen = t.startIndex + joined.end(1);
             int type = number.matches("\\d+") ? CanadianAddressParser.NUMBER : CanadianAddressParser.ALPHANUMERIC;
             tokens.add(new TokenInfo(CanadianAddressParser.WORD, joined.group(1), t.startIndex, hyphen - 1));
             tokens.add(new TokenInfo(CanadianAddressParser.HYPHEN, "-", hyphen, hyphen));
-            tokens.add(new TokenInfo(type, number, hyphen + 1, t.stopIndex));
+            if (!number.isEmpty()) tokens.add(new TokenInfo(type, number, hyphen + 1, t.stopIndex));
         }
         return tokens;
     }

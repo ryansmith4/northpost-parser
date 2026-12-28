@@ -36,7 +36,7 @@ What is left of a line may be a unit and then a box: `SUITE 700, LARKSPUR TOWER,
 
 ### In digits
 
-`12TH FLOOR`, `FLOOR 12`, `FLR 2`, `2E ÉTAGE`, `ÉTAGE 2`, and in one word `2NDFLOOR`, `2FLR`, `2ETAGE`. The ending of an ordinal may stand apart from its number straight before a floor word: `12 TH FLOOR`, `2 IEME ETAGE`. A street is not touched: `10123 4 TH AVE`.
+`12TH FLOOR`, `FLOOR 12`, `FLR 2`, `2E ÉTAGE`, `ÉTAGE 2`, and in one word `2NDFLOOR`, `2FLR`, `2ETAGE`. The ending of an ordinal may stand apart from its number straight before a floor word: `12 TH FLOOR`, `2 IEME ETAGE`. `2È ÉTAGE`, a common misspelling, is read as `2E ÉTAGE`, and `4TH FLOOR- 123 MAIN ST` like `4TH FLOOR - 123 MAIN ST`. A street is not touched: `10123 4 TH AVE`.
 
 ### In words (`floorInWords`)
 
@@ -82,9 +82,9 @@ Streets named with these words keep them: `TOWER RD`, `SOUTH TOWER RD`, `CH DE L
 
 ## How often
 
-Of 1,891,805 real addresses, each part on its own line, 17,806 give a floor and 6,216 a building. In 16,699 of the 17,806 the floor is the unit as well. About 1,700 floors are in words, and about 4,200 buildings are known by a name or a side only.
+Of 1,891,805 real addresses, each part on its own line, 17,832 give a floor and 6,217 a building. In 16,721 of the 17,832 the floor is the unit as well. About 1,700 floors are in words, and about 4,200 buildings are known by a name or a side only.
 
-A script that looks for the words in the address text found a floor in digits in 15,863 addresses, and the parser gives that floor in 15,623. It found a building with a number or letter in 1,937, and the parser gives it in 1,865.
+A script that looks for the words in the address text found a floor in digits in 15,863 addresses, and the parser gives that floor in 15,649. It found a building with a number or letter in 1,937, and the parser gives it in 1,866.
 
 ## Known limits
 
