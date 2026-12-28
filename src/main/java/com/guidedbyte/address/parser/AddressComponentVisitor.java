@@ -1884,8 +1884,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     /**
      * Where {@code 12 TH} ends when it is an ordinal in front of a floor word, or -1. {@code ST} and {@code RD} are
-     * street types too: {@code 10123 21 ST FLOOR 2} is on 21 St. So is a French ordinal after its street type:
-     * {@code 100 RUE 17 IÈME ÉTAGE 2}.
+     * street types too: {@code 10123 21 ST FLOOR 2} is on 21 St. {@code E} may be East: {@code 100 CONCESSION 10 E
+     * FLOOR 2}. A French ordinal may be the street's: {@code 100 RUE 17 IÈME ÉTAGE 2}.
      */
     private static int endOfApartOrdinal(List<TokenInfo> tokens, int i) {
         if (i + 2 >= tokens.size() || !tokens.get(i).text.matches("\\d{1,2}")) return -1;
@@ -1898,7 +1898,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         if (startsPart || !isNumberToken(tokens, i + 3)) return i + 2;
         boolean frenchStreet = isFrenchStreetType(withoutPeriods(tokens.get(i - 1)))
                 && FRENCH_ORDINAL.matcher(tokens.get(i).text + ending).matches();
-        return frenchStreet || Set.of("ST", "RD").contains(ending) ? -1 : i + 2;
+        return frenchStreet || Set.of("ST", "RD", "E").contains(ending) ? -1 : i + 2;
     }
 
     private static boolean isFloorWord(TokenInfo token) {

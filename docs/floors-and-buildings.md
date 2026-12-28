@@ -79,9 +79,9 @@ Streets named with these words keep them: `TOWER RD`, `SOUTH TOWER RD`, `CH DE L
 
 ## How often
 
-Of 1,891,805 real addresses, each part on its own line, 17,801 give a floor and 6,004 a building. The floor is the only unit in 16,695 of the 17,801. 1,278 floors are in words, and 3,807 buildings are known by a name or a side.
+Of 1,891,805 real addresses, each part on its own line, 17,806 give a floor and 6,216 a building. In 16,699 of the 17,806 the floor is the unit as well. About 1,700 floors are in words, and about 4,200 buildings are known by a name or a side only.
 
-A script that looks for the words in the address text found a floor in digits in 15,863 addresses, and the parser gives that floor in 15,622. It found a building with a number or letter in 1,937, and the parser gives it in 1,865.
+A script that looks for the words in the address text found a floor in digits in 15,863 addresses, and the parser gives that floor in 15,623. It found a building with a number or letter in 1,937, and the parser gives it in 1,865.
 
 ## Known limits
 
@@ -95,6 +95,7 @@ Each of these is what the parser does today, and a test in `FloorAndBuildingTest
 - **Two floors** joined by a word are a name: `10TH AND 11TH FLOORS`.
 - **A building's name and a unit with no comma between them** are a name, and the address gets neither (issue #157): `LARKSPUR TOWER SUITE 900`. With a comma both are read.
 - **A building's name and then the street on one line** are a name, and the street is lost: `LARKSPUR TOWER 123 MAIN ST`. With a comma, or after `TOUR` or `ÉDIFICE`, both are read.
+- **A side and `TOWER` after a street with no type** stay in the street's name: `123 LARKSPUR SOUTH TOWER`. With a comma, or a value (`123 LARKSPUR TOWER B`), the building is read.
 - **A person or a firm whose name ends in a building word** is a building: `JOHN TOWER`.
 - **A street with no type that ends in a building word loses it when a value follows:** `123 CLOCK TOWER 2` gives TOWER 2 on CLOCK, and `123 TOURNAMENT TOUR 4` gives TOUR 4 on TOURNAMENT.
 - **A French building's name with a number in it** is a name: `TOUR DES PINS 2`.

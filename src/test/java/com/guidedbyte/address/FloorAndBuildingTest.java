@@ -75,6 +75,7 @@ class FloorAndBuildingTest {
                 "10123 4 TH AVE                         | number=10123; name=4 TH; type=AVE",
                 "10123 21 ST FLOOR 2 / EDMONTON AB T6W 1A1 | unit=2; floor=2; number=10123; name=21; type=ST; city=EDMONTON",
                 "100 RUE 17 IÈME ÉTAGE 2 BUREAU 9 / MONTRÉAL QC H2X 1Y4 | unit=9; floor=2; number=100; name=17 IÈME; type=RUE",
+                "100 CONCESSION 10 E FLOOR 2 SUITE 9 | unit=9; floor=2; number=100; name=CONCESSION 10; direction=E",
                 "100 LARKSPUR CRES 17 IÈME ÉTAGE 630 | unit=630; floor=17; number=100; name=LARKSPUR; type=CRES",
                 "100 LARKSPUR AVENUE 17 TH FLOOR 630 | unit=630; floor=17; number=100; name=LARKSPUR; type=AVENUE",
                 "123 MAIN ST / 1400 TH FLOOR | addressee=1400 TH FLOOR; number=123; name=MAIN; type=ST",
@@ -666,6 +667,7 @@ class FloorAndBuildingTest {
                 // A building's name and a unit with no comma between them (#157)
                 "123 MAIN ST / LARKSPUR TOWER SUITE 900 | addressee=LARKSPUR TOWER SUITE 900; number=123; name=MAIN; type=ST",
                 "LARKSPUR TOWER 123 MAIN ST | addressee=LARKSPUR TOWER 123 MAIN ST",
+                "123 LARKSPUR SOUTH TOWER | number=123; name=LARKSPUR SOUTH TOWER",
                 "123 MAIN ST, 130 / 2ND FLOOR | unit=2; floor=2; number=123; name=MAIN ST 130",
                 "123 MAIN ST / 11TH FLOOR SUITE-1100 | unit=11; floor=11; number=123; name=MAIN; type=ST",
                 "TOWER B, SUITE 200 PO BOX 100, TORONTO ON M5V 2Y7 | building=TOWER B; number=200; name=PO BOX 100",
