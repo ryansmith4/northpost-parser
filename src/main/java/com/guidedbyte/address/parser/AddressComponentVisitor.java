@@ -2201,12 +2201,22 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 return rest;
             }
             if (units == null || !holdsPlace(units)) continue;
+            if (!box && units.stream().anyMatch(unit -> isWordBeforeStreetNumber(tokens, unit))) continue;
             rest.addAll(takePlaces(tokens, units));
             if (rest.isEmpty()) numbersAfterPlace.add(after.get(0));
             rest.addAll(after);
             return rest;
         }
         return tokens;
+    }
+
+    /**
+     * True for {@code FLR 10746} in {@code APT FLR 10746 99 AVE NW}, where {@code FLR} is the apartment and 10746 the
+     * street number: no building has 100 floors. The same goes for {@code APT BLDG 10746 99 AVE NW}.
+     */
+    private static boolean isWordBeforeStreetNumber(List<TokenInfo> tokens, UnitPart unit) {
+        boolean afterUnitWord = unit.start > 0 && isUnitDesignator(tokens.get(unit.start - 1));
+        return afterUnitWord && unit.value.matches("\\d{3,}");
     }
 
     private static List<TokenInfo> withoutPunctuationAtEnd(List<TokenInfo> tokens) {
@@ -4171,7 +4181,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 i++; // "2ND FLOOR - SUITE 5"
                 continue;
             }
-            if (start < 0) start = i;
+            if (start < 0 || isBuildingPartDesignator(t.text)) start = i; // "UNIT BLDG 2" is BLDG 2
             String floor = floorNumberAt(tokens, i, end);
             if (floor != null) {
                 // "2ND FLOOR": the number comes before the floor word

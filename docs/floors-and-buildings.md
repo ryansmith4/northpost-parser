@@ -47,7 +47,7 @@ These count only as a whole line or a whole part between commas, because the sam
 - `LEVEL 2` and `NIVEAU 2` give the number;
 - `BASEMENT`, `BSMT`, `MEZZANINE`, `REZ-DE-CHAUSSÉE`, `RDC` and `SOUS-SOL` stand alone. In parentheses after a name, `(RDC)` is the name's initials.
 
-`UPPER`, `LOWER`, `MAIN` and `REAR` alone are left out (issue #98), and so is `HIGH LEVEL`, which is a name. In `APT BSMT` the word is the unit and there is no floor.
+`UPPER`, `LOWER`, `MAIN` and `REAR` alone are left out (issue #98), and so is `HIGH LEVEL`, which is a name. In `APT BSMT` the word is the unit and there is no floor. The register also has apartments called `FLR` and `BLDG`: in `APT FLR 10746 99 AVE NW` the number is the street's, since no building has 100 floors.
 
 ## Buildings
 

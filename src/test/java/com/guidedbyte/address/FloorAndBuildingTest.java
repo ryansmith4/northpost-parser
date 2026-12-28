@@ -623,6 +623,30 @@ class FloorAndBuildingTest {
     @CsvSource(
             delimiter = '|',
             value = {
+                "APT FLR 10746 99 AVE NW / EDMONTON AB T6W 1A1 | unit=FLR; number=10746; name=99; type=AVE; direction=NW; city=EDMONTON",
+                "APT BLDG 10746 99 AVE NW / EDMONTON AB T6W 1A1 | unit=BLDG; number=10746; name=99; type=AVE; direction=NW; city=EDMONTON",
+                "APT FLR 123 MAIN ST | unit=FLR; number=123; name=MAIN; type=ST",
+                "123 MAIN ST APT FLR | unit=FLR; number=123; name=MAIN; type=ST",
+                "APT FLR 2 10746 99 AVE NW / EDMONTON AB T6W 1A1 | unit=2; floor=2; number=10746; name=99; type=AVE; direction=NW; city=EDMONTON",
+                "FLOOR 12 10746 99 AVE NW / EDMONTON AB T6W 1A1 | unit=12; floor=12; number=10746; name=99; type=AVE; direction=NW; city=EDMONTON",
+                "SUITE 5 BLDG 922 100 KING ST W | unit=5; building=BLDG 922; number=100; name=KING; type=ST; direction=W",
+                "SUITE 5 FLOOR 700 100 KING ST W | unit=5; floor=700; number=100; name=KING; type=ST; direction=W",
+                "BLDG 922 10746 99 AVE NW / EDMONTON AB T6W 1A1 | building=BLDG 922; number=10746; name=99; type=AVE; direction=NW; city=EDMONTON",
+                "FLOOR 120 PO BOX 100 | unit=120; floor=120; box=100",
+                "UNIT BLDG 2 / 123 MAIN ST | building=BLDG 2; number=123; name=MAIN; type=ST",
+                "UNIT BLDG 2 123 MAIN ST | building=BLDG 2; number=123; name=MAIN; type=ST",
+                "UNIT BUILDING 7-201 / 123 MAIN ST | unit=201; building=BUILDING 7; number=123; name=MAIN; type=ST",
+                "UNIT FLOOR 2 / 123 MAIN ST | unit=2; floor=2; number=123; name=MAIN; type=ST"
+            })
+    @DisplayName("A unit word in front of a floor or building word: FLR and BLDG may be the unit itself")
+    void shouldReadPlaceWordAfterUnitWord(String address, String expected) {
+        assertFields(address, expected);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
                 "100 KING ST W EAST TOWER, #501 | unit=501; building=EAST TOWER; number=100; name=KING; type=ST; direction=W",
                 "100 KING ST W EAST TOWER SUITE 501 | unit=501; building=EAST TOWER; number=100; name=KING; type=ST; direction=W",
                 "100 KING ST W TOWER B 501 | unit=501; building=TOWER B; number=100; name=KING; type=ST; direction=W",
