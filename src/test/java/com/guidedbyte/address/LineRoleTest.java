@@ -19,8 +19,9 @@ import org.junit.jupiter.params.provider.ValueSource;
  * person wrote the expected values.
  *
  * <p>A row is the address, with {@code /} between its lines, and then the addressee, the care-of line, the unit, the
- * street's number, name, type and direction, and in the last test the city. Every field is compared, so an empty one
- * must be empty. A question mark means the field is not checked, because the parser does not read it right yet.
+ * street's number, name, type and direction, and in the last test the city. A row may end with the floor and the
+ * building as well. Every field a row lists is compared, so an empty one must be empty. A question mark means the field
+ * is not checked, because the parser does not read it right yet.
  */
 @DisplayName("Which Line Is The Street")
 class LineRoleTest {
@@ -129,7 +130,7 @@ class LineRoleTest {
                 "123 BROADWAY / 1900 MAPLE CTR / VANCOUVER BC V6B 1A1 | 1900 MAPLE CTR | | | 123 | BROADWAY | |",
                 "123 BROADWAY / 1900 MAPLE CTR SUITE 4 / VANCOUVER BC V6B 1A1 | ? | | ? | 123 | BROADWAY | |",
                 "123 BROADWAY / 1900 MAPLE PLAZA / VANCOUVER BC V6B 1A1 | 1900 MAPLE PLAZA | | | 123 | BROADWAY | |",
-                "123 BROADWAY / 1900 MAPLE TOWER / VANCOUVER BC V6B 1A1 | 1900 MAPLE TOWER | | | 123 | BROADWAY | |",
+                "123 BROADWAY / 1900 MAPLE TOWER / VANCOUVER BC V6B 1A1 | | | | 123 | BROADWAY | | | VANCOUVER | | 1900 MAPLE TOWER",
                 "100 KING ST W / 1900 MAPLE CTR / TORONTO ON M5V 2Y7 | 1900 MAPLE CTR | | | 100 | KING | ST | W",
                 "1900 MAPLE CTR / TORONTO ON M5V 2Y7 | | | | 1900 | MAPLE | CTR |",
                 "1900 MAPLE CTR / 123 HAVEN PLAZA / TORONTO ON M5V 2Y7 | 1900 MAPLE CTR | | | 123 | HAVEN | PLAZA |",
@@ -146,7 +147,7 @@ class LineRoleTest {
                 "88 QUEEN / 1605 APT / TORONTO ON M5V 2Y7 | 1605 APT | | | 88 | QUEEN | |",
                 "88 QUEEN / 101 D / TORONTO ON M5V 2Y7 | 101 D | | | 88 | QUEEN | |",
                 "88 QUEEN / 3000 P.O. 15 / TORONTO ON M5V 2Y7 | 3000 P.O. 15 | | | 88 | QUEEN | |",
-                "123 SAINT-JEAN / 4 IEME ETAGE / MONTRÉAL QC H3B 1A1 | 4 IEME ETAGE | | | 123 | SAINT-JEAN | |",
+                "123 SAINT-JEAN / 4 IEME ETAGE / MONTRÉAL QC H3B 1A1 | | | 4 | 123 | SAINT-JEAN | | | MONTRÉAL | 4 |",
                 "100 KING ST W / 5 - SUITE 200 / TORONTO ON M5V 2Y7 | 5 - SUITE 200 | | ? | 100 | KING | ST | W",
                 "100 KING ST W / 314-UNIT 90 / TORONTO ON M5V 2Y7 | ? | | ? | 100 | KING | ST | W",
                 "100 KING ST W / 5 SUITE 200 / TORONTO ON M5V 2Y7 | ? | | ? | 100 | KING | ST | W",
@@ -169,9 +170,9 @@ class LineRoleTest {
                 "26 AVE DUKE AND MAPLE ST / 123 BROADWAY / TORONTO ON M5V 2Y7 | 123 BROADWAY | | | 26 | ? | ? |",
                 "123 MAPLE STREET, DUKE & HAVEN TOWER / PO BOX 100 / TORONTO ON M5V 2Y7 | ? | | | 123 | ? | ? |",
                 "88 QUEEN / 12 WEST MAIN FLOOR / TORONTO ON M5V 2Y7 | 12 WEST MAIN FLOOR | | | 88 | QUEEN | |",
-                "88 QUEEN / 3 RD FLOOR / TORONTO ON M5V 2Y7 | 3 RD FLOOR | | | 88 | QUEEN | |",
-                "1900 MAPLE CTR / 4 IEME ETAGE / MONTRÉAL QC H3B 1A1 | 4 IEME ETAGE | | | 1900 | MAPLE | CTR |",
-                "123 MAPLE PLACE / 88 QUEEN ST W, 21 ST FLOOR / TORONTO ON M5V 2Y7 | 123 MAPLE PLACE | | | 88 | ? | ? | ?",
+                "88 QUEEN / 3 RD FLOOR / TORONTO ON M5V 2Y7 | | | 3 | 88 | QUEEN | | | TORONTO | 3 |",
+                "1900 MAPLE CTR / 4 IEME ETAGE / MONTRÉAL QC H3B 1A1 | | | 4 | 1900 | MAPLE | CTR | | MONTRÉAL | 4 |",
+                "123 MAPLE PLACE / 88 QUEEN ST W, 21 ST FLOOR / TORONTO ON M5V 2Y7 | 123 MAPLE PLACE | | 21 | 88 | QUEEN | ST | W | TORONTO | 21 |",
                 "88 QUEEN / 1 TOWER MAPLE / TORONTO ON M5V 2Y7 | 88 QUEEN | | | 1 | TOWER MAPLE | |",
                 // The words of a street that start later on the line
                 "123 5 LINE / 24 HOUR PET CENTRE / TORONTO ON M5V 2Y7 | 24 HOUR PET CENTRE | | | 123 | 5 | LINE |",
@@ -192,7 +193,7 @@ class LineRoleTest {
                 "4-123 / RUE PRINCIPALE / MONTRÉAL QC H3B 1A1 | | | 4 | 123 | PRINCIPALE | RUE |",
                 "UNIT B,123 / MAIN ST / TORONTO ON M5V 2Y7 | | | B | 123 | MAIN | ST |",
                 "JOHN SMITH / UNIT 5, 123 / MAIN ST / TORONTO ON M5V 2Y7 | JOHN SMITH | | 5 | 123 | MAIN | ST |",
-                "2ND FLOOR 4-123 / MAIN ST / TORONTO ON M5V 2Y7 | | | 2 | 4-123 | MAIN | ST |",
+                "2ND FLOOR 4-123 / MAIN ST / TORONTO ON M5V 2Y7 | | | 4 | 123 | MAIN | ST | | TORONTO | 2 |",
                 "UNIT B 123 / MAIN ST / TORONTO ON M5V 2Y7 | | | B | 123 | MAIN | ST |",
                 "APT 4 123 / MAIN ST / TORONTO ON M5V 2Y7 | | | 4 | 123 | MAIN | ST |",
                 "UNIT 5, 123 / MAIN ST APT 6 / TORONTO ON M5V 2Y7 | | | ? | 123 | MAIN | ST |",
@@ -275,7 +276,8 @@ class LineRoleTest {
             strings = {
                 "1900 MAPLE CTR, 123 BROADWAY, VANCOUVER BC V6B 1A1 | 1900 MAPLE CTR | | | 123 | BROADWAY | | | VANCOUVER",
                 "123 BROADWAY, 1900 MAPLE CTR, VANCOUVER BC V6B 1A1 | 1900 MAPLE CTR | | | 123 | BROADWAY | | | VANCOUVER",
-                "100 KING ST W, 4 IEME ETAGE, TORONTO ON M5V 2Y7 | 4 IEME ETAGE | | | 100 | KING | ST | W | TORONTO",
+                "100 KING ST W, 4 IEME ETAGE, TORONTO ON M5V 2Y7 | | | 4 | 100 | KING | ST | W | TORONTO | 4 |",
+                "100 KING ST W, 1605 APT, TORONTO ON M5V 2Y7 | 1605 APT | | | 100 | KING | ST | W | TORONTO",
                 "100 KING ST W, 88 QUEEN, TORONTO ON M5V 2Y7 | 88 QUEEN | | | 100 | KING | ST | W | TORONTO",
                 "123, 2E RUE MAPLE, MONTRÉAL QC H3B 1A1 | | | | 123 | 2E RUE MAPLE | | | MONTRÉAL",
                 "JOHN SMITH, 123, 2E RUE MAPLE, MONTRÉAL QC H3B 1A1 | JOHN SMITH | | | 123 | 2E RUE MAPLE | | | MONTRÉAL",
@@ -320,7 +322,7 @@ class LineRoleTest {
                 "JOHN SMITH / 123 MAIN ST / ON / M5V 2 Y7 | JOHN SMITH | | | 123 | MAIN | ST | |",
                 "JOHN SMITH / 123 MAIN ST / ACME WIDGETS / M5V TORONTO ON | JOHN SMITH | ACME WIDGETS | | 123 | MAIN | ST | | ?",
                 "JOHN SMITH, 123 A, ACME WIDGETS, TORONTO ON M5V 2Y7 | JOHN SMITH | | | 123 | ? | | | ?",
-                "APT 12 5TH AVE / 2ND FLOOR A-123 MAIN ST / TORONTO ON M5V 2Y7 | ? | | 12 | 5TH | AVE | | | TORONTO",
+                "APT 12 5TH AVE / 2ND FLOOR A-123 MAIN ST / TORONTO ON M5V 2Y7 | | | 12 | | A-123 MAIN | ST | | TORONTO | 2 |",
                 "14E FL., GENERAL HOSPITAL, 12E AVENUE - O, TORONTO ON M5V 2Y7 | ? | ? | 14 | ? | ? | ? | ? | ?",
                 "123 MAIN ST, PO BOX 100, ON M5V 2Y7 | | | | 123 | MAIN | ST | |",
                 "GD, STN A, ON M5V 2Y7 | | | | | | | |",
@@ -330,7 +332,7 @@ class LineRoleTest {
                 "MAIN ST, RR 1, ON, ON M5V 2Y7 | MAIN ST | | | | | | |",
                 "123 MAIN ST, UNIT 1A1, ON M5V 2Y7 | | | 1A1 | 123 | MAIN | ST | |",
                 "5 ONTARIO, APT 4, TORONTO ON M5V, 2Y7 | | | 4 | 5 | ONTARIO | | | TORONTO",
-                "TOWER A, PO BOX 100, TORONTO ON M5V, 2Y7 | | | A | | | | | TORONTO",
+                "TOWER A, PO BOX 100, TORONTO ON M5V, 2Y7 | | | | | | | | TORONTO | | TOWER A",
                 "123 MAIN ST / STN A / ON M5V 2Y7 | STN A | | | 123 | MAIN | ST | |",
                 "GD / TORONTO / ON M5V 2Y7 | | | | | | | | TORONTO",
                 "MONTRÉAL / QUÉBEC / H3B 1A1 | | | | | | | | MONTRÉAL",
@@ -356,12 +358,12 @@ class LineRoleTest {
                 "JOHN SMITH / ACME WIDGETS, 123 MAIN ST / TORONTO ON M5V 2Y7 | JOHN SMITH | ACME WIDGETS | | 123 | MAIN | ST | | TORONTO",
                 "JOHN SMITH / 123 MAIN ST, ACME WIDGETS / TORONTO ON M5V 2Y7 | JOHN SMITH | ACME WIDGETS | | 123 | MAIN | ST | | TORONTO",
                 "JOHN SMITH / ACME WIDGETS, PO BOX 100 / TORONTO ON M5V 2Y7 | JOHN SMITH | ACME WIDGETS | | | | | | TORONTO",
-                "JOHN SMITH / 123 MAIN STREET, SMITH & JONES TOWER / TORONTO ON M5V 2Y7 | JOHN SMITH | SMITH & JONES TOWER | | 123 | MAIN | STREET | | TORONTO",
+                "JOHN SMITH / 123 MAIN STREET, SMITH & JONES TOWER / TORONTO ON M5V 2Y7 | JOHN SMITH | | | 123 | MAIN | STREET | | TORONTO | | SMITH & JONES TOWER",
                 "JOHN SMITH / 123 MAIN ST, SUITE 900, TORONTO / TORONTO ON M5V 2Y7 | JOHN SMITH | TORONTO | 900 | 123 | MAIN | ST | | TORONTO",
                 // and not when a part is no name
                 "JOHN SMITH / SMITH, JOHN / 123 MAIN ST / TORONTO ON M5V 2Y7 | JOHN SMITH | SMITH , JOHN | | 123 | MAIN | ST | | TORONTO",
                 "JOHN SMITH / 123 MAPLE ST., WEST SUITE 204 / MONTREAL QC H2A 1A1 | JOHN SMITH | | 204 | 123 | MAPLE | ST | WEST | MONTREAL",
-                "JOHN SMITH / 123 MAPLE AVENUE, EAST TOWER, SUITE 205 / POINTE-CLAIRE QC H9R 1A1 | JOHN SMITH | | 205 | 123 | MAPLE | AVENUE | EAST | POINTE-CLAIRE",
+                "JOHN SMITH / 123 MAPLE AVENUE, EAST TOWER, SUITE 205 / POINTE-CLAIRE QC H9R 1A1 | JOHN SMITH | | 205 | 123 | MAPLE | AVENUE | | POINTE-CLAIRE | | EAST TOWER",
                 "JOHN SMITH / 123 MAPLE RD, RTE 8 / SPRINGFIELD PE C0A 1A1 | JOHN SMITH | | | 123 | MAPLE RD RTE 8 | | | SPRINGFIELD",
                 "JOHN SMITH / 4-123 ST, AUGUSTINE DR / ST CATHARINES ON L2T 1A1 | JOHN SMITH | | 4 | 123 | ST AUGUSTINE | DR | | ST CATHARINES",
                 "JOHN SMITH / 123 RUE J,-A,- BOMBARDIER / LONGUEUIL QC J4G 1A1 | JOHN SMITH | | | 123 | J-A BOMBARDIER | RUE | | LONGUEUIL",
@@ -623,13 +625,24 @@ class LineRoleTest {
             c.streetName(),
             c.streetType(),
             c.streetDirection(),
-            c.municipality()
+            c.municipality(),
+            c.floor(),
+            c.building()
         };
-        String[] names = {"addressee", "careOf", "unit", "streetNumber", "streetName", "streetType", "direction", "city"
+        String[] names = {
+            "addressee",
+            "careOf",
+            "unit",
+            "streetNumber",
+            "streetName",
+            "streetType",
+            "direction",
+            "city",
+            "floor",
+            "building"
         };
-        boolean checkCity = f.length > fields.length;
         assertSoftly(softly -> {
-            for (int i = 0; i < (checkCity ? 8 : 7); i++) {
+            for (int i = 0; i < Math.max(7, f.length - 1); i++) {
                 String expected = i + 1 < f.length ? f[i + 1].trim() : "";
                 if (expected.equals("?")) continue;
                 softly.assertThat(fields[i]).as(names[i]).isEqualTo(expected);

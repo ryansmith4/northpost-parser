@@ -3033,11 +3033,12 @@ class AddressParserTest {
 
         /**
          * Each row is a street line that carries its own unit, with the fields it gives when it is the only delivery
-         * line. Adding a separate unit line, before or after, must give exactly the same address. The rows ending in
-         * {@code SUITE 9} give a second unit after the street, which is left out of the street and not kept; they are
-         * here because each takes a different path through the parser, and a unit line must not change what that path
-         * does. A street line that gives its unit as the first number of a hyphen pair ({@code 5-123 MAIN ST}) is not
-         * here: a unit line is kept over that number; see {@code shouldKeepUnitWithUnitWordOverFirstNumberOfPair}.
+         * line. Adding a separate unit line, before or after, must give exactly the same address, and a floor line only
+         * adds the floor. The rows ending in {@code SUITE 9} give a second unit after the street, which is left out of
+         * the street and not kept; they are here because each takes a different path through the parser, and a unit
+         * line must not change what that path does. A street line that gives its unit as the first number of a hyphen
+         * pair ({@code 5-123 MAIN ST}) is not here: a unit line is kept over that number; see
+         * {@code shouldKeepUnitWithUnitWordOverFirstNumberOfPair}.
          */
         @ParameterizedTest(name = "{0}")
         @CsvSource(
@@ -3069,8 +3070,8 @@ class AddressParserTest {
                         .components();
                 var unitLast = parser.parseAddress("JOHN SMITH\n" + streetLine + "\n" + unitLine + CITY_LINE)
                         .components();
-                assertThat(unitFirst).as("%s before %s", unitLine, streetLine).isEqualTo(alone);
-                assertThat(unitLast).as("%s after %s", unitLine, streetLine).isEqualTo(alone);
+                assertSameWithFloorOf(unitLine, unitFirst, alone);
+                assertSameWithFloorOf(unitLine, unitLast, alone);
             }
         }
 
@@ -3448,9 +3449,9 @@ class AddressParserTest {
                     // Two letters, or a unit joined to its word, are not a penthouse number
                     "PH AB 123 MAIN ST           | AB",
                     "PH APT4 123 MAIN ST         | APT4",
-                    // In front of a tower or building word the penthouse word does not stay
-                    "123 MAIN ST PH TOWER B      | B",
-                    "123 MAIN ST PENTHOUSE BLDG 2 | 2",
+                    // In front of a tower or building word the penthouse word does not stay, and a building is no unit
+                    "123 MAIN ST PH TOWER B      | ''",
+                    "123 MAIN ST PENTHOUSE BLDG 2 | ''",
                     "123 MAIN ST PH12            | PH12",
                     // After the street, a unit word in front of another only introduces it
                     "123 MAIN ST UNIT PH 4       | PH4",
@@ -3894,17 +3895,7 @@ class AddressParserTest {
                     "1236-1238 QUEEN PL N / APT 3 BSMT          | 3",
                     "1236-1238 QUEEN PL N / APT204 BUZZER 1234  | 204",
                     "1236-1238 QUEEN PL N / SUITE 200 FLOOR 2   | 200",
-                    // A floor or building with its word is kept over the first number as well
-                    "1236-1238 QUEEN PL N / 2ND FLOOR           | 2",
-                    "1236-1238 QUEEN PL N / FLOOR 2             | 2",
-                    "FLOOR 2 / 1236-1238 QUEEN PL N             | 2",
-                    "BLDG 4 / 1236-1238 QUEEN PL N              | 4",
-                    "1236-1238 QUEEN PL N / TOWER B             | B",
-                    "1236-1238 QUEEN PL N FLOOR 2               | 2",
-                    "FLOOR 2 1236-1238 QUEEN PL N               | 2",
-                    "FLOOR2 1236-1238 QUEEN PL N                | 2",
                     "1236-1238 QUEEN PL N / FLOOR 2 / APT 4     | 4",
-                    "1236-1238 QUEEN PL N FLOOR 2 / TOWER B     | 2",
                     "FLOOR 2 / 1236-1238 QUEEN PL N / APT 4     | 4",
                     "APT 4 / 1236-1238 QUEEN PL N / UNIT 9      | 4",
                     "1236-1238 QUEEN PL N / APT 4 / UNIT 9      | 4",
@@ -4041,7 +4032,8 @@ class AddressParserTest {
                     "1236-1238 KINGSWAY / UNIT 5A UPPER LEVEL | 5A | 1236-1238 | KINGSWAY",
                     "5-123 MAIN / APT 5A KING ST W            | 5A | 5-123     | MAIN",
                     "5-123 MAIN / APT5 KING ST W              | 5  | 5-123     | MAIN",
-                    "5-123 MAIN / FLOOR 2A KING ST W          | 2A | 5-123     | MAIN",
+                    // A floor is not a unit for this: the pair stays unit and street number
+                    "5-123 MAIN / FLOOR 2A KING ST W          | 5  | 123       | MAIN",
                     "5-123 MAIN / FLOOR 2 / APT5 KING ST W    | 5  | 5-123     | MAIN",
                     // Beside a pair that is a numbered street, the other line is a name and goes to care-of
                     "123 - 8 COURT / MAIN ST / UNIT 5         | 5  | 123       | 8",
@@ -4074,8 +4066,18 @@ class AddressParserTest {
                     .components();
             var unitLast = parser.parseAddress("JOHN SMITH\n" + streetLine + "\n" + unitLine + CITY_LINE)
                     .components();
-            assertThat(unitFirst).isEqualTo(alone);
-            assertThat(unitLast).isEqualTo(alone);
+            assertSameWithFloorOf(unitLine, unitFirst, alone);
+            assertSameWithFloorOf(unitLine, unitLast, alone);
+        }
+
+        /** Every field is the same as without the unit line, except the floor, which only {@code FLOOR 2} gives. */
+        private void assertSameWithFloorOf(String unitLine, AddressComponents withLine, AddressComponents alone) {
+            assertThat(withLine)
+                    .as(unitLine)
+                    .usingRecursiveComparison()
+                    .ignoringFields("floor")
+                    .isEqualTo(alone);
+            assertThat(withLine.floor()).as(unitLine).isEqualTo(unitLine.equals("FLOOR 2") ? "2" : "");
         }
 
         @ParameterizedTest(name = "{0}")
@@ -4084,10 +4086,10 @@ class AddressParserTest {
                 value = {
                     "5-123 MAIN ST / APT 7 100 KING ST W          | 7   | 100",
                     "5-123 MAIN ST / APT7 100 KING ST W           | 7   | 100",
-                    "5-123 MAIN ST / FLOOR 2 100 KING ST W        | 2   | 100",
-                    "5-123 MAIN ST / FLOOR2 100 KING ST W         | 2   | 100",
+                    "5-123 MAIN ST / FLOOR 2 100 KING ST W        | 5   | 100",
+                    "5-123 MAIN ST / FLOOR2 100 KING ST W         | 5   | 100",
                     "5-123 MAIN ST / 100 KING ST W SUITE 500      | 500 | 100",
-                    "5-123 MAIN ST / 100 KING ST W FLOOR 2        | 2   | 100",
+                    "5-123 MAIN ST / 100 KING ST W FLOOR 2        | 5   | 100",
                     "5-123 MAIN ST / 100 KING ST W                | 5   | 100",
                     "5-123 MAIN ST / 100 KING ST W / APT 9        | 9   | 100",
                     "5-123 MAIN ST / APT 9 / 100 KING ST W        | 9   | 100",
@@ -4492,7 +4494,8 @@ class AddressParserTest {
                     "FLOOR 2 5-123 MAIN ST APT 4         | 4  | 5-123",
                     "FLOOR2 5-123 MAIN ST APT 4          | 4  | 5-123",
                     "TOWER B 5-123 MAIN ST SUITE 900     | 900 | 5-123",
-                    "BLDG 4 100-102 MAIN ST FLOOR 3      | 3  | 100-102",
+                    // A floor is no unit, so the two numbers are unit and street number
+                    "BLDG 4 100-102 MAIN ST FLOOR 3      | 100 | 102",
                     // With one street number as well: the parser before #91 read the unit into the street name here
                     "BLDG 4 100 MAIN ST UNIT 12          | 12 | 100",
                     "FLOOR 2 123 MAIN ST SUITE 9         | 9  | 123"
@@ -4538,7 +4541,7 @@ class AddressParserTest {
                     "3755 CH DE LA COTE STE CATHERINE APP 4   | MONTRÉAL QC H3T 1A1 | 4 | 3755 | DE LA COTE STE CATHERINE | CH |",
                     "123 GRAND RANG STE CATHERINE APP 2       | SAINT-CUTHBERT QC J0K 2C0 | 2 | 123 | GRAND RANG STE CATHERINE | |",
                     // A building or a floor in front of the street number
-                    "BLDG B 5000 CH DE LA COTE STE CATHERINE  | MONTRÉAL QC H3T 1A1 | B | 5000 | DE LA COTE STE CATHERINE | CH |",
+                    "BLDG B 5000 CH DE LA COTE STE CATHERINE  | MONTRÉAL QC H3T 1A1 |   | 5000 | DE LA COTE STE CATHERINE | CH |",
                     "FLOOR 2 5000 CH DE LA COTE STE CATHERINE | MONTRÉAL QC H3T 1A1 | 2 | 5000 | DE LA COTE STE CATHERINE | CH |"
                 })
         @DisplayName("STE before a name is Sainte after a street-type word that is part of a French street name")
@@ -4638,12 +4641,20 @@ class AddressParserTest {
         }
 
         @Test
-        @DisplayName("Known limit: a name line that starts with a building word and a number gives a unit")
-        void shouldStillReadUnitFromNameThatStartsWithBuildingWord() {
-            // Before #91 the parser returned unit 5 at 123. The name line gives "unit" 7 as any such line does beside
-            // a clear street line, and a unit with a unit word is kept over the first number of a pair. Worse than
-            // before #91; #99.
+        @DisplayName("A company named like a building is a name, not a building")
+        void shouldReadCompanyNamedLikeBuildingAsName() {
             var c = parser.parseAddress("JOHN SMITH\nBUILDING 7 MANAGEMENT INC\n5-123 MAIN ST" + CITY_LINE)
+                    .components();
+            assertThat(c.careOf()).isEqualTo("BUILDING 7 MANAGEMENT INC");
+            assertThat(c.building()).isEmpty();
+            assertThat(c.unitNumber()).isEqualTo("5");
+            assertThat(c.streetNumber()).isEqualTo("123");
+        }
+
+        @Test
+        @DisplayName("Known limit: below the first line, a name that starts with a unit gives a unit")
+        void shouldStillReadUnitInCompanyNameBelowAddressee() {
+            var c = parser.parseAddress("JOHN SMITH\nSUITE 7 MANAGEMENT INC\n5-123 MAIN ST" + CITY_LINE)
                     .components();
             assertThat(c.unitNumber()).isEqualTo("7");
             assertThat(c.streetNumber()).isEqualTo("5-123");
@@ -5008,17 +5019,6 @@ class AddressParserTest {
         }
 
         @Test
-        @DisplayName("Known limit: a floor written in words is kept as care-of, not as a unit")
-        void shouldKeepFloorInWordsAsCareOf() {
-            var c = parser.parseAddress("JOHN SMITH\n123 MAIN ST\nSECOND FLOOR" + CITY_LINE)
-                    .components();
-            assertThat(c.unitNumber()).isEmpty();
-            assertThat(c.careOf()).isEqualTo("SECOND FLOOR");
-            assertThat(c.streetNumber()).isEqualTo("123");
-            assertThat(c.streetName()).isEqualTo("MAIN");
-        }
-
-        @Test
         @DisplayName("On a single line with commas, a name before the street is the addressee")
         void shouldReadNameFirstOnSingleLine() {
             for (String region : List.of("TORONTO ON M5V 2Y7", "TORONTO ON")) {
@@ -5090,13 +5090,6 @@ class AddressParserTest {
         @DisplayName("A unit word followed by a value it can have, a unit word or punctuation stays out of the name")
         void shouldLeaveUnitWordOutOfStreetNameBeforeValueOrUnitWord(String line, String name, String type) {
             assertStreetFields(line, "TORONTO ON M5V 2Y7", null, null, name, type, null);
-        }
-
-        @Test
-        @DisplayName("A word between the unit word and the street number is the unit, and the unit word is not part "
-                + "of the street name")
-        void shouldLeaveUnitWordOutOfStreetNameWhenWordUnitAndStreetNumberFollow() {
-            assertStreetFields("BLDG EAST 123 MAIN ST", "TORONTO ON M5V 2Y7", "EAST", "123", "MAIN", "ST", null);
         }
 
         @ParameterizedTest(name = "{0}")
@@ -5214,11 +5207,11 @@ class AddressParserTest {
                     "123 MAIN ST 2ND FLOOR W            | TORONTO ON M5V 2Y7  | W  | 123 | MAIN ST 2ND | |",
                     // A street that does not end with its type and whose last word is a unit word loses that word
                     // when a value follows it: a direction letter or a number
-                    "123 CLOCK TOWER N                  | TORONTO ON M5V 2Y7  | N  | 123 | CLOCK | |",
-                    "123 CLOCK TOWER 2                  | TORONTO ON M5V 2Y7  | 2  | 123 | CLOCK | |",
+                    "123 CLOCK TOWER N                  | TORONTO ON M5V 2Y7  |    | 123 | CLOCK | |",
+                    "123 CLOCK TOWER 2                  | TORONTO ON M5V 2Y7  |    | 123 | CLOCK | |",
                     "123 RUE DU VIEUX BUREAU O          | MONTRÉAL QC H3B 1A1 | O  | 123 | DU VIEUX | RUE |",
                     // The same when an English street named by a unit word is written type first
-                    "123 ST TOWER N                     | TORONTO ON M5V 2Y7  | N  | 123 | ST | |",
+                    "123 ST TOWER N                     | TORONTO ON M5V 2Y7  |    | 123 | ST | |",
                     // TOWER, OFFICE, PORTE, BUREAU or BUILDING with no value, in front of a unit, joins a street
                     // name that does not end with its type, a direction, a number, a comma or a hyphen
                     "123 RUE SAINT-DENIS PORTE APP 4    | MONTRÉAL QC H3B 1A1 | 4  | 123 | SAINT-DENIS PORTE | RUE |",
@@ -5348,7 +5341,7 @@ class AddressParserTest {
                     // The unit's value is a letter that is also a direction
                     "123 MAIN ST APT E              | TORONTO ON M5V 2Y7  | E    | 123   | MAIN           | ST     |",
                     "123 KING ST E APT W            | TORONTO ON M5V 2Y7  | W    | 123   | KING           | ST     | E",
-                    "123 MAIN ST BLDG E             | TORONTO ON M5V 2Y7  | E    | 123   | MAIN           | ST     |",
+                    "123 MAIN ST BLDG E             | TORONTO ON M5V 2Y7  |      | 123   | MAIN           | ST     |",
                     // A floor written as an ordinal
                     "123 QUEEN ST W 2ND FLOOR       | TORONTO ON M5V 2Y7  | 2    | 123   | QUEEN          | ST     | W",
                     "100 RUE KING O 2E ÉTAGE        | MONTRÉAL QC H3B 1A1 | 2    | 100   | KING           | RUE    | O",
@@ -5563,7 +5556,7 @@ class AddressParserTest {
                     // front of a tower
                     "123 MAIN ST PENTHOUSE SUITE 4 BUZZER 12 | TORONTO ON M5V 2Y7  | PH4 BUZZER 12 | 123 | MAIN | ST |",
                     "123 MAIN ST UNIT PH 4 BUZZER 12         | TORONTO ON M5V 2Y7  | PH4 BUZZER 12 | 123 | MAIN | ST |",
-                    "123 MAIN ST PH TOWER B BUZZER 12        | TORONTO ON M5V 2Y7  | B BUZZER 12   | 123 | MAIN | ST |",
+                    "123 MAIN ST PH TOWER B BUZZER 12        | TORONTO ON M5V 2Y7  |               | 123 | MAIN | ST |",
                     // A unit on a line of its own is kept over a tower on the street line, and the text goes
                     // with the tower
                     "APT 7 / 123 MAIN ST TOWER 2 BUZZER 12   | TORONTO ON M5V 2Y7  | 7             | 123 | MAIN | ST |",
@@ -6261,7 +6254,7 @@ class AddressParserTest {
         @Test
         @DisplayName("Known limit: a unit written after its number is not read as the unit")
         void shouldNotReadUnitWrittenAfterItsNumber() {
-            for (String unit : List.of("1605 APT", "4 IEME ETAGE")) {
+            for (String unit : List.of("1605 APT")) {
                 var c = parser.parseAddress("88 QUEEN\n" + unit + "\nTORONTO ON M5V 2Y7")
                         .components();
                 assertThat(c.streetNumber()).as(unit).isEqualTo("88");
@@ -7086,15 +7079,13 @@ class AddressParserTest {
         }
 
         @Test
-        @DisplayName("Known limit: a direction or BASEMENT between commas after the street joins the city (#144)")
+        @DisplayName("Known limit: a direction between commas after the street joins the city (#144)")
         void shouldJoinDirectionAfterCommaToCity() {
             for (String street : List.of("10123 99ST", "10123 99 ST")) {
-                for (String word : List.of("NW", "BASEMENT")) {
-                    String address = street + ", " + word + ", EDMONTON AB T5J 0H1";
-                    var c = parser.parseAddress(address).components();
-                    assertStreet(address, c, "10123", "99", "ST", "");
-                    assertThat(c.municipality()).isEqualTo(word + " EDMONTON");
-                }
+                String address = street + ", NW, EDMONTON AB T5J 0H1";
+                var c = parser.parseAddress(address).components();
+                assertStreet(address, c, "10123", "99", "ST", "");
+                assertThat(c.municipality()).isEqualTo("NW EDMONTON");
             }
         }
 
@@ -7211,7 +7202,7 @@ class AddressParserTest {
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"FIRST CANADIAN PLACE", "TOWN CENTRE", "MAPLE COURT", "NORTHERN TOWER", "HARBOUR MALL"})
+        @ValueSource(strings = {"FIRST CANADIAN PLACE", "TOWN CENTRE", "MAPLE COURT", "NORTHERN PLAZA", "HARBOUR MALL"})
         @DisplayName("A building's name is not the city, whether the city is written or not")
         void shouldNotReadBuildingAsCity(String building) {
             for (String address : List.of(
@@ -7490,12 +7481,13 @@ class AddressParserTest {
                 value = {
                     "2ND FLOOR 100 KING ST W           | 2 | 100       | KING  | ST | W",
                     "2ND FLOOR, 100 KING ST W          | 2 | 100       | KING  | ST | W",
-                    "2ND FLOOR 5-100 KING ST W         | 2 | 5-100     | KING  | ST | W",
-                    "2ND FLOOR 1236-1238 QUEEN PL N    | 2 | 1236-1238 | QUEEN | PL | N",
+                    // Two numbers with a hyphen stay unit and street number, and that unit is more exact than a floor
+                    "2ND FLOOR 5-100 KING ST W         | 5 | 100       | KING  | ST | W",
+                    "2ND FLOOR 1236-1238 QUEEN PL N    | 1236 | 1238   | QUEEN | PL | N",
                     // A unit is more exact than a floor
                     "2ND FLOOR, UNIT 1, 100 KING ST W  | 1 | 100       | KING  | ST | W"
                 })
-        @DisplayName("A floor in front of the street on its line is the unit")
+        @DisplayName("A floor in front of the street on its line is the unit when there is no other")
         void shouldReadFloorInFrontOfStreet(
                 String line, String unit, String number, String name, String type, String direction) {
             for (String above : List.of("", "JOHN SMITH\n")) {
@@ -7576,7 +7568,7 @@ class AddressParserTest {
     }
 
     @Nested
-    @DisplayName("LOCAL, PIÈCE, SALLE, CHAMBRE, TOUR and ÉDIFICE are unit words when a unit follows (#128)")
+    @DisplayName("LOCAL, PIÈCE, SALLE and CHAMBRE are unit words when a unit follows (#128)")
     class FrenchUnitWordTests {
 
         @ParameterizedTest(name = "{0}")
@@ -7590,8 +7582,6 @@ class AddressParserTest {
                     "JEAN ROY / 123 RUE PRINCIPALE / PIECE B / MONTRÉAL QC H2X 1Y4 | JEAN ROY | | B | 123 | PRINCIPALE | RUE | | MONTRÉAL",
                     "123 MAIN ST W / SALLE 12 / TORONTO ON M5V 2Y7 | | | 12 | 123 | MAIN | ST | W | TORONTO",
                     "123 RUE PRINCIPALE / CHAMBRE 5 / MONTRÉAL QC H2X 1Y4 | | | 5 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
-                    "123 RUE PRINCIPALE / TOUR A / MONTRÉAL QC H2X 1Y4 | | | A | 123 | PRINCIPALE | RUE | | MONTRÉAL",
-                    "123 RUE PRINCIPALE / ÉDIFICE 2 / MONTRÉAL QC H2X 1Y4 | | | 2 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
                     "123 RUE PRINCIPALE / LOCAL 12 C.P. 100 / MONTRÉAL QC H2X 1Y4 | | | 12 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
                     "123 MAPLE / LOCAL B 12 AILE NORD / MONTRÉAL QC H2X 1Y4 | | | B | 123 | MAPLE | | | MONTRÉAL",
                     "JEAN ROY / LOCAL 12 P.O. BOX 100 STN A / MONTRÉAL QC H2X 1Y4 | JEAN ROY | | 12 | | | | | MONTRÉAL",
@@ -7613,52 +7603,22 @@ class AddressParserTest {
                     // On one line
                     "123 RUE PRINCIPALE, LOCAL 12, MONTRÉAL QC H2X 1Y4 | | | 12 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
                     "LOCAL 12, 123 RUE PRINCIPALE, MONTRÉAL QC H2X 1Y4 | | | 12 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
-                    "123 RUE PRINCIPALE, TOUR EST, MONTRÉAL QC H2X 1Y4 | | | EST | 123 | PRINCIPALE | RUE | | MONTRÉAL",
                     // In one word
                     "123 RUE PRINCIPALE / LOCAL12 / MONTRÉAL QC H2X 1Y4 | | | 12 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
                     "123 RUE PRINCIPALE LOCAL12B / MONTRÉAL QC H2X 1Y4 | | | 12B | 123 | PRINCIPALE | RUE | | MONTRÉAL",
                     "LOCAL12 GRILL / 123 MAIN ST / TORONTO ON M5V 2Y7 | LOCAL12 GRILL | | | 123 | MAIN | ST | | TORONTO",
-                    // A tower named by its side
-                    "123 RUE PRINCIPALE / TOUR EST / MONTRÉAL QC H2X 1Y4 | | | EST | 123 | PRINCIPALE | RUE | | MONTRÉAL",
-                    "123 RUE PRINCIPALE E, TOUR OUEST / MONTRÉAL QC H2X 1Y4 | | | OUEST | 123 | PRINCIPALE | RUE | E | MONTRÉAL",
-                    "123 RUE PRINCIPALE / TOUR SUD C.P. 100 / MONTRÉAL QC H2X 1Y4 | | | SUD | 123 | PRINCIPALE | RUE | | MONTRÉAL",
-                    // TOUR and ÉDIFICE give the unit only when nothing else does
-                    "123 RUE PRINCIPALE / TOUR A / APP 4 / MONTRÉAL QC H2X 1Y4 | | | 4 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
-                    "123 RUE PRINCIPALE / APP 4 / TOUR A / MONTRÉAL QC H2X 1Y4 | | | 4 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
-                    "123 RUE PRINCIPALE / TOUR A / 2E ÉTAGE / MONTRÉAL QC H2X 1Y4 | | | 2 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
-                    "123 RUE PRINCIPALE / 2E ÉTAGE / TOUR A / MONTRÉAL QC H2X 1Y4 | | | 2 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
-                    "123 RUE PRINCIPALE, TOUR A, 2E ÉTAGE / MONTRÉAL QC H2X 1Y4 | | | 2 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
-                    "2E ÉTAGE 123 RUE PRINCIPALE TOUR EST / MONTRÉAL QC H2X 1Y4 | | | 2 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
-                    "ÉDIFICE 2 / 4-123 RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | | | 4 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
-                    "4-123 RUE PRINCIPALE / TOUR A / MONTRÉAL QC H2X 1Y4 | | | 4 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
-                    "123 RUE PRINCIPALE / LOCAL 12 / TOUR A / MONTRÉAL QC H2X 1Y4 | | | 12 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
                     // With a pair
                     "LOCAL 5-123 RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | | | 5 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
                     "LOCAL 5-123 MAPLE / MONTRÉAL QC H2X 1Y4 | | | 5 | 123 | MAPLE | | | MONTRÉAL",
                     "PIÈCE 5 - 123, RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | | | 5 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
-                    "TOUR 2-100 RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | | | 2 | 100 | PRINCIPALE | RUE | | MONTRÉAL",
                     "123-125 RUE PRINCIPALE / LOCAL 12 / MONTRÉAL QC H2X 1Y4 | | | 12 | 123-125 | PRINCIPALE | RUE | | MONTRÉAL",
-                    // A building's name is a name
-                    "123 RUE PRINCIPALE / TOUR DES PINS / MONTRÉAL QC H2X 1Y4 | TOUR DES PINS | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
-                    "ÉDIFICE LAFONTAINE / 123 RUE PRINCIPALE / APP 4 / MONTRÉAL QC H2X 1Y4 | ÉDIFICE LAFONTAINE | | 4 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
-                    "JEAN ROY / 123 RUE PRINCIPALE / TOUR PETITE COUR / MONTRÉAL QC H2X 1Y4 | JEAN ROY | TOUR PETITE COUR | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
-                    "123 RUE PRINCIPALE, TOUR DES PINS, MONTRÉAL QC H2X 1Y4 | TOUR DES PINS | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
-                    "123 RUE PRINCIPALE, BUREAU 4, ÉDIFICE LAFONTAINE, MONTRÉAL QC H2X 1Y4 | ÉDIFICE LAFONTAINE | | 4 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
-                    "JEAN ROY / ÉDIFICE DU LAC / MONTRÉAL QC H2X 1Y4 | JEAN ROY | ÉDIFICE DU LAC | | | | | | MONTRÉAL",
-                    "123 RUE PRINCIPALE, TOUR PETITE COUR, MONTRÉAL QC H2X 1Y4 | TOUR PETITE COUR | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
-                    "123 RUE PRINCIPALE, ÉDIFICE GL, MONTRÉAL QC H2X 1Y4 | ÉDIFICE GL | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
-                    // A building's name and the street on one line
-                    "JEAN ROY / TOUR MAPLE, 123 PINE AVENUE WEST / SUITE 200 / MONTRÉAL QC H2X 1Y4 | JEAN ROY | TOUR MAPLE | 200 | 123 | PINE | AVENUE | WEST | MONTRÉAL",
-                    "JEAN ROY / TOUR MAPLE, 123, AVENUE DES PINS OUEST / MONTRÉAL QC H2X 1Y4 | JEAN ROY | TOUR MAPLE | | 123 | DES PINS | AVENUE | OUEST | MONTRÉAL",
-                    "ÉDIFICE DU LAC 123 AVENUE DES PINS OUEST BUREAU 200 / MONTRÉAL QC H2X 1Y4 | ÉDIFICE DU LAC | | 200 | 123 | DES PINS | AVENUE | OUEST | MONTRÉAL",
+                    // A building's name with a number in it is kept as a name
                     "TOUR DES PINS 2 / 123 RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | TOUR DES PINS 2 | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
                     "TOUR MAPLE 2 AILE NORD / 123 RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | TOUR MAPLE 2 AILE NORD | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
-                    "JEAN ROY / ÉDIFICE PLACE MAPLE / MONTRÉAL QC H2X 1Y4 | JEAN ROY | ÉDIFICE PLACE MAPLE | | | | | | MONTRÉAL",
                     // Part of a street's name
                     "123 CH DE LA TOUR / MONTRÉAL QC H2X 1Y4 | | | | 123 | DE LA TOUR | CH | | MONTRÉAL",
                     "123 CH DU LAC-LA SALLE N / MONTRÉAL QC H2X 1Y4 | | | | 123 | DU LAC-LA SALLE | CH | N | MONTRÉAL",
                     "123 AV 100E LOCAL 12 / MONTRÉAL QC H2X 1Y4 | | | 12 | 123 | 100E | AV | | MONTRÉAL",
-                    "123 AV 100E TOUR EST / MONTRÉAL QC H2X 1Y4 | | | EST | 123 | 100E | AV | | MONTRÉAL",
                     "123 CH DE LA TOUR N / MONTRÉAL QC H2X 1Y4 | | | | 123 | DE LA TOUR | CH | N | MONTRÉAL",
                     "123 RUE DE LA SALLE LOCAL 12 / MONTRÉAL QC H2X 1Y4 | | | 12 | 123 | DE LA SALLE | RUE | | MONTRÉAL",
                     "123 RUE DU GRAND TOUR E / MONTRÉAL QC H2X 1Y4 | | | | 123 | DU GRAND TOUR | RUE | E | MONTRÉAL",
@@ -7710,6 +7670,7 @@ class AddressParserTest {
                     "123 RUE PRINCIPALE / 2ÉTAGE / MONTRÉAL QC H2X 1Y4 | | | 2 | 123 | PRINCIPALE | RUE | | MONTRÉAL",
                     "123 MAIN ST / 2NDFLOOR / TORONTO ON M5V 2Y7 | | | 2 | 123 | MAIN | ST | | TORONTO",
                     "123 MAIN ST / SUITE 200, 2FLR / TORONTO ON M5V 2Y7 | | | 200 | 123 | MAIN | ST | | TORONTO",
+                    "2FLR-123 MAIN ST / TORONTO ON M5V 2Y7 | | | 2 | 123 | MAIN | ST | | TORONTO",
                     "2NDFLR-123 MAIN ST / TORONTO ON M5V 2Y7 | | | 2 | 123 | MAIN | ST | | TORONTO",
                     "APT 8FLR 123 MAIN ST / REGINA SK S4P 3Y2 | | | 8FLR | 123 | MAIN | ST | | REGINA",
                     "123 MAIN ST, UNIT 10 - 2NDFLOOR, TORONTO ON M5V 2Y7 | | | 10-2NDFLOOR | 123 | MAIN | ST | | TORONTO",
@@ -7766,17 +7727,11 @@ class AddressParserTest {
                     "123 MAIN ST / LOCAL 41 GRILL / TORONTO ON M5V 2Y7 | | | 41 | 123 | MAIN | ST | | TORONTO",
                     // A union with no such word in its name
                     "ACME BUILDERS / LOCAL 12 / 123 MAIN ST / TORONTO ON M5V 2Y7 | ACME BUILDERS | | 12 | 123 | MAIN | ST | | TORONTO",
-                    // A street that ends with one of the words, before a number with no unit word
-                    "123 TOURNAMENT TOUR 4 / TORONTO ON M5V 2Y7 | | | 4 | 123 | TOURNAMENT | | | TORONTO",
-                    "123 TOURNAMENT TOUR N / TORONTO ON M5V 2Y7 | | | N | 123 | TOURNAMENT | | | TORONTO",
-                    // A floor in one word, with no ordinal, before a hyphen
-                    "2FLR-123 MAIN ST / TORONTO ON M5V 2Y7 | | | | 2 | FLR-123 MAIN | ST | | TORONTO",
+                    // A floor in one word that could be a number and a letter code
                     "123 MAIN ST / 5FL / TORONTO ON M5V 2Y7 | | | | 5FL | MAIN | ST | | TORONTO",
                     "UNIT B-301 MAIN ST / TORONTO ON M5V 2Y7 | | | | | B-301 MAIN | ST | | TORONTO",
                     // A unit with a letter before a hyphen, with no unit word
                     "4B-301 MAIN ST / TORONTO ON M5V 2Y7 | | | | 4B | 301 MAIN | ST | | TORONTO",
-                    // The suite after the tower, with a box after it
-                    "123 RUE PRINCIPALE / TOUR EST, BUREAU 200 C.P. 100 / MONTRÉAL QC H2X 1Y4 | | | EST | 123 | PRINCIPALE | RUE | | MONTRÉAL"
                 })
         @DisplayName("Known limit: names, streets and floors in one word that are not read as written")
         void shouldReadUnitFromNameWithFrenchUnitWord(

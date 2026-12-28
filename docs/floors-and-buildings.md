@@ -1,0 +1,97 @@
+# Floors and buildings
+
+How the parser reads a floor and a building, which have fields of their own (`floor`, `building`). `CLAUDE.md` holds a short summary and points here. Units and pairs of numbers are in [units-and-hyphen-pairs.md](units-and-hyphen-pairs.md).
+
+It describes what the parser does now. What changed between releases is in the release notes.
+
+## The rules in short
+
+These are the repository owner's rulings.
+
+1. A building is never the unit, in English or French. `building` keeps the words as written: `TOWER B`, `SOUTH TOWER`, `TOUR DES PINS`.
+2. `floor` keeps the number or the word, without `FLOOR` or `LEVEL`: `12TH FLOOR` gives 12, `SECOND FLOOR` gives 2, `MAIN FLOOR` gives MAIN.
+3. When the address gives no other unit, the floor is the unit as well. With `SUITE 5, 12TH FLOOR` the unit is 5 and the floor 12.
+4. Neither changes how two numbers with a hyphen are read. `5-123 MAIN ST` is unit 5 at 123, with or without `12TH FLOOR` or `TOWER B`.
+5. A floor is never guessed from the unit: `SUITE 1200` gives no floor.
+6. `DEPT 5` is neither a unit nor a building. It is a name.
+
+## How it works (`takeFloorsAndBuildings`)
+
+Before any line gets its role, the floors and buildings are taken off the lines and kept. The rest of the address is then read as if they had not been written, by the same rules as any other address. So a floor or building cannot become the street, a name or part of the city.
+
+They are looked for in each line and in each part between commas, in every place but the city line's city. A floor or building may be:
+
+- the whole line or part: `12TH FLOOR`, `TOWER B, 12TH FLOOR`, `(TOWER B)`;
+- beside a unit: `SUITE 5 12TH FLOOR`, `RM 204 SCIENCE BLDG`, `BUILDING 2 - UNIT 5`;
+- in front of a street number or a box: `12TH FLOOR 123 MAIN ST`, `BUILDING 7 PO BOX 100`, `MAPLE TOWER PO BOX 100`;
+- after the street: `123 MAIN ST 12TH FLOOR`, `123 MAIN ST SOUTH TOWER`.
+
+Of two floors the first is kept. Two different buildings are both kept, with a comma between them: `BUILDING 7, TOWER B`.
+
+A number that is left alone when they are taken off is the unit when another part gives the street with its number: `2ND FLOOR, 111` and `111 2ND FLOOR` beside `123 MAIN ST` give unit 111, and `407A - TOWER 1` gives unit 407A. When no part does, it is the street number: `123` / `2ND FLOOR` / `MAIN ST`.
+
+## Floors
+
+### In digits
+
+`12TH FLOOR`, `FLOOR 12`, `FLR 2`, `2E ÉTAGE`, `ÉTAGE 2`, and in one word `2NDFLOOR`, `2FLR`, `2ETAGE`. The ending of an ordinal may stand apart from its number straight before a floor word: `12 TH FLOOR`, `2 IEME ETAGE`. A street is not touched: `10123 4 TH AVE`.
+
+### In words (`floorInWords`)
+
+These count only as a whole line or a whole part between commas, because the same words start names (`FIRST FLOOR CAFE`):
+
+- `FIRST` to `TWENTIETH` and `PREMIER` to `VINGTIÈME` with a floor word or `LEVEL` give the number;
+- `MAIN`, `GROUND`, `LOWER`, `UPPER` and `TOP` with `FLOOR` or `LEVEL`, and `CONCOURSE LEVEL` and `LOBBY LEVEL`, give the word;
+- `LEVEL 2` and `NIVEAU 2` give the number;
+- `BASEMENT`, `BSMT`, `MEZZANINE`, `REZ-DE-CHAUSSÉE`, `RDC` and `SOUS-SOL` stand alone.
+
+`UPPER`, `LOWER`, `MAIN` and `REAR` alone are left out (issue #98), and so is `HIGH LEVEL`, which is a name. In `APT BSMT` the word is the unit and there is no floor.
+
+## Buildings
+
+The words are `TOWER`, `TWR`, `BUILDING`, `BLDG`, `TOUR` and `ÉDIFICE`. `IMMEUBLE` is left out. A building is:
+
+- **a word and a value:** `TOWER B`, `BLDG 4B`, `BUILDING K-12`, `ÉDIFICE 2`;
+- **a word and a side,** before or after it, in English or French, in full or as a letter: `SOUTH TOWER`, `TOWER N`, `TOUR EST`;
+- **a line or part that ends in an English building word:** `LARKSPUR TOWER`, `SMITH & JONES TOWER`, `1900 LARKSPUR TOWER` when another line is the street;
+- **a line or part that starts with `TOUR` or `ÉDIFICE`:** `TOUR DES PINS`, `ÉDIFICE LAFONTAINE`. Outside Quebec `TOUR` needs a French linking word after it, since `TOUR OPERATORS GUILD` is a name. A street number may follow: `TOUR MAPLE 123 AVENUE DES PINS`;
+- **a name, a building word and a value:** `LARKSPUR CENTRE TOWER B`, kept whole.
+
+A building's name with no such word, such as `FIRST CANADIAN PLACE` or `MAPLE COURT`, is a name and goes to the addressee or care-of. So is a line with a company's ending (`LARKSPUR TOWER INC`, `BUILDING 7 MANAGEMENT INC`) and a person with a title or `C/O` (`MR JOHN TOWER`).
+
+Streets named with these words keep them: `TOWER RD`, `SOUTH TOWER RD`, `CH DE LA TOUR`.
+
+### A building and numbers with a hyphen
+
+- `BUILDING 7-201`, with three digits or more after the hyphen, is unit 201 in BUILDING 7. `BUILDING 3-12` and `BUILDING K-12` stay whole.
+- `BUILDING 5-123 MAIN ST` is BUILDING 5 at number 123.
+- `TOUR 2-100 RUE PRINCIPALE` is TOUR 2 at number 100.
+
+### A side after the street
+
+`123 MAIN ST SOUTH TOWER` gives building SOUTH TOWER and a street with no direction. When the building has a value of its own, the side stays the street's: `123 MAIN ST WEST TOWER B` is TOWER B on MAIN ST West. So does a letter: `123 MAIN ST W TOWER 2`.
+
+## Where a floor or building still counts for the rest
+
+- **A pair that goes down before a street type.** `123 - 8 LANE` with `12TH FLOOR` is number 123 on 8 LANE: a floor or a building shows that the address names its unit or building with a word, so 123 is not one. It never makes a pair a range. The rule for pairs is in [units-and-hyphen-pairs.md](units-and-hyphen-pairs.md#3-a-unit-word-anywhere-in-the-address).
+- **A company's sign.** `2ND FLOOR 123 KING & QUEEN` beside a box is a street, as it is after a suite.
+
+## How often
+
+Of 1,891,805 real addresses, each part on its own line, 17,801 give a floor and 6,004 a building. The floor is the only unit in 16,695 of the 17,801. 1,278 floors are in words, and 3,807 buildings are known by a name or a side.
+
+A script that looks for the words in the address text found a floor in digits in 15,863 addresses, and the parser gives that floor in 15,622. It found a building with a number or letter in 1,937, and the parser gives it in 1,865.
+
+## Known limits
+
+Each of these is what the parser does today, and a test in `FloorAndBuildingTest` whose display name starts with "Known limit" reads each example. When a limit is fixed or a new one is found, change this list and its test together.
+
+- **A floor in words that is not a line or a part of its own is not read.** `123 MAIN ST SECOND FLOOR` leaves the words in the street's name, `SUITE 5 MAIN FLOOR` gives unit 5 and no floor, and `MAIN FLOOR - 123 MAIN ST` goes to the addressee whole. In the real addresses 31 write such a floor straight after the street, 18 after a unit and 12 before the street number.
+- **A floor with other words after it.** After the street the words stay in its name (`123 MAIN ST 2ND FLOOR REAR`), and after a unit the floor is lost (`APT 5 3RD FLOOR REAR`).
+- **A floor after a name and a hyphen** stays with the name: `LARKSPUR HOTEL - 7TH FLOOR`.
+- **Two floors** joined by a word are a name: `10TH AND 11TH FLOORS`.
+- **A building's name and a unit with no comma between them** are a name, and the address gets neither (issue #157): `LARKSPUR TOWER SUITE 900`. With a comma both are read.
+- **A person or a firm whose name ends in a building word** is a building: `JOHN TOWER`.
+- **A street with no type that ends in a building word loses it when a value follows:** `123 CLOCK TOWER 2` gives TOWER 2 on CLOCK, and `123 TOURNAMENT TOUR 4` gives TOUR 4 on TOURNAMENT.
+- **A French building's name with a number in it** is a name: `TOUR DES PINS 2`.
+- **With no street, a unit and a box on one line are read as a street,** with a building or without one: `TOWER B` above `SUITE 200 PO BOX 100` gives number 200 on PO BOX 100. With a street in the address the unit is read and the box is lost.
