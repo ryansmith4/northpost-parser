@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -142,6 +143,9 @@ class FloorAndBuildingTest {
                 "BLDG E",
                 "BUILDING K-12",
                 "BUILDING 3-12",
+                "TOWER ONE",
+                "TOWER II",
+                "LARKSPUR CENTRE TOWER ONE",
                 "SOUTH TOWER",
                 "TOWER SOUTH",
                 "N TOWER",
@@ -378,6 +382,111 @@ class FloorAndBuildingTest {
     @DisplayName("Known limit: floors and buildings that are not read as written")
     void knownLimitFloorsAndBuildings(String address, String fields) {
         assertFields(address, fields);
+    }
+
+    @ParameterizedTest(name = "{0} is printed as {1}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "5-123 MAIN ST / TOWER B, 12TH FLOOR   | TOWER B, FLOOR 12 / 5-123 MAIN ST",
+                "123 MAIN ST / MAIN FLOOR              | MAIN FLOOR / 123 MAIN ST",
+                "123 MAIN ST / 12TH FLOOR              | FLOOR 12 / 123 MAIN ST",
+                "123 MAIN ST SOUTH TOWER               | SOUTH TOWER / 123 MAIN ST",
+                "123 MAIN ST / BASEMENT                | BASEMENT / 123 MAIN ST",
+                "123 MAIN ST / LOBBY LEVEL             | LOBBY LEVEL / 123 MAIN ST",
+                "123 MAIN ST / SECOND FLOOR            | FLOOR 2 / 123 MAIN ST",
+                "123 MAIN ST / 2E ÉTAGE                | FLOOR 2 / 123 MAIN ST",
+                "JOHN SMITH / C/O JANE ROY / TOWER B / 123 MAIN ST | JOHN SMITH / C/O JANE ROY / TOWER B / 123 MAIN ST",
+                "BUILDING 7 / PO BOX 100               | BUILDING 7 / PO BOX 100",
+                "18TH FLOOR PO BOX 100                 | FLOOR 18 / PO BOX 100",
+                "123 MAIN ST / BUILDING 7-201          | BUILDING 7 / 201-123 MAIN ST",
+                "123 MAIN ST / 1900 LARKSPUR TOWER     | 1900 LARKSPUR TOWER / 123 MAIN ST",
+                "123 MAIN ST SUITE 5                   | 5-123 MAIN ST"
+            })
+    @DisplayName("The printed address has the building and the floor on a line above the street or the box")
+    void shouldPrintBuildingAndFloorAboveStreet(String address, String printed) {
+        assertThat(parse(address).getFormattedAddress())
+                .isEqualTo((printed + " / TORONTO ON  M5V 2Y7").replaceAll(" */ (?=\\S)", "\n"));
+    }
+
+    @Test
+    @DisplayName("The street line leaves out a unit that is only the floor, and the building")
+    void shouldLeaveFloorOutOfStreetLine() {
+        var floorOnly = parse("123 MAIN ST / TOWER B, 12TH FLOOR");
+        assertThat(floorOnly.unitNumber()).isEqualTo("12");
+        assertThat(floorOnly.getFormattedStreetAddress()).contains("123 MAIN ST");
+        assertThat(floorOnly.getFormattedBuildingAndFloor()).contains("TOWER B, FLOOR 12");
+
+        var unit = parse("123 MAIN ST SUITE 5");
+        assertThat(unit.getFormattedStreetAddress()).contains("5-123 MAIN ST");
+        assertThat(unit.getFormattedBuildingAndFloor()).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(
+            strings = {
+                "12TH FLOOR",
+                "SECOND FLOOR",
+                "2E ÉTAGE",
+                "PREMIER ÉTAGE",
+                "LEVEL 2",
+                "LEVEL B",
+                "LEVEL P2",
+                "NIVEAU 2",
+                "MAIN FLOOR",
+                "GROUND FLOOR",
+                "LOWER LEVEL",
+                "UPPER LEVEL",
+                "TOP FLOOR",
+                "CONCOURSE LEVEL",
+                "LOBBY LEVEL",
+                "BASEMENT",
+                "BSMT",
+                "BSMNT",
+                "MEZZANINE",
+                "MEZZ",
+                "RDC",
+                "SOUS-SOL",
+                "SOUS SOL",
+                "REZ-DE-CHAUSSÉE",
+                "REZ-DE-CHAUSSEE",
+                "REZ DE CHAUSSÉE",
+                "REZ DE CHAUSSEE",
+                "TOWER B",
+                "BUILDING K-12",
+                "BLDG E",
+                "SOUTH TOWER",
+                "TOWER SOUTH",
+                "TOWER N",
+                "LARKSPUR TOWER",
+                "LARKSPUR CENTRE TOWER B",
+                "SMITH & JONES TOWER",
+                "BUILDING 7, TOWER B",
+                "TOUR A",
+                "TOUR NORD",
+                "TOUR DES PINS",
+                "ÉDIFICE 2",
+                "ÉDIFICE LAFONTAINE",
+                "TOWER B, 12TH FLOOR",
+                "LARKSPUR TOWER, MAIN FLOOR",
+                "TOUR DES PINS, MEZZANINE"
+            })
+    @DisplayName("The printed address, read again, gives the same fields")
+    void shouldReadPrintedAddressAgain(String place) {
+        for (String address : List.of(
+                "123 MAIN ST / " + place,
+                "JOHN SMITH / 123 MAIN ST / " + place,
+                "JOHN SMITH / C/O JANE ROY / 5-123 MAIN ST / " + place,
+                "JOHN SMITH / 123 MAIN ST SUITE 900 / " + place,
+                "JOHN SMITH / 10123 99 ST NW / " + place,
+                "JOHN SMITH / MAIN ST / " + place)) {
+            var parsed = parse(address);
+            assertThat(parsed.floor() + parsed.building()).as(address).isNotEmpty();
+            String printed = parsed.getFormattedAddress();
+            assertThat(parser.parseAddress(printed).components())
+                    .as("%s, printed as %s", address, printed)
+                    .isEqualTo(parsed);
+        }
     }
 
     @ParameterizedTest(name = "{0}")

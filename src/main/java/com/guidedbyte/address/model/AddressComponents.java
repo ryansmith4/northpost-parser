@@ -2,6 +2,9 @@ package com.guidedbyte.address.model;
 
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Represents the parsed components of a Canadian postal address. This class uses Java 21 features including records for
@@ -325,11 +328,49 @@ public record AddressComponents(
         return !country.isEmpty();
     }
 
-    /** Returns the full street address as a formatted string */
+    /** Floors written with no word after them. */
+    private static final Set<String> FLOORS_WITHOUT_WORD = Set.of(
+            "BASEMENT",
+            "BSMT",
+            "BSMNT",
+            "MEZZANINE",
+            "MEZZ",
+            "RDC",
+            "REZ-DE-CHAUSSÉE",
+            "REZ-DE-CHAUSSEE",
+            "REZ DE CHAUSSÉE",
+            "REZ DE CHAUSSEE",
+            "SOUS-SOL",
+            "SOUS SOL");
+
+    /** Floors that are called a level: {@code LOBBY LEVEL}. */
+    private static final Set<String> LEVELS = Set.of("CONCOURSE", "LOBBY");
+
+    /**
+     * Returns the building and the floor as one line, in English: {@code TOWER B, FLOOR 12}, {@code MAIN FLOOR}. Canada
+     * Post places it above the street line.
+     */
+    public Optional<String> getFormattedBuildingAndFloor() {
+        String line =
+                Stream.of(building, floorWithWord()).filter(s -> !s.isEmpty()).collect(Collectors.joining(", "));
+        return line.isEmpty() ? Optional.empty() : Optional.of(line);
+    }
+
+    private String floorWithWord() {
+        if (!hasFloor() || FLOORS_WITHOUT_WORD.contains(floor)) return floor;
+        if (LEVELS.contains(floor)) return floor + " LEVEL";
+        boolean word = floor.length() > 2 && floor.chars().noneMatch(Character::isDigit);
+        return word ? floor + " FLOOR" : "FLOOR " + floor;
+    }
+
+    /**
+     * Returns the street line as a formatted string: {@code 5-123 MAIN ST}. A unit that is only the floor is left out,
+     * since {@link #getFormattedBuildingAndFloor()} gives it.
+     */
     public Optional<String> getFormattedStreetAddress() {
         StringBuilder sb = new StringBuilder();
 
-        if (hasUnitNumber()) {
+        if (hasUnitNumber() && !unitNumber.equals(floor)) {
             sb.append(unitNumber).append("-");
         }
 
@@ -398,7 +439,9 @@ public record AddressComponents(
         return result.isEmpty() ? Optional.empty() : Optional.of(result);
     }
 
-    /** Returns a formatted multi-line address string */
+    /**
+     * Returns a formatted multi-line address string. The building and the floor are on a line above the street or box.
+     */
     public String getFormattedAddress() {
         StringBuilder sb = new StringBuilder();
 
@@ -410,6 +453,7 @@ public record AddressComponents(
             sb.append("C/O ").append(careOf).append("\n");
         }
 
+        getFormattedBuildingAndFloor().ifPresent(line -> sb.append(line).append("\n"));
         getFormattedCivicLine().ifPresent(line -> sb.append(line).append("\n"));
         getFormattedLastLine().ifPresent(line -> sb.append(line).append("\n"));
 
