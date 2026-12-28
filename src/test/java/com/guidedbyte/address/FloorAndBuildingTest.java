@@ -42,24 +42,45 @@ class FloorAndBuildingTest {
                 "123 MAIN ST (2ND FLOOR)                | unit=2; floor=2; number=123; name=MAIN; type=ST",
                 "123 MAIN ST (BASEMENT)                 | unit=BASEMENT; floor=BASEMENT; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / (BASEMENT)               | unit=BASEMENT; floor=BASEMENT; number=123; name=MAIN; type=ST",
+                "123 MAIN ST (RDC) | unit=RDC; floor=RDC; number=123; name=MAIN; type=ST",
+                "123 MAIN ST / (RDC) | unit=RDC; floor=RDC; number=123; name=MAIN; type=ST",
+                "(BASEMENT) 123 MAIN ST | unit=BASEMENT; floor=BASEMENT; number=123; name=MAIN; type=ST",
+                "FLOOR 2-123 MAIN ST | unit=2; floor=2; number=123; name=MAIN; type=ST",
+                "123 MAIN ST / FLOOR 7-201 | unit=7-201; floor=7-201; number=123; name=MAIN; type=ST",
                 // With a unit, that one is the unit
                 "123 MAIN ST / SUITE 5, 12TH FLOOR      | unit=5; floor=12; number=123; name=MAIN; type=ST",
                 "123 MAIN ST SUITE 5 / 12TH FLOOR       | unit=5; floor=12; number=123; name=MAIN; type=ST",
                 "123 MAIN ST, 12TH FLOOR, UNIT 5        | unit=5; floor=12; number=123; name=MAIN; type=ST",
                 // Of two floors the first is kept
                 "FLOOR 2 123 MAIN ST FLOOR 3            | unit=2; floor=2; number=123; name=MAIN; type=ST",
+                // A number after the floor is the unit
+                "123 MAIN ST 3RD FLOOR 630 | unit=630; floor=3; number=123; name=MAIN; type=ST",
+                "123 MAIN ST 5 TH FLOOR 630 | unit=630; floor=5; number=123; name=MAIN; type=ST",
+                "123 MAIN ST, 21 ST FLOOR 630 | unit=630; floor=21; number=123; name=MAIN; type=ST",
                 // The ending of an ordinal, written apart from its number
                 "123 MAIN ST / 12 TH FLOOR              | unit=12; floor=12; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / 14E. FLOOR               | unit=14; floor=14; number=123; name=MAIN; type=ST",
                 "123 RUE PRINCIPALE / 2 IEME ETAGE / MONTRÉAL QC H2X 1Y4 | unit=2; floor=2; number=123; name=PRINCIPALE; type=RUE",
+                "123 RUE PRINCIPALE - 43 RD FLOOR / MONTRÉAL QC H2X 1Y4 | unit=43; floor=43; number=123; name=PRINCIPALE; type=RUE",
+                "41 ST FLOOR 1 HARBOUR VIEW PLACE / 100 KING ST W | addressee=1 HARBOUR VIEW PLACE; unit=41; floor=41; number=100; name=KING; type=ST; direction=W",
                 // but not when the number is a unit's, or a street follows
                 "123 MAIN ST / APT 5 3RD FLOOR          | unit=5; floor=3; number=123; name=MAIN; type=ST",
                 "10123 4 TH AVE                         | number=10123; name=4 TH; type=AVE",
+                "10123 21 ST FLOOR 2 / EDMONTON AB T6W 1A1 | unit=2; floor=2; number=10123; name=21; type=ST; city=EDMONTON",
+                "123 MAIN ST / 1400 TH FLOOR | addressee=1400 TH FLOOR; number=123; name=MAIN; type=ST",
+                "123 MAIN ST / ROOM 42 E FLOOR | unit=42; number=123; name=MAIN; type=ST",
+                "12 MAIN FLOOR 2 | unit=2; floor=2; number=12; name=MAIN",
                 // A floor joined to the street number by a hyphen
                 "6TH FLOOR-123 MAIN ST                  | unit=6; floor=6; number=123; name=MAIN; type=ST",
                 "2FLR-123 MAIN ST                       | unit=2; floor=2; number=123; name=MAIN; type=ST",
                 "9TH FLOOR, - 123 MAIN ST               | unit=9; floor=9; number=123; name=MAIN; type=ST",
                 // A person's name stays, and so does a name after the floor
+                "123 MAIN ST / LARKSPUR, 6TH FLOOR | addressee=LARKSPUR; unit=6; floor=6; number=123; name=MAIN; type=ST",
+                "123 MAIN ST, 6TH FLOOR, 1 HARBOUR VIEW PLACE, TORONTO ON M5V 2Y7 | addressee=1 HARBOUR VIEW PLACE; unit=6; floor=6; number=123; name=MAIN; type=ST",
+                "123 FLOOR ST E, 10TH FLOOR | unit=10; floor=10; number=123; name=FLOOR; type=ST; direction=E",
+                "123 MAIN ST / (2ND FLOOR, SIDE DOOR) | addressee=( 2ND FLOOR , SIDE DOOR ); number=123; name=MAIN; type=ST",
+                "JOHN SMITH () / 123 MAIN ST / 2ND FLOOR | addressee=JOHN SMITH ( ); unit=2; floor=2; number=123; name=MAIN; type=ST",
+                "FLOOR-20 / 123 MAIN ST | addressee=FLOOR-20; number=123; name=MAIN; type=ST",
                 "JOHN SMITH / 2ND FLOOR / 123 MAIN ST   | addressee=JOHN SMITH; unit=2; floor=2; number=123; name=MAIN; type=ST",
                 "2ND FLOOR 24 HOUR PET CENTRE / 100 KING ST W | addressee=24 HOUR PET CENTRE; unit=2; floor=2; number=100; name=KING; type=ST; direction=W",
                 "10TH FLOOR LARKSPUR HALL, WEST TOWER / 123 MAIN ST | addressee=LARKSPUR HALL; unit=10; floor=10; building=WEST TOWER; number=123; name=MAIN; type=ST",
@@ -87,6 +108,7 @@ class FloorAndBuildingTest {
         "UPPER FLOOR, UPPER",
         "TOP FLOOR, TOP",
         "LEVEL 2, 2",
+        "LVL 2, 2",
         "NIVEAU 2, 2",
         "BASEMENT, BASEMENT",
         "BSMT, BSMT",
@@ -114,6 +136,85 @@ class FloorAndBuildingTest {
                 "unit=%s; floor=%s; number=123; name=MAIN; type=ST".formatted(floor, floor));
         assertFields(
                 "123 MAIN ST / SUITE 5, " + words, "unit=5; floor=%s; number=123; name=MAIN; type=ST".formatted(floor));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(
+            strings = {
+                "FIRST SECOND THIRD FOURTH FIFTH SIXTH SEVENTH EIGHTH NINTH TENTH ELEVENTH TWELFTH THIRTEENTH FOURTEENTH"
+                        + " FIFTEENTH SIXTEENTH SEVENTEENTH EIGHTEENTH NINETEENTH TWENTIETH / FLOOR",
+                "PREMIER DEUXIEME TROISIEME QUATRIEME CINQUIEME SIXIEME SEPTIEME HUITIEME NEUVIEME DIXIEME ONZIEME DOUZIEME"
+                        + " TREIZIEME QUATORZIEME QUINZIEME SEIZIEME DIX-SEPTIEME DIX-HUITIEME DIX-NEUVIEME VINGTIEME / ETAGE"
+            })
+    @DisplayName("Every ordinal in words, from first to twentieth")
+    void shouldReadEveryOrdinal(String list) {
+        String[] ordinals = list.split(" / ")[0].split(" ");
+        assertThat(ordinals).hasSize(20);
+        for (int i = 0; i < ordinals.length; i++) {
+            assertFields(
+                    "123 MAIN ST / " + ordinals[i] + " " + list.split(" / ")[1],
+                    "unit=%d; floor=%d; number=123; name=MAIN; type=ST".formatted(i + 1, i + 1));
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(
+            strings = {
+                "NORTH TOWER",
+                "SOUTH TOWER",
+                "EAST TOWER",
+                "WEST TOWER",
+                "N TOWER",
+                "S TOWER",
+                "E TOWER",
+                "W TOWER",
+                "TOWER NORTH",
+                "TOWER SOUTH",
+                "TOWER EAST",
+                "TOWER WEST",
+                "TOWER N",
+                "TOWER S",
+                "TOWER E",
+                "TOWER W",
+                "TOUR NORD",
+                "TOUR SUD",
+                "TOUR EST",
+                "TOUR OUEST",
+                "TOUR N",
+                "TOUR S",
+                "TOUR E",
+                "TOUR O",
+                "TOWER ONE",
+                "TOWER TWO",
+                "TOWER THREE",
+                "TOWER FOUR",
+                "TOWER FIVE",
+                "TOWER SIX",
+                "TOWER SEVEN",
+                "TOWER EIGHT",
+                "TOWER NINE",
+                "TOWER TEN",
+                "TOWER II",
+                "TOWER III",
+                "TOWER IV"
+            })
+    @DisplayName("Every side, and every number in words, with a unit on the same line")
+    void shouldReadEverySideAndNumber(String building) {
+        assertFields(
+                "123 MAIN ST / SUITE 900 " + building,
+                "unit=900; building=%s; number=123; name=MAIN; type=ST".formatted(building));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(
+            strings = {
+                "DR", "DR.", "DRE", "MR", "MR.", "MRS", "MRS.", "MS", "MS.", "MISS", "MME", "MLLE", "M.", "ME", "REV",
+                "REV.", "PROF", "PROF."
+            })
+    @DisplayName("A person with a title is not a building")
+    void shouldKeepPersonWithTitle(String title) {
+        String person = title + " JOHN TOWER";
+        assertFields(person + " / 123 MAIN ST", "addressee=" + person + "; number=123; name=MAIN; type=ST");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -185,6 +286,15 @@ class FloorAndBuildingTest {
                 // With a unit on the same line
                 "123 MAIN ST / SOUTH TOWER, SUITE 900      | unit=900; building=SOUTH TOWER; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / SUITE 900 SOUTH TOWER       | unit=900; building=SOUTH TOWER; number=123; name=MAIN; type=ST",
+                "123 MAIN ST / SUITE 900 - LARKSPUR TOWER | unit=900; building=LARKSPUR TOWER; number=123; name=MAIN; type=ST",
+                "123 MAIN ST / SUITE 900 - SOUTH TOWER | unit=900; building=SOUTH TOWER; number=123; name=MAIN; type=ST",
+                "123 MAIN ST / SOUTH TOWER - SUITE 900 | unit=900; building=SOUTH TOWER; number=123; name=MAIN; type=ST",
+                "123 MAIN ST / SUITE900 SOUTH TOWER | unit=900; building=SOUTH TOWER; number=123; name=MAIN; type=ST",
+                "123 MAIN ST / UNIT 13 - 2ND FLOOR | unit=13; floor=2; number=123; name=MAIN; type=ST",
+                "123 MAIN ST / 5 FLOOR - OFFICE 1019 | unit=1019; floor=5; number=123; name=MAIN; type=ST",
+                "123 MAIN ST / 5TH FLOOR - LARKSPUR TOWER | unit=5; floor=5; building=LARKSPUR TOWER; number=123; name=MAIN; type=ST",
+                "123 MAIN ST / PENTHOUSE SOUTH TOWER SUITE 5 | unit=5; building=SOUTH TOWER; number=123; name=MAIN; type=ST",
+                "123 MAIN ST / BUILDING - UNIT 5 | addressee=BUILDING - UNIT 5; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / RM 204 SCIENCE BLDG         | unit=204; building=SCIENCE BLDG; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / BUILDING 2 - UNIT 5         | unit=5; building=BUILDING 2; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / TOWER B, 12TH FLOOR         | unit=12; floor=12; building=TOWER B; number=123; name=MAIN; type=ST",
@@ -192,6 +302,17 @@ class FloorAndBuildingTest {
                 "123 MAIN ST / BUILDING 7-201              | unit=201; building=BUILDING 7; number=123; name=MAIN; type=ST",
                 "123 MAIN ST BUILDING 7-201                | unit=201; building=BUILDING 7; number=123; name=MAIN; type=ST",
                 "123 MAIN ST TOWER 12-900, TORONTO ON M5V 2Y7 | unit=900; building=TOWER 12; number=123; name=MAIN; type=ST",
+                "123 MAIN ST / BUILDING 7-201 12TH FLOOR | unit=201; floor=12; building=BUILDING 7; number=123; name=MAIN; type=ST",
+                "123 MAIN ST / SUITE 5 BUILDING 7-201 | unit=5; building=BUILDING 7; number=123; name=MAIN; type=ST",
+                "BUILDING 7-201 / MAIN ST | building=BUILDING 7; number=201; name=MAIN; type=ST",
+                "BUILDING 7-201 / 99 ST / EDMONTON AB T6W 1A1 | building=BUILDING 7; number=201; name=99; type=ST; city=EDMONTON",
+                "BUILDING 7-201 / LARKSPUR HALL | addressee=LARKSPUR HALL; unit=201; building=BUILDING 7",
+                "123 MAIN ST BLDG B/106 | building=BLDG B/106; number=123; name=MAIN; type=ST",
+                // A name that reads like a street, beside the street and as the only street
+                "LARKSPUR WHARF TOWER 1 / 123 MAIN ST      | building=LARKSPUR WHARF TOWER 1; number=123; name=MAIN; type=ST",
+                "123 MAIN ST, LARKSPUR WHARF TOWER 1, TORONTO ON M5V 2Y7 | building=LARKSPUR WHARF TOWER 1; number=123; name=MAIN; type=ST",
+                "123, MAIN ST BUILDING 8                   | building=BUILDING 8; number=123; name=MAIN; type=ST",
+                "123 AV LAFONTAINE / SUITE 750 TOUR LARKSPUR / MONTRÉAL QC H2X 1Y4 | unit=750; building=TOUR LARKSPUR; number=123; name=LAFONTAINE; type=AV",
                 // Two buildings
                 "123 MAIN ST / BUILDING 7, TOWER B         | building=BUILDING 7, TOWER B; number=123; name=MAIN; type=ST",
                 "TOWER B / 123 MAIN ST / TOWER B           | building=TOWER B; number=123; name=MAIN; type=ST",
@@ -205,8 +326,13 @@ class FloorAndBuildingTest {
                 "SOUTH TOWER 123 MAIN ST                   | building=SOUTH TOWER; number=123; name=MAIN; type=ST",
                 "BLDG EAST 123 MAIN ST                     | building=BLDG EAST; number=123; name=MAIN; type=ST",
                 "123 MAIN ST (TOWER B)                     | building=TOWER B; number=123; name=MAIN; type=ST",
+                "123 MAIN ST (LARKSPUR BUILDING) / SUITE 5 | unit=5; building=LARKSPUR BUILDING; number=123; name=MAIN; type=ST",
+                "BAY 6 TOWER A / 123 MAIN ST | addressee=BAY 6; building=TOWER A; number=123; name=MAIN; type=ST",
+                "APT 394 QUEEN ST TOWER B | building=TOWER B; number=394; name=QUEEN; type=ST",
                 // In front of a box
                 "JOHN SMITH / BUILDING 7 / PO BOX 100      | addressee=JOHN SMITH; building=BUILDING 7; box=100",
+                "JOHN SMITH / PO BOX 100 TOWER B | addressee=JOHN SMITH; building=TOWER B; box=100",
+                "123 MAIN ST / 6TH FLOOR PO BOX | unit=6; floor=6; number=123; name=MAIN; type=ST",
                 "JOHN SMITH / BUILDING 7 PO BOX 100        | addressee=JOHN SMITH; building=BUILDING 7; box=100",
                 "JOHN SMITH / SOUTH TOWER P.O. BOX 100     | addressee=JOHN SMITH; building=SOUTH TOWER; box=100",
                 "JOHN SMITH / LARKSPUR TOWER BOX 100       | addressee=JOHN SMITH; building=LARKSPUR TOWER; box=100",
@@ -269,6 +395,7 @@ class FloorAndBuildingTest {
                 "1250 - 4 AVE SW / TOWER B / CALGARY AB T2P 0H9    | building=TOWER B; number=1250; name=4; type=AVE; direction=SW; city=CALGARY",
                 // A pair that goes down, before a type numbered streets rarely have, with a floor to be the unit
                 "123 - 8 LANE / 12TH FLOOR                         | unit=12; floor=12; number=123; name=8; type=LANE",
+                "123 - 8 LANE / TOWER B | building=TOWER B; number=123; name=8; type=LANE",
                 // A unit word makes the pair a range, whatever stands beside it
                 "123-125 MAIN ST / APT 4 / TOWER B                 | unit=4; building=TOWER B; number=123-125; name=MAIN; type=ST"
             })
@@ -286,6 +413,8 @@ class FloorAndBuildingTest {
                 "123 MAIN ST / 111, 2ND FLOOR              | unit=111; floor=2; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / 111 2ND FLOOR               | unit=111; floor=2; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / #900, SOUTH TOWER           | unit=900; building=SOUTH TOWER; number=123; name=MAIN; type=ST",
+                "117, BUILDING 505B, LARKSPUR HALL | building=BUILDING 505B; number=117; name=LARKSPUR HALL",
+                "2ND FLOOR, 7288, 84TH ST SE / CALGARY AB T2C 4N5 | unit=2; floor=2; number=7288; name=84TH; type=ST; direction=SE; city=CALGARY",
                 "123 MAIN ST / 407A - TOWER 1              | unit=407A; building=TOWER 1; number=123; name=MAIN; type=ST",
                 // but a number is the street's when nothing else gives it
                 "123 / 2ND FLOOR / MAIN ST                 | unit=2; floor=2; number=123; name=MAIN; type=ST",
@@ -314,6 +443,14 @@ class FloorAndBuildingTest {
                 "FIRST CANADIAN PLACE / 100 KING ST W     | addressee=FIRST CANADIAN PLACE; number=100; name=KING; type=ST; direction=W",
                 "MAPLE COURT / 123 MAIN ST                | addressee=MAPLE COURT; number=123; name=MAIN; type=ST",
                 "LARKSPUR TOWER INC / 123 MAIN ST         | addressee=LARKSPUR TOWER INC; number=123; name=MAIN; type=ST",
+                "LARKSPUR SALES LTD BUILDING / 123 MAIN ST | addressee=LARKSPUR SALES LTD BUILDING; number=123; name=MAIN; type=ST",
+                "ATTN: JOHN TOWER / 123 MAIN ST | addressee=ATTN JOHN TOWER; number=123; name=MAIN; type=ST",
+                "TOWER / 123 MAIN ST | addressee=TOWER; number=123; name=MAIN; type=ST",
+                "HALL 5 TOWER B / 123 MAIN ST | addressee=HALL 5 TOWER B; number=123; name=MAIN; type=ST",
+                "E2-376 LARKSPUR BUILDING / 123 MAIN ST | addressee=E2-376 LARKSPUR BUILDING; number=123; name=MAIN; type=ST",
+                "LARKSPUR CENTRE TOWER SOUTH 9TH FLOOR / 123 MAIN ST | addressee=LARKSPUR CENTRE TOWER SOUTH 9TH FLOOR; number=123; name=MAIN; type=ST",
+                "TOUR OPERATORS GUILD 123 MAIN ST | addressee=TOUR OPERATORS GUILD; number=123; name=MAIN; type=ST",
+                "TOUR OPERATORS GUILD INC / 123 RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | addressee=TOUR OPERATORS GUILD INC; number=123; name=PRINCIPALE; type=RUE",
                 "MR JOHN TOWER / 123 MAIN ST              | addressee=MR JOHN TOWER; number=123; name=MAIN; type=ST",
                 "JANE ROY / C/O JOHN TOWER / 123 MAIN ST  | addressee=JANE ROY; careOf=JOHN TOWER; number=123; name=MAIN; type=ST",
                 "TOUR OPERATORS GUILD / 123 MAIN ST       | addressee=TOUR OPERATORS GUILD; number=123; name=MAIN; type=ST",
@@ -321,6 +458,12 @@ class FloorAndBuildingTest {
                 // A department is neither a unit nor a building
                 "JOHN SMITH / DEPT 5 / 123 MAIN ST        | addressee=JOHN SMITH; careOf=DEPT 5; number=123; name=MAIN; type=ST",
                 "DEPT 40-3 / PO BOX 100                   | addressee=DEPT 40-3; box=100",
+                "DEPT 766 - LEGAL / 123 MAIN ST | addressee=DEPT 766 - LEGAL; number=123; name=MAIN; type=ST",
+                "123 MAIN ST DEPT A | addressee=DEPT A; number=123; name=MAIN; type=ST",
+                "123 MAIN ST DEPT LEGAL | addressee=DEPT LEGAL; number=123; name=MAIN; type=ST",
+                "DEPT / 123 MAIN ST | addressee=DEPT; number=123; name=MAIN; type=ST",
+                "LARKSPUR UNIVERSITY / DEPT OF BIOLOGY, 123 MAIN ST | addressee=LARKSPUR UNIVERSITY; careOf=DEPT OF BIOLOGY; number=123; name=MAIN; type=ST",
+                "123 MAIN ST / LARKSPUR, DEPT OF SURGERY, BOX 175 | addressee=LARKSPUR; careOf=DEPT OF SURGERY; number=123; name=MAIN; type=ST; box=175",
                 "DEPT 5 / 123 MAIN ST SUITE 9             | addressee=DEPT 5; unit=9; number=123; name=MAIN; type=ST",
                 "JOHN SMITH, 123 MAIN ST, DEPT 5, TORONTO ON M5V 2Y7 | addressee=JOHN SMITH; careOf=DEPT 5; number=123; name=MAIN; type=ST",
                 "DEPT 5, JOHN SMITH, 123 MAIN ST, TORONTO ON M5V 2Y7 | addressee=JOHN SMITH; careOf=DEPT 5; number=123; name=MAIN; type=ST",
@@ -332,6 +475,24 @@ class FloorAndBuildingTest {
     }
 
     @ParameterizedTest(name = "{0}")
+    @ValueSource(
+            strings = {
+                "LARKSPUR TOWER",
+                "SOUTH TOWER",
+                "SECOND FLOOR",
+                "BASEMENT",
+                "12TH FLOOR",
+                "SUITE 5 LARKSPUR TOWER"
+            })
+    @DisplayName("With no city written, a floor or a building is not the city")
+    void shouldNotTakePlaceForCity(String place) {
+        var c = parse("123 MAIN ST, " + place + ", ON M5V 2Y7");
+        assertThat(c.municipality()).isEmpty();
+        assertThat(c.floor() + c.building()).isNotEmpty();
+        assertThat(c.streetName()).isEqualTo("MAIN");
+    }
+
+    @ParameterizedTest(name = "{0}")
     @CsvSource(
             delimiter = '|',
             value = {
@@ -339,6 +500,7 @@ class FloorAndBuildingTest {
                 "100 KING ST W, LARKSPUR PLACE, TOWER B, TORONTO ON M5V 2Y7 | addressee=LARKSPUR PLACE; building=TOWER B; number=100; name=KING; type=ST; direction=W",
                 "BUILDING 72, MAPLE LANE, OTTAWA ON K1A 0C6 | building=BUILDING 72; name=MAPLE; type=LANE; city=OTTAWA",
                 "12TH FLOOR, TOWER B, OTTAWA ON K1A 0C6 | unit=12; floor=12; building=TOWER B; city=OTTAWA",
+                "LARKSPUR TOWER, 12TH FLOOR, TORONTO ON M5V 2Y7 | unit=12; floor=12; building=LARKSPUR TOWER",
                 "JOHN SMITH, SOUTH TOWER, PO BOX 100, TORONTO ON M5V 2Y7 | addressee=JOHN SMITH; building=SOUTH TOWER; box=100"
             })
     @DisplayName("On one line, what stands in front of a floor or building does not join the city")
@@ -375,6 +537,7 @@ class FloorAndBuildingTest {
                 "123 MAIN ST / 10TH AND 11TH FLOORS | addressee=10TH AND 11TH FLOORS; number=123; name=MAIN; type=ST",
                 // A building's name and a unit with no comma between them (#157)
                 "123 MAIN ST / LARKSPUR TOWER SUITE 900 | addressee=LARKSPUR TOWER SUITE 900; number=123; name=MAIN; type=ST",
+                "LARKSPUR TOWER 123 MAIN ST | addressee=LARKSPUR TOWER 123 MAIN ST",
                 // A person whose last name is a building word
                 "JOHN TOWER / 123 MAIN ST          | building=JOHN TOWER; number=123; name=MAIN; type=ST",
                 // A street with no type that ends in a building word, with a value after it

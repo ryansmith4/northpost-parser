@@ -22,7 +22,7 @@ Before any line gets its role, the floors and buildings are taken off the lines 
 They are looked for in each line and in each part between commas, in every place but the city line's city. A floor or building may be:
 
 - the whole line or part: `12TH FLOOR`, `TOWER B, 12TH FLOOR`, `(TOWER B)`;
-- beside a unit: `SUITE 5 12TH FLOOR`, `RM 204 SCIENCE BLDG`, `BUILDING 2 - UNIT 5`;
+- beside a unit: `SUITE 5 12TH FLOOR`, `RM 204 SCIENCE BLDG`, `BUILDING 2 - UNIT 5`, `SUITE 900 - LARKSPUR TOWER`;
 - in front of a street number or a box: `12TH FLOOR 123 MAIN ST`, `BUILDING 7 PO BOX 100`, `MAPLE TOWER PO BOX 100`;
 - after the street: `123 MAIN ST 12TH FLOOR`, `123 MAIN ST SOUTH TOWER`.
 
@@ -55,7 +55,7 @@ The words are `TOWER`, `TWR`, `BUILDING`, `BLDG`, `TOUR` and `ÉDIFICE`. `IMMEUB
 - **a word and a side,** before or after it, in English or French, in full or as a letter: `SOUTH TOWER`, `TOWER N`, `TOUR EST`;
 - **a line or part that ends in an English building word:** `LARKSPUR TOWER`, `SMITH & JONES TOWER`, `1900 LARKSPUR TOWER` when another line is the street;
 - **a line or part that starts with `TOUR` or `ÉDIFICE`:** `TOUR DES PINS`, `ÉDIFICE LAFONTAINE`. Outside Quebec `TOUR` needs a French linking word after it, since `TOUR OPERATORS GUILD` is a name. A street number may follow: `TOUR MAPLE 123 AVENUE DES PINS`;
-- **a name, a building word and a value:** `LARKSPUR CENTRE TOWER B`, kept whole.
+- **a name, a building word and a value:** `LARKSPUR CENTRE TOWER B`, kept whole. A name that reads like a street is kept too when another part gives the street with its number: `LARKSPUR WHARF TOWER 1` beside `100 KING ST W`. When none does, the name is the street: `100, KING ST TOWER 1` is TOWER 1 on KING ST.
 
 A building's name with no such word, such as `FIRST CANADIAN PLACE` or `MAPLE COURT`, is a name and goes to the addressee or care-of. So is a line with a company's ending (`LARKSPUR TOWER INC`, `BUILDING 7 MANAGEMENT INC`) and a person with a title or `C/O` (`MR JOHN TOWER`).
 
@@ -91,6 +91,7 @@ Each of these is what the parser does today, and a test in `FloorAndBuildingTest
 - **A floor after a name and a hyphen** stays with the name: `LARKSPUR HOTEL - 7TH FLOOR`.
 - **Two floors** joined by a word are a name: `10TH AND 11TH FLOORS`.
 - **A building's name and a unit with no comma between them** are a name, and the address gets neither (issue #157): `LARKSPUR TOWER SUITE 900`. With a comma both are read.
+- **A building's name and then the street on one line** are a name, and the street is lost: `LARKSPUR TOWER 123 MAIN ST`. With a comma, or after `TOUR` or `ÉDIFICE`, both are read.
 - **A person or a firm whose name ends in a building word** is a building: `JOHN TOWER`.
 - **A street with no type that ends in a building word loses it when a value follows:** `123 CLOCK TOWER 2` gives TOWER 2 on CLOCK, and `123 TOURNAMENT TOUR 4` gives TOUR 4 on TOURNAMENT.
 - **A French building's name with a number in it** is a name: `TOUR DES PINS 2`.

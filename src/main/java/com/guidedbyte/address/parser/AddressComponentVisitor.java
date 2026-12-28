@@ -1492,6 +1492,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     /** The buildings the address gives, as written ("BUILDING 7", "TOWER B"). */
     private final List<String> buildings = new ArrayList<>();
 
+    /** The lines before the floors and buildings are taken off them. */
+    private List<LineTokens> linesAsWritten = List.of();
+
     /** The departments the address gives ("DEPT 5"). They are names, and come after every other name. */
     private final List<String> departments = new ArrayList<>();
 
@@ -1593,8 +1596,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         boolean commaSplit = false;
         int linesWritten = parsedLines.size();
         parsedLines = joinFloorEndings(splitJoinedTypes(markUnitWords(parsedLines)));
-        inQuebec =
-                startsPartWith(parsedLines, "TOUR") && provinceOf(parsedLines).equals("QC");
+        inQuebec = parsedLines.stream().flatMap(line -> line.tokens.stream()).anyMatch(t -> t.text.equals("TOUR"))
+                && provinceOf(parsedLines).equals("QC");
         parsedLines = joinRegionLines(parsedLines);
         int linesJoined = parsedLines.size();
         List<LineTokens> withoutPlaces = takeFloorsAndBuildings(parsedLines);
@@ -1606,8 +1609,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             // "JOHN SMITH, 123 MAIN ST, TORONTO ON" is read like the same address on several lines
             parsedLines = new ArrayList<>(parsedLines.subList(0, parsedLines.size() - 1));
             parsedLines.addAll(split);
-        } else if ((linesWritten > 1 && linesJoined == 1)
-                || (placesTaken && holdsOnlyRegion(parsedLines, linesJoined))) {
+        } else if ((linesWritten > 1 && linesJoined == 1) || (placesTaken && holdsOnlyRegion(parsedLines))) {
             commaSplit = true; // "CALGARY" above "AB T6L 3B7": the city line is all there is
         } else if (parsedLines.size() == 1) {
             List<LineTokens> splitLines = tryCommaSplit(parsedLines.get(0));
@@ -1727,12 +1729,6 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             result.add(new TokenInfo(type, number, numberStart, t.stopIndex));
         }
         return result;
-    }
-
-    private static boolean startsPartWith(List<LineTokens> lines, String word) {
-        return lines.stream()
-                .flatMap(line -> partsBetweenCommas(line.tokens).stream())
-                .anyMatch(part -> part.get(0).text.equals(word));
     }
 
     /** The parts of a line between its commas, as views of the line. */
@@ -1926,6 +1922,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      */
     private List<LineTokens> takeFloorsAndBuildings(List<LineTokens> lines) {
         List<List<PartLeft>> left = new ArrayList<>();
+        linesAsWritten = lines;
 
         boolean taken = false;
         for (int i = 0; i < lines.size(); i++) {
@@ -1954,7 +1951,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             List<TokenInfo> tokens = new ArrayList<>();
             for (int p = 0; p < left.get(i).size(); p++) {
                 List<TokenInfo> rest = left.get(i).get(p).rest;
-                if (p > 0 && left.get(i).get(p - 1).rest.isEmpty()) rest = withoutHyphenInFront(rest);
+                if (p > 0) rest = withoutHyphenInFront(rest);
                 if (rest.isEmpty()) continue;
                 if (!tokens.isEmpty()) tokens.add(commaBefore(rest.get(0)));
                 if (isUnitWithoutWord(left, i, p)) tokens.add(unitWordBefore(rest.get(0)));
@@ -1979,11 +1976,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * one, {@code 13TH FLOOR CANNABIS} is a name.
      */
     private PartLeft takeFloorInFront(PartLeft part) {
-        if (part.rest.size() < 3 || !startsWithOrdinalFloor(part.rest) || !isFloorWord(part.rest.get(1))) return part;
-        List<TokenInfo> name = withoutHyphenInFront(part.rest.subList(2, part.rest.size()));
-        if (name.isEmpty() || name.stream().anyMatch(t -> t.text.chars().anyMatch(Character::isDigit))) return part;
+        if (!startsWithOrdinalFloor(part.rest)) return part;
         keepFloor(part.rest.get(0).text);
-        return new PartLeft(name, false, false);
+        return new PartLeft(withoutHyphenInFront(part.rest.subList(2, part.rest.size())), false, false);
     }
 
     /** {@code 400 KING ST} from {@code 9TH FLOOR, - 400 KING ST}. */
@@ -2016,18 +2011,13 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
         boolean numberedStreet = left.stream()
                 .flatMap(List::stream)
-                .filter(other -> other != own && !other.rest.isEmpty())
+                .filter(other -> !other.rest.isEmpty())
                 .anyMatch(other -> givesNumberAndMore(other.rest)
-                        && !isNumberThenNumber(other.rest)
                         && !isNumberedStreetAlone(other.rest)); // "8661 2ND FLOOR, 201 STREET"
         // "450, RUE PRINCIPALE"
         numberedStreet |= left.stream()
                 .anyMatch(parts -> IntStream.range(1, parts.size())
-                        .anyMatch(i -> parts.get(i - 1) != own
-                                && parts.get(i) != own
-                                && isOnlyStreetNumber(parts.get(i - 1).rest)
-                                && !parts.get(i).rest.isEmpty()
-                                && canBeNameLine(parts.get(i).rest)));
+                        .anyMatch(i -> parts.get(i - 1) != own && isOnlyStreetNumber(parts.get(i - 1).rest)));
         if (numberedStreet) return true;
         if (!own.buildingPair) return false;
         List<TokenInfo> below = Stream.concat(
@@ -2037,14 +2027,12 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 .filter(rest -> !rest.isEmpty())
                 .findFirst()
                 .orElse(List.of());
-        boolean streetBelow =
-                !below.isEmpty() && (isNumberedStreetAlone(below) || (canBeNameLine(below) && readsAsStreet(below)));
-        return !streetBelow;
+        return below.isEmpty() || !readsAsStreet(below);
     }
 
     /** True when the floors and buildings taken off left only the city line, or a line that holds only the city. */
-    private boolean holdsOnlyRegion(List<LineTokens> lines, int linesBefore) {
-        return lines.size() == 1 && (linesBefore > 1 || regionStart(partsBetweenCommas(lines.get(0).tokens)) == 0);
+    private boolean holdsOnlyRegion(List<LineTokens> lines) {
+        return lines.size() == 1 && regionStart(partsBetweenCommas(lines.get(0).tokens)) == 0;
     }
 
     /**
@@ -2067,7 +2055,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         }
         tokens = takeInFront(tokens);
         tokens = takeAfterStreet(tokens);
-        boolean numberLeft = tokens != part && !tokens.isEmpty() && isOnlyStreetNumber(tokens);
+        boolean numberLeft = tokens != part && isOnlyStreetNumber(tokens);
         return new PartLeft(tokens, numberLeft, false);
     }
 
@@ -2084,11 +2072,12 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             if (!holdsPlace(units)) return new PartLeft(part, false, false);
             List<TokenInfo> rest = takePlaces(part, units);
             boolean pair = units.stream().anyMatch(unit -> isBuildingAndUnit(part, unit));
-            return new PartLeft(rest, false, pair && rest.size() == 1);
+            return new PartLeft(rest, false, pair);
         }
         int name = buildingNameStart(part);
         if (name >= 0) {
-            List<UnitPart> before = name == 0 ? List.of() : unitOnlyLine(part.subList(0, name));
+            int unitsEnd = name > 0 && part.get(name - 1).type == CanadianAddressParser.HYPHEN ? name - 1 : name;
+            List<UnitPart> before = unitsEnd == 0 ? List.of() : unitOnlyLine(part.subList(0, unitsEnd));
             List<TokenInfo> rest = takePlaces(part, before);
             keepBuilding(part.subList(name, part.size()));
             return new PartLeft(rest, false, false);
@@ -2104,11 +2093,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     /** Takes the floors and buildings off the front of a part when a street number or a box comes next. */
     private List<TokenInfo> takeInFront(List<TokenInfo> tokens) {
-        // "BUILDING 5-123 MAIN ST" is number 123
-        if (isBuildingPartDesignator(tokens.get(0).text) && streetAfterLabeledPair(tokens) >= 0) {
-            takePlaces(tokens, unitOnlyLine(tokens.subList(0, 2)));
-            return tokens.subList(3, tokens.size());
-        }
+
         for (int end = Math.min(tokens.size() - 1, MAX_TOKENS_OF_UNIT_AFTER_STREET); end > 1; end--) {
             int next = end;
             while (next < tokens.size() && isPunctuation(tokens.get(next))) {
@@ -2151,7 +2136,6 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     /** Takes the floors and buildings off the end of a street or box line. */
     private List<TokenInfo> takeAfterStreet(List<TokenInfo> tokens) {
-        if (tokens.isEmpty()) return tokens;
         int last = tokens.size() - 1;
         boolean unitAfterFloor = last > 3
                 && isStreetNumberToken(tokens, last)
@@ -2183,7 +2167,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         List<TokenInfo> unitsLeft = takePlaces(end, units);
         if (unitsLeft.size() == 1)
             unitsLeft = List.of(unitWordBefore(unitsLeft.get(0)), unitsLeft.get(0)); // "BLDG 7-201"
-        while (unitsLeft.isEmpty() && isCommaOrHyphen(tokens.get(start - 1))) {
+        while (isCommaOrHyphen(tokens.get(start - 1))) {
             start--;
         }
         List<TokenInfo> rest = new ArrayList<>(tokens.subList(0, start));
@@ -2255,8 +2239,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     /** True for {@code BUILDING 7-201}: a building's number and a unit of three digits or more. */
     private static boolean isBuildingAndUnit(List<TokenInfo> tokens, UnitPart unit) {
-        return isBuildingWord(unit.designator)
-                && unit.end - unit.start == 4
+        return unit.end - unit.start == 4
                 && isBuildingWord(tokens.get(unit.start).text)
                 && isNumberHyphenNumber(tokens, unit.start + 1)
                 && tokens.get(unit.start + 3).text.length() > 2;
@@ -2277,7 +2260,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     /** The text of the tokens with the spaces it was written with, without commas and the like at its end. */
     private static String asWritten(List<TokenInfo> tokens) {
         int end = tokens.size();
-        while (end > 1 && isPunctuation(tokens.get(end - 1))) {
+        while (isPunctuation(tokens.get(end - 1))) {
             end--;
         }
         StringBuilder text = new StringBuilder();
@@ -2318,7 +2301,6 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 .filter(t -> t.type != CanadianAddressParser.DOT)
                 .map(AddressComponentVisitor::withoutPeriods)
                 .toList();
-        if (words.isEmpty() || words.size() > 4) return null;
         String text = String.join(" ", words);
         if (FLOOR_NAMES.contains(withoutAccents(text))) return text;
         if (words.size() != 2) return null;
@@ -2341,13 +2323,13 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     /**
      * Where a building's name starts in a part that holds nothing else but units in front of it, or -1: 0 for
-     * {@code SCIENCE BLDG} and 2 for {@code RM 204 SCIENCE BLDG}.
+     * {@code SCIENCE BLDG}, 2 for {@code RM 204 SCIENCE BLDG} and 3 for {@code RM 204 - SCIENCE BLDG}.
      */
     private int buildingNameStart(List<TokenInfo> part) {
         for (int start = Math.min(part.size() - 2, MAX_TOKENS_OF_UNIT_AFTER_STREET); start > 0; start--) {
-            if (isNamedBuilding(part.subList(start, part.size())) && unitOnlyLine(part.subList(0, start)) != null) {
-                return start;
-            }
+            if (unitOnlyLine(part.subList(0, start)) == null) continue;
+            int name = part.get(start).type == CanadianAddressParser.HYPHEN ? start + 1 : start;
+            if (isNamedBuilding(part.subList(name, part.size()))) return name;
         }
         return isNamedBuilding(part) ? 0 : -1;
     }
@@ -2366,7 +2348,6 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         TokenInfo first = tokens.get(0);
         boolean canBeName = tokens.size() > 1
                 && first.type == CanadianAddressParser.WORD
-                && !isUnitDesignator(first)
                 && !hasDigit(first)
                 && !TITLES.contains(first.text)
                 && !ATTENTION_WORDS.contains(withoutPeriods(first))
@@ -2379,16 +2360,27 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             return tokens.stream().noneMatch(t -> isUnitDesignator(t) && !isBuildingWord(t.text));
         }
         for (int word = 1; word < tokens.size() - 1; word++) {
-            if (!isBuildingWord(tokens.get(word).text) || !isUnitDesignator(tokens.get(word))) continue;
+            if (!isUnitDesignator(tokens.get(word))) continue;
             List<UnitPart> value = unitOnlyLine(tokens.subList(word, tokens.size()));
             List<TokenInfo> name = tokens.subList(0, word);
             return value != null
                     && value.size() == 1
                     && isBuildingWord(value.get(0).designator) // not "LARKIN BLDG ROOM 312"
                     && name.stream().noneMatch(AddressComponentVisitor::hasDigit)
-                    && !readsAsStreet(name);
+                    && (!readsAsStreet(name) || isNumberedStreetBeside(name));
         }
         return false;
+    }
+
+    /**
+     * True when another part of the address gives a street with its number. Words that read like a street can then be a
+     * building's name: {@code LARKSPUR WHARF TOWER 1} beside {@code 100 KING ST W}, but not {@code 100, KING ST TOWER
+     * 1}.
+     */
+    private boolean isNumberedStreetBeside(List<TokenInfo> name) {
+        return linesAsWritten.stream()
+                .flatMap(line -> partsBetweenCommas(line.tokens).stream())
+                .anyMatch(part -> !part.contains(name.get(0)) && givesNumberAndMore(part));
     }
 
     /**
@@ -2679,9 +2671,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 && street.stream().skip(1).noneMatch(t -> isStreetType(withoutPeriods(t)));
         if (saint) return StreetForm.NO_TYPE;
         // Names seldom start with a unit and a number, so "UNIT 4 2200 KINGSWAY" is surer than "2200 KINGSWAY"
-        boolean unitInFront = placeInFront
-                || startsWithOrdinalFloor(tokens)
-                || (!isNumberToken(tokens, 0) && !startsWithNumberInParentheses(tokens));
+        boolean unitInFront = placeInFront || (!isNumberToken(tokens, 0) && !startsWithNumberInParentheses(tokens));
         // "LOCAL B 12 AILE NORD" says more about the room, so "123 MAPLE" beside it is the street
         if (unitInFront) return givesOnlyUnit(tokens) ? StreetForm.UNIT_AND_TEXT : StreetForm.CAN_BE_NAME;
         return looksLikeStreetLine(street) && !endsWithOneOf(street, STREET_OR_BUILDING_WORDS)
@@ -3060,7 +3050,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         // GD is also a street type, so without this the line would be read as a street and replace the street line's
         if (isIdentifierWithOtherWords(tokens)) return LineRole.NAME;
         if (isSiteLine(tokens)) return LineRole.SITE_INFO;
-        if (isCompanyName(tokens) || isFrenchBuildingName(tokens) || isCompanyNamedLikePlace(tokens)) {
+        if (isCompanyName(tokens) || isCompanyNamedLikePlace(tokens)) {
             return LineRole.NAME;
         }
         if (unitOnlyLine(tokens) != null) return LineRole.UNITS;
@@ -3123,10 +3113,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     private boolean isCompanyNamedLikePlace(List<TokenInfo> tokens) {
         String first = tokens.get(0).text;
         if (isDepartmentWord(first)) return !hasStreetNumberAfterLeadingUnit(tokens);
-        return isBuildingWord(first)
-                && COMPANY_ENDINGS.contains(withoutPeriods(tokens.get(tokens.size() - 1)))
-                && hasOtherDeliveryLine(tokens)
-                && !hasStreetNumberAfterLeadingUnit(tokens);
+        return isBuildingWord(first) && COMPANY_ENDINGS.contains(withoutPeriods(tokens.get(tokens.size() - 1)));
     }
 
     /**
@@ -4062,12 +4049,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 i++;
                 continue;
             }
-            if (t.type == CanadianAddressParser.HYPHEN && !parts.isEmpty() && start < 0) {
-                // "2ND FLOOR - SUITE 5"
-                boolean besidePlace =
-                        i + 1 < end && (isPlace(parts.get(parts.size() - 1)) || startsPlace(tokens, i + 1, end));
-                if (!besidePlace) return null;
-                i++;
+            if (t.type == CanadianAddressParser.HYPHEN && !parts.isEmpty()) {
+                i++; // "2ND FLOOR - SUITE 5"
                 continue;
             }
             if (start < 0) start = i;
@@ -4081,8 +4064,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 continue;
             }
             if (isSideBeforeBuilding(tokens, i, end)) {
-                parts.add(new UnitPart(tokens.get(i + 1).text, t.text, start, i + 2));
-                penthouseAhead = null;
+                parts.add(new UnitPart(tokens.get(i + 1).text, t.text, i, i + 2));
                 start = -1;
                 i += 2;
                 continue;
@@ -4222,7 +4204,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 && (end == 1 || areAdjacent(tokens.get(end - 1), tokens.get(end)))) {
             end++;
         }
-        if (end == 2 && isBuildingSide(tokens, 0)) return tokens.get(1).text;
+
         return end > 1 ? unitValue(tokens, 1, end, false) : null;
     }
 
