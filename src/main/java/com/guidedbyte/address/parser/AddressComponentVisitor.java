@@ -826,6 +826,10 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     private static final Set<String> BUILDING_SIDES =
             Set.of("NORTH", "SOUTH", "EAST", "WEST", "NORD", "SUD", "EST", "OUEST", "N", "S", "E", "W", "O");
 
+    /** The numbers written in words after a building word: {@code TOWER ONE}, {@code TOWER II}. */
+    private static final Set<String> BUILDING_NUMBERS_IN_WORDS =
+            Set.of("ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN", "II", "III", "IV");
+
     /** Unit designators that name a floor, a building or a department, not the unit itself. */
     private static final Set<String> BUILDING_PART_DESIGNATORS =
             Set.of("FLOOR", "FL", "FLR", "ÉTAGE", "ETAGE", "BLDG", "BUILDING", "TOWER", "TWR", "DEPT", "DEPARTMENT");
@@ -4153,7 +4157,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                     && tokens.get(valueEnd - 1).type == CanadianAddressParser.HYPHEN) {
                 valueEnd--;
             }
-            String value = isBuildingSide(tokens, i) && valueEnd == valueStart + 1
+            boolean buildingWord = isBuildingSide(tokens, i) || isBuildingNumberInWords(tokens, i);
+            String value = buildingWord && valueEnd == valueStart + 1
                     ? tokens.get(valueStart).text
                     : unitValue(tokens, valueStart, valueEnd, wordValueAllowed);
             if (value == null) return null;
@@ -4247,6 +4252,13 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         return i + 1 < tokens.size()
                 && isBuildingWord(tokens.get(i).text)
                 && BUILDING_SIDES.contains(withoutPeriods(tokens.get(i + 1)));
+    }
+
+    /** True for {@code TOWER ONE} and {@code TOWER II}. */
+    private static boolean isBuildingNumberInWords(List<TokenInfo> tokens, int i) {
+        return i + 1 < tokens.size()
+                && isBuildingWord(tokens.get(i).text)
+                && BUILDING_NUMBERS_IN_WORDS.contains(tokens.get(i + 1).text);
     }
 
     /** True for {@code TOUR EST}: a tower and the side that names it. */

@@ -51,7 +51,7 @@ These count only as a whole line or a whole part between commas, because the sam
 
 The words are `TOWER`, `TWR`, `BUILDING`, `BLDG`, `TOUR` and `ÉDIFICE`. `IMMEUBLE` is left out. A building is:
 
-- **a word and a value:** `TOWER B`, `BLDG 4B`, `BUILDING K-12`, `ÉDIFICE 2`;
+- **a word and a value:** `TOWER B`, `BLDG 4B`, `BUILDING K-12`, `ÉDIFICE 2`, `TOWER ONE`, `TOWER II`;
 - **a word and a side,** before or after it, in English or French, in full or as a letter: `SOUTH TOWER`, `TOWER N`, `TOUR EST`;
 - **a line or part that ends in an English building word:** `LARKSPUR TOWER`, `SMITH & JONES TOWER`, `1900 LARKSPUR TOWER` when another line is the street;
 - **a line or part that starts with `TOUR` or `ÉDIFICE`:** `TOUR DES PINS`, `ÉDIFICE LAFONTAINE`. Outside Quebec `TOUR` needs a French linking word after it, since `TOUR OPERATORS GUILD` is a name. A street number may follow: `TOUR MAPLE 123 AVENUE DES PINS`;
