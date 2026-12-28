@@ -540,6 +540,27 @@ class FloorAndBuildingTest {
     @CsvSource(
             delimiter = '|',
             value = {
+                "2000 LARKSPUR TOWER, 100 KING ST W | building=2000 LARKSPUR TOWER; number=100; name=KING; type=ST; direction=W",
+                "100 KING ST W, 2000 LARKSPUR TOWER | building=2000 LARKSPUR TOWER; number=100; name=KING; type=ST; direction=W",
+                "2000 LARKSPUR TOWER, 10123 99 ST / EDMONTON AB T5J 0N3 | building=2000 LARKSPUR TOWER; number=10123; name=99; type=ST; city=EDMONTON",
+                "JOHN SMITH, 2000 LARKSPUR TOWER / 100 KING ST W | addressee=JOHN SMITH; building=2000 LARKSPUR TOWER; number=100; name=KING; type=ST; direction=W",
+                "2000 LARKSPUR TOWER, SUITE 5, 100 KING ST W | unit=5; building=2000 LARKSPUR TOWER; number=100; name=KING; type=ST; direction=W",
+                "100 KING ST W / 2000 LARKSPUR TOWER PO BOX 100 | building=2000 LARKSPUR TOWER; number=100; name=KING; type=ST; direction=W; box=100",
+                "500 NORTH TOWER, 100 KING ST W | unit=500; building=NORTH TOWER; number=100; name=KING; type=ST; direction=W",
+                "26TH FLOOR LARKSPUR TOWER, 100 KING ST W | unit=26; floor=26; building=LARKSPUR TOWER; number=100; name=KING; type=ST; direction=W",
+                "2000 LARKSPUR TOWER, JOHN SMITH | number=2000; name=LARKSPUR TOWER JOHN SMITH",
+                "2000 LARKSPUR TOWER, 24 HOUR CAFE | number=2000; name=LARKSPUR TOWER 24 HOUR CAFE",
+                "2000 LARKSPUR TOWER, 200 MAPLE TOWER | number=2000; name=LARKSPUR TOWER 200 MAPLE TOWER"
+            })
+    @DisplayName("A number and a building's name on the street's own line are the building")
+    void shouldReadNumberedBuildingBesideStreet(String address, String expected) {
+        assertFields(address, expected);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
                 "LARKSPUR BUILDING / MAIN ST | building=LARKSPUR BUILDING; name=MAIN; type=ST",
                 "LARKSPUR BUILDING / HIGHWAY 38 | building=LARKSPUR BUILDING; name=HIGHWAY 38",
                 "BUILDING 7, MAIN ST / JOHN SMITH | addressee=JOHN SMITH; building=BUILDING 7; name=MAIN; type=ST",

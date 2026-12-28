@@ -53,7 +53,7 @@ The words are `TOWER`, `TWR`, `BUILDING`, `BLDG`, `TOUR` and `ÉDIFICE`. `IMMEUB
 
 - **a word and a value:** `TOWER B`, `BLDG 4B`, `BUILDING K-12`, `ÉDIFICE 2`, `TOWER ONE`, `TOWER II`;
 - **a word and a side,** before or after it, in English or French, in full or as a letter: `SOUTH TOWER`, `TOWER N`, `TOUR EST`;
-- **a line or part that ends in an English building word:** `LARKSPUR TOWER`, `SMITH & JONES TOWER`, `1900 LARKSPUR TOWER` when another line is the street;
+- **a line or part that ends in an English building word:** `LARKSPUR TOWER`, `SMITH & JONES TOWER`, `1900 LARKSPUR TOWER` when another line or part is the street (`1900 LARKSPUR TOWER, 100 KING ST W`). The number stays in the building's name, but `500 NORTH TOWER` is unit 500;
 - **a line or part that starts with `TOUR` or `ÉDIFICE`:** `TOUR DES PINS`, `ÉDIFICE LAFONTAINE`. Outside Quebec `TOUR` needs a French linking word after it, since `TOUR OPERATORS GUILD` is a name. A street number may follow: `TOUR MAPLE 123 AVENUE DES PINS`;
 - **a name, a building word and a value:** `LARKSPUR CENTRE TOWER B`, kept whole. A name that reads like a street is kept too when another part gives the street with its number: `LARKSPUR WHARF TOWER 1` beside `100 KING ST W`. When none does, the name is the street: `100, KING ST TOWER 1` is TOWER 1 on KING ST.
 

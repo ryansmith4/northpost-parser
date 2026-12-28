@@ -2342,7 +2342,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      */
     private boolean isNamedBuilding(List<TokenInfo> tokens) {
 
-        if (isNamedFrenchBuilding(tokens)) return true;
+        if (isNamedFrenchBuilding(tokens) || isNumberedBuildingBesideStreet(tokens)) return true;
         TokenInfo first = tokens.get(0);
         boolean canBeName = tokens.size() > 1
                 && first.type == CanadianAddressParser.WORD
@@ -2390,6 +2390,21 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 || !stripPeriod(tokens.get(0).text).equals("TOUR")
                 || FRENCH_LINKING_WORDS.contains(tokens.get(1).text);
         return french && tokens.stream().noneMatch(t -> hasDigit(t) || COMPANY_ENDINGS.contains(withoutPeriods(t)));
+    }
+
+    /**
+     * True for {@code 1900 MAPLE TOWER} when another part is certainly the street: {@code 100 KING ST W}. In {@code 500
+     * NORTH TOWER} the number is a unit.
+     */
+    private boolean isNumberedBuildingBesideStreet(List<TokenInfo> tokens) {
+        if (!isNumberedBuilding(tokens)) return false;
+        List<TokenInfo> name = tokens.subList(1, tokens.size());
+        return unitOnlyLine(name) == null
+                && isNamedBuilding(name)
+                && numberedStreets.stream()
+                        .anyMatch(part -> isNumberedStreetLine(part)
+                                && !part.contains(tokens.get(0))
+                                && readsAsStreet(part.subList(1, part.size())));
     }
 
     /** True for a line that starts with a number and ends like a building: {@code 1900 MAPLE TOWER}. */
