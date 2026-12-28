@@ -40,6 +40,8 @@ class FloorAndBuildingTest {
                 "12TH FLOOR 123 MAIN ST                 | unit=12; floor=12; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / FLR 2                    | unit=2; floor=2; number=123; name=MAIN; type=ST",
                 "123 MAIN ST (2ND FLOOR)                | unit=2; floor=2; number=123; name=MAIN; type=ST",
+                "123 MAIN ST (BASEMENT)                 | unit=BASEMENT; floor=BASEMENT; number=123; name=MAIN; type=ST",
+                "123 MAIN ST / (BASEMENT)               | unit=BASEMENT; floor=BASEMENT; number=123; name=MAIN; type=ST",
                 // With a unit, that one is the unit
                 "123 MAIN ST / SUITE 5, 12TH FLOOR      | unit=5; floor=12; number=123; name=MAIN; type=ST",
                 "123 MAIN ST SUITE 5 / 12TH FLOOR       | unit=5; floor=12; number=123; name=MAIN; type=ST",
@@ -125,6 +127,7 @@ class FloorAndBuildingTest {
                 "HIGH LEVEL / 123 MAIN ST        | addressee=HIGH LEVEL; number=123; name=MAIN; type=ST",
                 "FIRST FLOOR CAFE / 123 MAIN ST  | addressee=FIRST FLOOR CAFE; number=123; name=MAIN; type=ST",
                 "THE BASEMENT / 123 MAIN ST      | addressee=THE BASEMENT; number=123; name=MAIN; type=ST",
+                "RURAL DEVELOPMENT COUNCIL (RDC) / 123 MAIN ST | addressee=RURAL DEVELOPMENT COUNCIL ( RDC ); number=123; name=MAIN; type=ST",
                 // The floor is not guessed from the unit
                 "123 MAIN ST / SUITE 1200        | unit=1200; number=123; name=MAIN; type=ST"
             })
@@ -187,6 +190,8 @@ class FloorAndBuildingTest {
                 "123 MAIN ST / TOWER B, 12TH FLOOR         | unit=12; floor=12; building=TOWER B; number=123; name=MAIN; type=ST",
                 // A building's number and a unit of three digits or more
                 "123 MAIN ST / BUILDING 7-201              | unit=201; building=BUILDING 7; number=123; name=MAIN; type=ST",
+                "123 MAIN ST BUILDING 7-201                | unit=201; building=BUILDING 7; number=123; name=MAIN; type=ST",
+                "123 MAIN ST TOWER 12-900, TORONTO ON M5V 2Y7 | unit=900; building=TOWER 12; number=123; name=MAIN; type=ST",
                 // Two buildings
                 "123 MAIN ST / BUILDING 7, TOWER B         | building=BUILDING 7, TOWER B; number=123; name=MAIN; type=ST",
                 "TOWER B / 123 MAIN ST / TOWER B           | building=TOWER B; number=123; name=MAIN; type=ST",
@@ -315,7 +320,10 @@ class FloorAndBuildingTest {
                 "BUILDING 7 MANAGEMENT INC / 123 MAIN ST  | addressee=BUILDING 7 MANAGEMENT INC; number=123; name=MAIN; type=ST",
                 // A department is neither a unit nor a building
                 "JOHN SMITH / DEPT 5 / 123 MAIN ST        | addressee=JOHN SMITH; careOf=DEPT 5; number=123; name=MAIN; type=ST",
+                "DEPT 40-3 / PO BOX 100                   | addressee=DEPT 40-3; box=100",
                 "DEPT 5 / 123 MAIN ST SUITE 9             | addressee=DEPT 5; unit=9; number=123; name=MAIN; type=ST",
+                "JOHN SMITH, 123 MAIN ST, DEPT 5, TORONTO ON M5V 2Y7 | addressee=JOHN SMITH; careOf=DEPT 5; number=123; name=MAIN; type=ST",
+                "DEPT 5, JOHN SMITH, 123 MAIN ST, TORONTO ON M5V 2Y7 | addressee=JOHN SMITH; careOf=DEPT 5; number=123; name=MAIN; type=ST",
                 "JOHN SMITH / DEPT OF BIOLOGY / 123 MAIN ST | addressee=JOHN SMITH; careOf=DEPT OF BIOLOGY; number=123; name=MAIN; type=ST"
             })
     @DisplayName("Streets, names and departments are not buildings")

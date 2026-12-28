@@ -13,7 +13,7 @@ These are the repository owner's rulings.
 3. When the address gives no other unit, the floor is the unit as well. With `SUITE 5, 12TH FLOOR` the unit is 5 and the floor 12.
 4. Neither changes how two numbers with a hyphen are read. `5-123 MAIN ST` is unit 5 at 123, with or without `12TH FLOOR` or `TOWER B`.
 5. A floor is never guessed from the unit: `SUITE 1200` gives no floor.
-6. `DEPT 5` is neither a unit nor a building. It is a name.
+6. `DEPT 5` is neither a unit nor a building. It is a name, and comes after the other names of the address: the first of them is the addressee.
 
 ## How it works (`takeFloorsAndBuildings`)
 
@@ -43,7 +43,7 @@ These count only as a whole line or a whole part between commas, because the sam
 - `FIRST` to `TWENTIETH` and `PREMIER` to `VINGTIÈME` with a floor word or `LEVEL` give the number;
 - `MAIN`, `GROUND`, `LOWER`, `UPPER` and `TOP` with `FLOOR` or `LEVEL`, and `CONCOURSE LEVEL` and `LOBBY LEVEL`, give the word;
 - `LEVEL 2` and `NIVEAU 2` give the number;
-- `BASEMENT`, `BSMT`, `MEZZANINE`, `REZ-DE-CHAUSSÉE`, `RDC` and `SOUS-SOL` stand alone.
+- `BASEMENT`, `BSMT`, `MEZZANINE`, `REZ-DE-CHAUSSÉE`, `RDC` and `SOUS-SOL` stand alone. In parentheses after a name, `(RDC)` is the name's initials.
 
 `UPPER`, `LOWER`, `MAIN` and `REAR` alone are left out (issue #98), and so is `HIGH LEVEL`, which is a name. In `APT BSMT` the word is the unit and there is no floor.
 
@@ -63,7 +63,7 @@ Streets named with these words keep them: `TOWER RD`, `SOUTH TOWER RD`, `CH DE L
 
 ### A building and numbers with a hyphen
 
-- `BUILDING 7-201`, with three digits or more after the hyphen, is unit 201 in BUILDING 7. `BUILDING 3-12` and `BUILDING K-12` stay whole.
+- `BUILDING 7-201`, with three digits or more after the hyphen, is unit 201 in BUILDING 7, on a line of its own or after the street. `BUILDING 3-12` and `BUILDING K-12` stay whole.
 - `BUILDING 5-123 MAIN ST` is BUILDING 5 at number 123.
 - `TOUR 2-100 RUE PRINCIPALE` is TOUR 2 at number 100.
 
