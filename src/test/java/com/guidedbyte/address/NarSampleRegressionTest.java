@@ -73,17 +73,7 @@ class NarSampleRegressionTest {
                 diffs.add(expected.description() + "\n    parse failed: " + result.errors());
                 continue;
             }
-            var c = result.components();
-            Fixture actual = new Fixture(
-                    expected.address(),
-                    c.streetNumber(),
-                    c.streetName(),
-                    c.streetType(),
-                    c.streetDirection(),
-                    c.unitNumber(),
-                    c.municipality(),
-                    c.province(),
-                    c.postalCode());
+            Fixture actual = Fixture.of(expected.address(), result.components());
             if (!actual.equals(expected)) {
                 rowsWithDiffs++;
                 diffs.add(describeDiff(expected, actual));
@@ -116,6 +106,8 @@ class NarSampleRegressionTest {
         field(sb, "city", expected.city(), actual.city());
         field(sb, "province", expected.province(), actual.province());
         field(sb, "postalCode", expected.postalCode(), actual.postalCode());
+        field(sb, "floor", expected.floor(), actual.floor());
+        field(sb, "building", expected.building(), actual.building());
         return sb.toString();
     }
 

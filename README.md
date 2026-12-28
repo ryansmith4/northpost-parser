@@ -39,7 +39,7 @@ implementation("com.guidedbyte:northpost-parser:1.1.0")
 
 ## Features
 
-- **Full address decomposition** — addressee, unit, street number/name/type/direction, municipality, province, postal code, and more
+- **Full address decomposition** — addressee, unit, floor, building, street number/name/type/direction, municipality, province, postal code, and more
 - **English and French** — recognizes ~120 English and ~30 French street types, bilingual directionals (N/S/E/W, NORD/SUD/EST/OUEST, NO/SO), province names in both languages, and French linking particles (DE, DU, DES, etc.); the word lists are described in [docs/street-words.md](docs/street-words.md)
 - **Smart disambiguation** — French type-first detection (RUE PRINCIPALE), lettered avenues (AVENUE P), opposing direction pairs (EAST WEST RD), French article prefixes (GRANDE ALLEE), type-as-name guard (AVENUE RD → name=AVENUE, type=RD)
 - **Preserves what you write** — hyphens (2E-ET-3E), slashes (36/37), ampersands (6 & 10), spaced dashes (RD - RTE 113), and parentheses (DRIVEWAY (THE)) retained in street names
@@ -136,6 +136,17 @@ Compound identifiers:             GD STN MAIN
 
 **Two numbers with a hyphen** are a unit and a street number, as Canada Post writes them (`5-456 ELM AVE` is unit 5 at 456). When the address also gives a unit with a unit word, that unit is kept and the street number holds both numbers: `1236-1238 QUEEN PL N` with `RM 710D` returns unit `710D` and street number `1236-1238`. So `streetNumber()` can contain a hyphen. People also write a hyphen between a street number and a numbered street, which Canada Post's format does not allow (`10123 - 99 ST NW`). That is read as number 10123 on 99 ST NW when the words, the numbers, the province or a unit word settle it, and as unit and street number otherwise; `10123 99 ST NW`, with a space and no hyphen, is never in doubt. The full rules for units and hyphens, and the forms the parser is known to get wrong, are in [docs/units-and-hyphen-pairs.md](docs/units-and-hyphen-pairs.md).
 
+**A floor and a building** have fields of their own, `floor()` and `building()`:
+
+| Written with `123 MAIN ST` | `unitNumber()` | `floor()` | `building()` |
+|---|---|---|---|
+| `SUITE 5, 12TH FLOOR, TOWER B` | `5` | `12` | `TOWER B` |
+| `12TH FLOOR` | `12` | `12` | |
+| `MAIN FLOOR` | `MAIN` | `MAIN` | |
+| `SOUTH TOWER` | | | `SOUTH TOWER` |
+
+A building is never the unit. A floor is the unit as well when the address gives no other. `getFormattedAddress()` prints both on a line above the street, and `getFormattedStreetAddress()`, the street line by itself, leaves out a unit that is only the floor; `getFormattedBuildingAndFloor()` gives the line above. The full rules are in [docs/floors-and-buildings.md](docs/floors-and-buildings.md).
+
 **A street type written against its number** is read as the type: `10123 99ST` returns street name `99` and type `ST`, the same as `10123 99 ST`. `21ST` can also be the ordinal, so the province decides: name `21` and type `ST` in Alberta, name `21ST` and no type in Ontario. If you store street names or match on them, compare the name and the type together. The full rules are in [docs/street-words.md](docs/street-words.md#a-type-joined-to-its-number).
 
 ## Architecture
@@ -200,12 +211,13 @@ This approach correctly handles addresses with or without an addressee line, reg
 | `AddressParserTest` | Unit | About 200 tests across 20+ categories — civic, French, PO box, rural, lettered avenues, direction pairs, type disambiguation, hyphen/slash/ampersand preservation, edge cases, validation, batch, performance |
 | `OdaAddressTest` | Parameterized | About 150 curated addresses from Statistics Canada ODA datasets |
 | `LayoutAddressTest` | Parameterized | Hand-written addresses that vary the layout, such as a unit on a line of its own. The bulk datasets use one layout, so they cannot catch these |
+| `FloorAndBuildingTest` | Parameterized | Floors and buildings wherever they are written, how they are printed, and that the printed address reads back the same |
 | `NarUnitLayoutTest` | Parameterized | The NAR sample addresses that have a unit, rewritten with the unit on its own line, between commas or after the street; the same fields must come back |
 | `NarSampleRegressionTest` | Parameterized | About 2,400 NAR addresses from all 13 provinces and territories plus known-hard patterns, replayed against the parser's recorded output (one test per province) |
 
 ### NAR Regression Sample
 
-`src/test/resources/nar_sample_addresses.csv` holds about 2,400 addresses drawn from the National Address Register across all 13 provinces and territories, each with the exact component values the parser produced for it. `NarSampleRegressionTest` replays the file on every `./gradlew test`, so a change in parser behaviour, including one introduced by an ANTLR runtime bump, fails the build without the multi-gigabyte bulk datasets. The file is also the conformance target for ports of the parser to other languages: feed each `address` column (with `\n` expanded to a line break) to the port and compare the eight remaining columns exactly.
+`src/test/resources/nar_sample_addresses.csv` holds about 2,400 addresses drawn from the National Address Register across all 13 provinces and territories, each with the exact component values the parser produced for it. `NarSampleRegressionTest` replays the file on every `./gradlew test`, so a change in parser behaviour, including one introduced by an ANTLR runtime bump, fails the build without the multi-gigabyte bulk datasets. The file is also the conformance target for ports of the parser to other languages: feed each `address` column (with `\n` expanded to a line break) to the port and compare the ten remaining columns exactly.
 
 Rows are stratified by province, with small provinces over-weighted so Ontario and Quebec do not dominate, and within a province by shape (unit, street type, direction and civic suffix present or absent). Known-hard patterns get their own sections: New Brunswick `ROUTE nnn`, Quebec `GRANDE ALLÉE`-style odonyms, lettered and numbered streets, fractional civic numbers and compound unit labels.
 
@@ -318,13 +330,15 @@ NorthPost Parser follows [Semantic Versioning](https://semver.org/). Release tag
 
 **What the version number covers.** The public API is the `com.guidedbyte.address.model` and `com.guidedbyte.address.service` packages: `AddressParserService` and its nested types, `AddressComponents` with its builder and enums, and `NormalizationStrategy`. The `com.guidedbyte.address.parser` package and the generated ANTLR classes are implementation details and may change in any release.
 
-- **MAJOR**: a change that breaks code compiled against or written for the public API. Removing or renaming a public type, method, constructor, builder field or enum constant counts, and so does changing what a field means (for example, moving the unit number to a different field).
-- **MINOR**: new public API, new enum constants, support for new street types or address formats, and parsing improvements that change the output for some inputs. Upgrading needs no code changes, with the enum caveat below.
+- **MAJOR**: a change that breaks code compiled against or written for the public API. Removing or renaming a public type, method, constructor, builder field or enum constant counts, and so does changing the definition of an existing field.
+- **MINOR**: new public API, new fields, new enum constants, support for new street types or address formats, and parsing improvements that change the output for some inputs. Splitting what a field holds more accurately into new fields is such an improvement. Upgrading needs no code changes, with the enum and record caveats below.
 - **PATCH**: bug fixes, dependency updates for security advisories, and documentation. A security fix to a dependency shipped in the artifact is released as a patch, unless the fix is a new major version of that dependency (see below) or it is released together with other changes that need a higher number.
 
 **Parse output can change in a minor release.** The parser is validated against millions of real addresses, and improving accuracy means some inputs parse differently after an upgrade. Such changes are listed in the release notes. If your code depends on exact output for specific inputs, pin the minor version and test before upgrading.
 
 **New enum constants are minor, but check exhaustive switches.** Adding a constant to `AddressType`, `ParsingMode`, `ParsingStrategy` or `NormalizationStrategy` does not break compiled code, but a `switch` expression over the enum with no `default` branch stops compiling. Add a `default` branch if you want to take minor upgrades without source changes.
+
+**New components of `AddressComponents` are minor, but check record patterns.** The earlier constructors and the builder keep working, but code that takes the record apart with a pattern (`case AddressComponents(var addressee, ...)`) must name every component, so it stops compiling until the new ones are added.
 
 **Shipped dependencies count as part of the library.** `antlr4-runtime` and `slf4j-api` reach your application through this library, so your build may pick up the versions declared here. A new major version of either is released as at least a minor version of NorthPost Parser and named in the release notes. If it means you have to change your own setup (as SLF4J 2 did for logging backends), the release is a major version.
 

@@ -2,15 +2,25 @@ package com.guidedbyte.address.model;
 
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Represents the parsed components of a Canadian postal address. This class uses Java 21 features including records for
  * immutability and pattern matching capabilities.
+ *
+ * @param unitNumber the apartment, suite or unit; the floor when the address gives a floor and no unit
+ * @param floor the floor as written, without its word: {@code 12} from {@code 12TH FLOOR}, {@code MAIN} from
+ *     {@code MAIN FLOOR}
+ * @param building the building as written, with its word: {@code TOWER B}, {@code SOUTH TOWER}, {@code TOUR DES PINS}
  */
 public record AddressComponents(
         String addressee,
         String careOf,
         String unitNumber,
+        String floor,
+        String building,
         String streetNumber,
         String streetName,
         String streetType,
@@ -48,6 +58,8 @@ public record AddressComponents(
         addressee = normalize(addressee);
         careOf = normalize(careOf);
         unitNumber = normalize(unitNumber);
+        floor = normalize(floor);
+        building = normalize(building);
         streetNumber = normalize(streetNumber);
         streetName = normalize(streetName);
         streetType = normalize(streetType);
@@ -65,6 +77,47 @@ public record AddressComponents(
         Objects.requireNonNull(parsingMode, "Parsing mode cannot be null");
     }
 
+    /** Creates components with no floor and no building. */
+    public AddressComponents(
+            String addressee,
+            String careOf,
+            String unitNumber,
+            String streetNumber,
+            String streetName,
+            String streetType,
+            String streetDirection,
+            String postalBoxNumber,
+            String ruralRoute,
+            String siteInfo,
+            String municipality,
+            String province,
+            String postalCode,
+            String country,
+            AddressType addressType,
+            ParsingMode parsingMode,
+            boolean isComplete) {
+        this(
+                addressee,
+                careOf,
+                unitNumber,
+                "",
+                "",
+                streetNumber,
+                streetName,
+                streetType,
+                streetDirection,
+                postalBoxNumber,
+                ruralRoute,
+                siteInfo,
+                municipality,
+                province,
+                postalCode,
+                country,
+                addressType,
+                parsingMode,
+                isComplete);
+    }
+
     private static String normalize(String value) {
         return value == null ? "" : value.trim().toUpperCase();
     }
@@ -74,6 +127,8 @@ public record AddressComponents(
         private String addressee = "";
         private String careOf = "";
         private String unitNumber = "";
+        private String floor = "";
+        private String building = "";
         private String streetNumber = "";
         private String streetName = "";
         private String streetType = "";
@@ -101,6 +156,16 @@ public record AddressComponents(
 
         public Builder unitNumber(String unitNumber) {
             this.unitNumber = unitNumber;
+            return this;
+        }
+
+        public Builder floor(String floor) {
+            this.floor = floor;
+            return this;
+        }
+
+        public Builder building(String building) {
+            this.building = building;
             return this;
         }
 
@@ -179,6 +244,8 @@ public record AddressComponents(
                     addressee,
                     careOf,
                     unitNumber,
+                    floor,
+                    building,
                     streetNumber,
                     streetName,
                     streetType,
@@ -211,6 +278,14 @@ public record AddressComponents(
 
     public boolean hasUnitNumber() {
         return !unitNumber.isEmpty();
+    }
+
+    public boolean hasFloor() {
+        return !floor.isEmpty();
+    }
+
+    public boolean hasBuilding() {
+        return !building.isEmpty();
     }
 
     public boolean hasStreetNumber() {
@@ -253,11 +328,49 @@ public record AddressComponents(
         return !country.isEmpty();
     }
 
-    /** Returns the full street address as a formatted string */
+    /** Floors written with no word after them. */
+    private static final Set<String> FLOORS_WITHOUT_WORD = Set.of(
+            "BASEMENT",
+            "BSMT",
+            "BSMNT",
+            "MEZZANINE",
+            "MEZZ",
+            "RDC",
+            "REZ-DE-CHAUSSÉE",
+            "REZ-DE-CHAUSSEE",
+            "REZ DE CHAUSSÉE",
+            "REZ DE CHAUSSEE",
+            "SOUS-SOL",
+            "SOUS SOL");
+
+    /** Floors that are called a level: {@code LOBBY LEVEL}. */
+    private static final Set<String> LEVELS = Set.of("CONCOURSE", "LOBBY");
+
+    /**
+     * Returns the building and the floor as one line, in English: {@code TOWER B, FLOOR 12}, {@code MAIN FLOOR}. Canada
+     * Post places it above the street line.
+     */
+    public Optional<String> getFormattedBuildingAndFloor() {
+        String line =
+                Stream.of(building, floorWithWord()).filter(s -> !s.isEmpty()).collect(Collectors.joining(", "));
+        return line.isEmpty() ? Optional.empty() : Optional.of(line);
+    }
+
+    private String floorWithWord() {
+        if (!hasFloor() || FLOORS_WITHOUT_WORD.contains(floor)) return floor;
+        if (LEVELS.contains(floor)) return floor + " LEVEL";
+        boolean word = floor.length() > 2 && floor.chars().noneMatch(Character::isDigit);
+        return word ? floor + " FLOOR" : "FLOOR " + floor;
+    }
+
+    /**
+     * Returns the street line as a formatted string: {@code 5-123 MAIN ST}. A unit that is only the floor is left out,
+     * since {@link #getFormattedBuildingAndFloor()} gives it.
+     */
     public Optional<String> getFormattedStreetAddress() {
         StringBuilder sb = new StringBuilder();
 
-        if (hasUnitNumber()) {
+        if (hasUnitNumber() && !unitNumber.equals(floor)) {
             sb.append(unitNumber).append("-");
         }
 
@@ -326,7 +439,9 @@ public record AddressComponents(
         return result.isEmpty() ? Optional.empty() : Optional.of(result);
     }
 
-    /** Returns a formatted multi-line address string */
+    /**
+     * Returns a formatted multi-line address string. The building and the floor are on a line above the street or box.
+     */
     public String getFormattedAddress() {
         StringBuilder sb = new StringBuilder();
 
@@ -338,6 +453,7 @@ public record AddressComponents(
             sb.append("C/O ").append(careOf).append("\n");
         }
 
+        getFormattedBuildingAndFloor().ifPresent(line -> sb.append(line).append("\n"));
         getFormattedCivicLine().ifPresent(line -> sb.append(line).append("\n"));
         getFormattedLastLine().ifPresent(line -> sb.append(line).append("\n"));
 
@@ -370,6 +486,8 @@ public record AddressComponents(
                 addressee,
                 careOf,
                 unitNumber,
+                floor,
+                building,
                 streetNumber,
                 streetName,
                 AddressNormalizer.normalizeStreetType(streetType, strategy),
@@ -408,6 +526,8 @@ public record AddressComponents(
                 + parsingMode + ", isComplete="
                 + isComplete + ", addressee='"
                 + addressee + '\'' + (hasCareOf() ? ", careOf='" + careOf + '\'' : "")
+                + (hasFloor() ? ", floor='" + floor + '\'' : "")
+                + (hasBuilding() ? ", building='" + building + '\'' : "")
                 + (hasStreetNumber() ? ", streetNumber='" + streetNumber + '\'' : "")
                 + (hasStreetName() ? ", streetName='" + streetName + '\'' : "")
                 + (hasStreetType() ? ", streetType='" + streetType + '\'' : "")
