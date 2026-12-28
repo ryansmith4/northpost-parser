@@ -1034,6 +1034,8 @@ class AddressParserTest {
                     addressee,
                     c.careOf(),
                     c.unitNumber(),
+                    c.floor(),
+                    c.building(),
                     c.streetNumber(),
                     c.streetName(),
                     c.streetType(),
@@ -1798,6 +1800,87 @@ class AddressParserTest {
                     .isFalse();
             assertThat(region().streetName("MAIN").postalCode("").build().isMailingValid())
                     .isFalse();
+        }
+
+        @Test
+        @DisplayName("The builder and normalize() keep every component")
+        void shouldKeepEveryComponent() throws ReflectiveOperationException {
+            var parts = AddressComponents.class.getRecordComponents();
+            var types = new Class<?>[parts.length];
+            var values = new Object[parts.length];
+            var builder = AddressComponents.builder();
+            for (int i = 0; i < parts.length; i++) {
+                String name = parts[i].getName();
+                types[i] = parts[i].getType();
+                if (types[i] == String.class) values[i] = "VALUE OF " + name.toUpperCase();
+                else if (types[i] == boolean.class) values[i] = true;
+                else values[i] = types[i].getEnumConstants()[0]; // not what the builder starts with
+                AddressComponents.Builder.class.getMethod(name, types[i]).invoke(builder, values[i]);
+            }
+            var expected = AddressComponents.class.getConstructor(types).newInstance(values);
+
+            assertThat(builder.build()).isEqualTo(expected);
+            for (var strategy : NormalizationStrategy.values()) {
+                // The words are no street type and no direction, so nothing changes
+                assertThat(expected.normalize(strategy)).isEqualTo(expected);
+            }
+        }
+
+        @Test
+        @DisplayName("The constructor without a floor and a building leaves both empty")
+        void shouldKeepOldConstructor() {
+            var components = new AddressComponents(
+                    "JOHN SMITH",
+                    "JANE DOE",
+                    "5",
+                    "123",
+                    "MAIN",
+                    "ST",
+                    "W",
+                    "100",
+                    "2",
+                    "SITE 6",
+                    "TORONTO",
+                    "ON",
+                    "M5V 2Y7",
+                    "CANADA",
+                    AddressType.MIXED,
+                    ParsingMode.STRICT,
+                    true);
+
+            assertThat(components)
+                    .isEqualTo(AddressComponents.builder()
+                            .addressee("JOHN SMITH")
+                            .careOf("JANE DOE")
+                            .unitNumber("5")
+                            .streetNumber("123")
+                            .streetName("MAIN")
+                            .streetType("ST")
+                            .streetDirection("W")
+                            .postalBoxNumber("100")
+                            .ruralRoute("2")
+                            .siteInfo("SITE 6")
+                            .municipality("TORONTO")
+                            .province("ON")
+                            .postalCode("M5V 2Y7")
+                            .country("CANADA")
+                            .addressType(AddressType.MIXED)
+                            .parsingMode(ParsingMode.STRICT)
+                            .isComplete(true)
+                            .build());
+            assertThat(components.hasFloor()).isFalse();
+            assertThat(components.hasBuilding()).isFalse();
+        }
+
+        @Test
+        @DisplayName("toString() shows a floor and a building only when there is one")
+        void shouldShowFloorAndBuildingInText() {
+            var both = region().floor("12").building("Tower B").build();
+
+            assertThat(both.hasFloor()).isTrue();
+            assertThat(both.hasBuilding()).isTrue();
+            assertThat(both.toString()).contains("floor='12'", "building='TOWER B'");
+            assertThat(region().build().toString()).doesNotContain("floor", "building");
         }
 
         private AddressComponents.Builder region() {
