@@ -14,6 +14,8 @@ It describes what the parser does now. What changed between releases is in the r
 
 `UNITÉ` (Canada Post's French for Unit), with or without the accent, is a unit word wherever `UNIT` is: on a line of its own, before the street number and after the street (`123 RUE PRINCIPALE UNITÉ 12`). It takes the same word values as `UNIT` (`UNITÉ BSMT`). No register street has it in its name.
 
+`LOCAL`, `PIÈCE`, `SALLE`, `CHAMBRE`, `TOUR` and `ÉDIFICE`, with or without accents, are unit words only when a unit follows, since they are also in names and in streets such as `CH DE LA TOUR`. The rules are in [units-and-hyphen-pairs.md](units-and-hyphen-pairs.md). `IMMEUBLE` is left out.
+
 ## Directions
 
 - **After the street only:** `NO` (Nord-Ouest) and `SO` (Sud-Ouest), Canada Post's French abbreviations, and the long forms with a hyphen: `NORD-EST`, `NORD-OUEST`, `SUD-EST`, `SUD-OUEST`. The field keeps the word as written, as it does for `O`. They are never read before the street or between the name and the type, where `NO` means number (`NO 3 MAPLE SQ`, `CONCESSION NO RD`).

@@ -87,6 +87,7 @@ A line that starts with a French street type after its number (`123 BLVD DU QUEB
 
 - On the first line, above the street, a unit or a floor and then ordinary words are a name: `PH 7 SALON`, `13TH FLOOR CANNABIS`. So is one that ends with a company ending, whatever the words: `2ND FLOOR VIEW PRODUCTIONS INC`. A direction, or a word that ends building names, is not ordinary: `2ND FLOOR SOUTH TOWER` gives unit 2. A unit that is a letter counts only when the line ends with a company ending (`SUITE Y INC`).
 - Beside a box, a rural route, general delivery or a numbered street, words that start with a unit word and do not read like a street are a name: `DEPARTMENT OF JUSTICE`, `TOWER RECORDS`.
+- `LOCAL`, `PIÈCE`, `SALLE`, `CHAMBRE`, `TOUR` and `ÉDIFICE` are ordinary words unless a unit follows, so `LOCAL HEROES PIZZA` is read like any other name. `TOUR DES PINS` is a building's name. Which uses are units, and when `LOCAL 12` is a union's local, is in [units-and-hyphen-pairs.md](units-and-hyphen-pairs.md).
 
 ## A street written over two lines
 
