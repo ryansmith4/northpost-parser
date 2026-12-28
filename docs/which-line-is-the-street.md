@@ -11,7 +11,7 @@ These are the repository owner's rulings.
 3. Of two complete streets, the later one is the street. It is nearer the city line.
 4. A street with an ordinary street type (`ST`, `AVE`) is surer than one whose last word also ends names (`COURT`, `PLACE`, and their short forms `CRT`, `PL`), above or below it.
 5. A line that ends like a building's name (`1900 MAPLE CTR`) is the street only when no other line can be. `123 BROADWAY` above or below it is the street, though it has no street type.
-6. When two lines are equally sure, the lower one is the street: the address is read from the bottom up.
+6. When two lines are equally sure, the lower one is the street: the address is read from the bottom up. When neither has a street type, a line with a floor after it gives way to one with none ([floors-and-buildings.md](floors-and-buildings.md)).
 7. The first name in the address is the addressee and the next one goes to care-of.
 
 ## The city, the province and the postal code come first

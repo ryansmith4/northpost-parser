@@ -352,7 +352,7 @@ class FloorAndBuildingTest {
                 // In French
                 "123 RUE PRINCIPALE E, TOUR OUEST / MONTRÉAL QC H2X 1Y4 | building=TOUR OUEST; number=123; name=PRINCIPALE; type=RUE; direction=E",
                 "123 RUE PRINCIPALE / TOUR SUD C.P. 100 / MONTRÉAL QC H2X 1Y4 | building=TOUR SUD; number=123; name=PRINCIPALE; type=RUE; box=100",
-                "123 RUE PRINCIPALE / TOUR EST, BUREAU 200 C.P. 100 / MONTRÉAL QC H2X 1Y4 | unit=200; building=TOUR EST; number=123; name=PRINCIPALE; type=RUE",
+                "123 RUE PRINCIPALE / TOUR EST, BUREAU 200 C.P. 100 / MONTRÉAL QC H2X 1Y4 | unit=200; building=TOUR EST; number=123; name=PRINCIPALE; type=RUE; box=100",
                 "123 RUE PRINCIPALE, TOUR A, 2E ÉTAGE / MONTRÉAL QC H2X 1Y4 | unit=2; floor=2; building=TOUR A; number=123; name=PRINCIPALE; type=RUE",
                 "2E ÉTAGE 123 RUE PRINCIPALE TOUR EST / MONTRÉAL QC H2X 1Y4 | unit=2; floor=2; building=TOUR EST; number=123; name=PRINCIPALE; type=RUE",
                 "123 RUE PRINCIPALE, BUREAU 4, ÉDIFICE LAFONTAINE, MONTRÉAL QC H2X 1Y4 | unit=4; building=ÉDIFICE LAFONTAINE; number=123; name=PRINCIPALE; type=RUE",
@@ -549,7 +549,7 @@ class FloorAndBuildingTest {
                 "2000 LARKSPUR TOWER, SUITE 5, 100 KING ST W | unit=5; building=2000 LARKSPUR TOWER; number=100; name=KING; type=ST; direction=W",
                 "100 KING ST W / 2000 LARKSPUR TOWER PO BOX 100 | building=2000 LARKSPUR TOWER; number=100; name=KING; type=ST; direction=W; box=100",
                 "26TH FLOOR LARKSPUR TOWER PO BOX 100 | unit=26; floor=26; building=LARKSPUR TOWER; box=100",
-                "100 KING ST W / SUITE 5 LARKSPUR TOWER PO BOX 100 | unit=5; building=LARKSPUR TOWER; number=100; name=KING; type=ST; direction=W",
+                "100 KING ST W / SUITE 5 LARKSPUR TOWER PO BOX 100 | unit=5; building=LARKSPUR TOWER; number=100; name=KING; type=ST; direction=W; box=100",
                 "100 KING ST W / 26TH FLOOR LARKSPUR TOWER - PO BOX 100 | unit=26; floor=26; building=LARKSPUR TOWER; number=100; name=KING; type=ST; direction=W; box=100",
                 "500 NORTH TOWER, 100 KING ST W | unit=500; building=NORTH TOWER; number=100; name=KING; type=ST; direction=W",
                 "500 - NORTH TOWER / 100 KING ST W | unit=500; building=NORTH TOWER; number=100; name=KING; type=ST; direction=W",
@@ -569,17 +569,92 @@ class FloorAndBuildingTest {
     @CsvSource(
             delimiter = '|',
             value = {
+                "TOWER B / SUITE 200 PO BOX 100 | unit=200; building=TOWER B; box=100",
+                "TOWER B, SUITE 200 PO BOX 100, TORONTO ON M5V 2Y7 | unit=200; building=TOWER B; box=100",
+                "TOWER B / 123 MAIN ST / SUITE 200 PO BOX 100 | unit=200; building=TOWER B; number=123; name=MAIN; type=ST; box=100",
+                "100 KING ST W / LARKSPUR TOWER, SUITE 700, BOX 100 | unit=700; building=LARKSPUR TOWER; number=100; name=KING; type=ST; direction=W; box=100",
+                "100 KING ST W / SUITE 700, BOX 100, LARKSPUR TOWER | unit=700; building=LARKSPUR TOWER; number=100; name=KING; type=ST; direction=W; box=100",
+                "SUITE 200, 12TH FLOOR, P O BOX 100 | unit=200; floor=12; box=100",
+                "2ND FLOOR / SUITE 200 - PO BOX 100 | unit=200; floor=2; box=100",
+                "-, BUILDING 7 PO BOX 100, TORONTO ON M5V 2Y7 | addressee=-; building=BUILDING 7; box=100",
+                "2ND FLOOR / SUITE 200 MAIN ST PO BOX 100 | unit=2; floor=2; number=200; name=MAIN ST PO BOX 100"
+            })
+    @DisplayName("A box after a unit on one line is read when the address gives a floor or a building")
+    void shouldReadBoxAfterUnitBesidePlace(String address, String expected) {
+        assertFields(address, expected);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "100 KING ST W EAST TOWER, #501 | unit=501; building=EAST TOWER; number=100; name=KING; type=ST; direction=W",
+                "100 KING ST W EAST TOWER SUITE 501 | unit=501; building=EAST TOWER; number=100; name=KING; type=ST; direction=W",
+                "100 KING ST W TOWER B 501 | unit=501; building=TOWER B; number=100; name=KING; type=ST; direction=W",
+                "100 KING ST W TOWER B, 501, TORONTO ON M5V 2Y7 | unit=501; building=TOWER B; number=100; name=KING; type=ST; direction=W",
+                "100 KING ST W / TOWER 1, 9TH FLOOR, 9-050 | unit=9-050; floor=9; building=TOWER 1; number=100; name=KING; type=ST; direction=W",
+                "100 KING ST W, TOWER 1, 9TH FLOOR, 9-050, TORONTO ON M5V 2Y7 | unit=9-050; floor=9; building=TOWER 1; number=100; name=KING; type=ST; direction=W",
+                "2-1404, TOWER 2, 100 KING ST W | unit=2-1404; building=TOWER 2; number=100; name=KING; type=ST; direction=W",
+                "100 KING ST W / LARKSPUR CENTRE, EAST TOWER, 1900 | addressee=LARKSPUR CENTRE; unit=1900; building=EAST TOWER; number=100; name=KING; type=ST; direction=W",
+                "100 KING ST W / #2600, SOUTH TOWER, LARKSPUR CENTRE | addressee=LARKSPUR CENTRE; unit=2600; building=SOUTH TOWER; number=100; name=KING; type=ST; direction=W",
+                "JOHN SMITH / SOUTH WING, 4TH FLOOR, #2 / 100 KING ST W | addressee=JOHN SMITH; careOf=SOUTH WING; unit=2; floor=4; number=100; name=KING; type=ST; direction=W",
+                "100 KING ST W / SUITE 12350, LEVEL L, #150 | unit=12350; floor=L; number=100; name=KING; type=ST; direction=W",
+                "100 KING ST W, SUITE 12350, LEVEL L, #150, TORONTO ON M5V 2Y7 | unit=12350; floor=L; number=100; name=KING; type=ST; direction=W",
+                "500 - NORTH TOWER, 100, KING ST W, TORONTO ON M5V 2Y7 | unit=500; building=NORTH TOWER; number=100; name=KING; type=ST; direction=W"
+            })
+    @DisplayName("A number with no unit word beside a floor or a building is the unit")
+    void shouldReadNumberBesidePlaceAsUnit(String address, String expected) {
+        assertFields(address, expected);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "100 KING ST W / 2ND, 3RD FLOOR | addressee=2ND , 3RD FLOOR; number=100; name=KING; type=ST; direction=W",
+                "33 LARKSPUR / 2 ET 3 IEME ÉTAGE / MONTRÉAL QC H2X 1Y4 | addressee=2 ET; unit=3; floor=3; number=33; name=LARKSPUR"
+            })
+    @DisplayName("Two floors on one line do not change the street")
+    void shouldKeepStreetBesideTwoFloors(String address, String expected) {
+        assertFields(address, expected);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "141 LARKSPUR / #5569, STUDIO, SCIENCE BUILDING, 5TH FLOOR | addressee=5569 , STUDIO; unit=5; floor=5; building=SCIENCE BUILDING; number=141; name=LARKSPUR",
+                "729 STUDIO / 5TH FLOOR, 100 BROADWAY | addressee=729 STUDIO; unit=5; floor=5; number=100; name=BROADWAY",
+                "729 STUDIO / 5TH FLOOR 100 BROADWAY | addressee=729 STUDIO; unit=5; floor=5; number=100; name=BROADWAY",
+                "729 STUDIO / 100 BROADWAY, 5TH FLOOR | addressee=100 BROADWAY; unit=5; floor=5; number=729; name=STUDIO",
+                "729 STUDIO, 5TH FLOOR / 100 BROADWAY | addressee=729 STUDIO; unit=5; floor=5; number=100; name=BROADWAY",
+                "100 KING ST W / 55 BAY ST, 5TH FLOOR | unit=5; floor=5; number=55; name=BAY; type=ST",
+                "729 STUDIO / 100 BROADWAY, TOWER B | addressee=729 STUDIO; building=TOWER B; number=100; name=BROADWAY",
+                "1 MAPLE PLACE / 55 PINE PLACE, 5TH FLOOR | addressee=1 MAPLE PLACE; unit=5; floor=5; number=55; name=PINE; type=PLACE",
+                "1 MAPLE COURT / 55 PINE COURT, 5TH FLOOR | addressee=1 MAPLE COURT; unit=5; floor=5; number=55; name=PINE; type=COURT"
+            })
+    @DisplayName("Of two lines with no street type, the one with no floor after it is the street")
+    void shouldPreferStreetWithoutPlace(String address, String expected) {
+        assertFields(address, expected);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
                 "LARKSPUR BUILDING / MAIN ST | building=LARKSPUR BUILDING; name=MAIN; type=ST",
                 "LARKSPUR BUILDING / HIGHWAY 38 | building=LARKSPUR BUILDING; name=HIGHWAY 38",
                 "BUILDING 7, MAIN ST / JOHN SMITH | addressee=JOHN SMITH; building=BUILDING 7; name=MAIN; type=ST",
                 "2ND FLOOR / MAIN ST | unit=2; floor=2; name=MAIN; type=ST",
+                "100 BROADWAY, TOWER B / HIGHWAY 7 | addressee=HIGHWAY 7; building=TOWER B; number=100; name=BROADWAY",
+                "2ND FLOOR / 1 LARKSPUR COURT / HIGHWAY 7 | addressee=HIGHWAY 7; unit=2; floor=2; number=1; name=LARKSPUR; type=COURT",
                 "LARKSPUR BUILDING / MAIN ST / PO BOX 100 | building=LARKSPUR BUILDING; name=MAIN; type=ST; box=100",
                 "ÉDIFICE LAFONTAINE / RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | building=ÉDIFICE LAFONTAINE; name=PRINCIPALE; type=RUE",
                 "100, 9TH FLOOR, KING ST W | unit=9; floor=9; number=100; name=KING; type=ST; direction=W",
                 "100, 9TH FLOOR, KING ST W / 1 LARKSPUR PLACE | addressee=1 LARKSPUR PLACE; unit=9; floor=9; number=100; name=KING; type=ST; direction=W",
                 "100, TOWER B, 4990 KING ST W | unit=100; building=TOWER B; number=4990; name=KING; type=ST; direction=W",
                 "100, 9TH FLOOR, TOWER B / 4990 KING ST W | unit=100; floor=9; building=TOWER B; number=4990; name=KING; type=ST; direction=W",
-                "1 LARKSPUR PLACE / 100, 9TH FLOOR, JOHN SMITH | unit=100; floor=9; number=1; name=LARKSPUR; type=PLACE",
+                "1 LARKSPUR PLACE / 100, 9TH FLOOR, JOHN SMITH | addressee=JOHN SMITH; unit=100; floor=9; number=1; name=LARKSPUR; type=PLACE",
                 "LARKSPUR BUILDING / JOHN SMITH | addressee=JOHN SMITH; building=LARKSPUR BUILDING",
                 "SOUTH TOWER / LARKSPUR PLACE | addressee=LARKSPUR PLACE; building=SOUTH TOWER",
                 "LARKSPUR BUILDING / MAIN ST / 100 KING ST W | addressee=MAIN ST; building=LARKSPUR BUILDING; number=100; name=KING; type=ST; direction=W",
@@ -668,13 +743,15 @@ class FloorAndBuildingTest {
                 "123 MAIN ST / LARKSPUR HOTEL - 7TH FLOOR | addressee=LARKSPUR HOTEL - 7TH FLOOR; number=123; name=MAIN; type=ST",
                 // Two floors
                 "123 MAIN ST / 10TH AND 11TH FLOORS | addressee=10TH AND 11TH FLOORS; number=123; name=MAIN; type=ST",
+                "123 MAIN ST / 2ND, 3RD FLOOR | addressee=2ND , 3RD FLOOR; number=123; name=MAIN; type=ST",
+                // A unit word with nothing after it
+                "100 KING ST W, BUILDING 7, SUITE | building=BUILDING 7; number=100; name=KING ST W SUITE",
                 // A building's name and a unit with no comma between them (#157)
                 "123 MAIN ST / LARKSPUR TOWER SUITE 900 | addressee=LARKSPUR TOWER SUITE 900; number=123; name=MAIN; type=ST",
                 "LARKSPUR TOWER 123 MAIN ST | addressee=LARKSPUR TOWER 123 MAIN ST",
                 "123 LARKSPUR SOUTH TOWER | number=123; name=LARKSPUR SOUTH TOWER",
                 "123 MAIN ST, 130 / 2ND FLOOR | unit=2; floor=2; number=123; name=MAIN ST 130",
                 "123 MAIN ST / 11TH FLOOR SUITE-1100 | unit=11; floor=11; number=123; name=MAIN; type=ST",
-                "TOWER B, SUITE 200 PO BOX 100, TORONTO ON M5V 2Y7 | building=TOWER B; number=200; name=PO BOX 100",
                 // A person whose last name is a building word
                 "JOHN TOWER / 123 MAIN ST          | building=JOHN TOWER; number=123; name=MAIN; type=ST",
                 // A street with no type that ends in a building word, with a value after it
@@ -684,8 +761,8 @@ class FloorAndBuildingTest {
                 // A French building's name with a number in it
                 "TOUR DES PINS 2 / 123 RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | addressee=TOUR DES PINS 2; number=123; name=PRINCIPALE; type=RUE",
                 // A unit and a box on one line
-                "TOWER B / SUITE 200 PO BOX 100    | building=TOWER B; number=200; name=PO BOX 100",
-                "TOWER B / 123 MAIN ST / SUITE 200 PO BOX 100 | unit=200; building=TOWER B; number=123; name=MAIN; type=ST"
+                "SUITE 200 PO BOX 100 | number=200; name=PO BOX 100",
+                "123 MAIN ST / SUITE 200 PO BOX 100 | unit=200; number=123; name=MAIN; type=ST"
             })
     @DisplayName("Known limit: floors and buildings that are not read as written")
     void knownLimitFloorsAndBuildings(String address, String fields) {

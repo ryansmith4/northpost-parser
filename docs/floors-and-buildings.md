@@ -28,7 +28,9 @@ They are looked for in each line and in each part between commas, in every place
 
 Of two floors the first is kept. Two different buildings are both kept, with a comma between them: `BUILDING 7, TOWER B`.
 
-A number that is left alone when they are taken off is the unit when another part gives the street with its number: `2ND FLOOR, 111` and `111 2ND FLOOR` beside `123 MAIN ST` give unit 111, and `407A - TOWER 1` gives unit 407A. When no part does, or when a street with no number comes next on the line, it is the street number: `123` / `2ND FLOOR` / `MAIN ST`, and `100, 9TH FLOOR, KING ST W` above `1 LARKSPUR PLACE`.
+A number that is left alone when they are taken off is the unit when another part gives the street with its number: `2ND FLOOR, 111` and `111 2ND FLOOR` beside `123 MAIN ST` give unit 111, and `407A - TOWER 1` gives unit 407A. When no part does, or when a street with no number comes next on the line, it is the street number: `123` / `2ND FLOOR` / `MAIN ST`, and `100, 9TH FLOOR, KING ST W` above `1 LARKSPUR PLACE`. The same goes for two numbers with a hyphen (`TOWER 1, 9-050` gives unit 9-050) and for a number after the street's building (`100 KING ST W TOWER B 501`, `100 KING ST W EAST TOWER, #501`). A unit with a unit word is kept before such a number.
+
+What is left of a line may be a unit and then a box: `SUITE 700, LARKSPUR TOWER, BOX 100`. Each is then read as if it were on its own line.
 
 ## Floors
 
@@ -75,6 +77,7 @@ Streets named with these words keep them: `TOWER RD`, `SOUTH TOWER RD`, `CH DE L
 
 - **A pair that goes down before a street type.** `123 - 8 LANE` with `12TH FLOOR` is number 123 on 8 LANE: a floor or a building shows that the address names its unit or building with a word, so 123 is not one. It never makes a pair a range. The rule for pairs is in [units-and-hyphen-pairs.md](units-and-hyphen-pairs.md#3-a-unit-word-anywhere-in-the-address).
 - **A street with no number below it.** `MAIN ST` alone above the city is a name, because the first line of an address usually is one. Below `LARKSPUR BUILDING` or `2ND FLOOR` it is the street, when it reads like one (`MAIN ST`, `HIGHWAY 7`, not `LARKSPUR PLACE`) and no other line is.
+- **Two lines with a number and no street type.** The lower one is the street, but not when a floor stood after it and none after the other: `729 STUDIO` above `100 BROADWAY, 5TH FLOOR` gives 729 on STUDIO. A building, a floor in front of the number, or a street type changes nothing.
 - **A company's sign.** `2ND FLOOR 123 KING & QUEEN` beside a box is a street, as it is after a suite.
 
 ## How often
@@ -92,11 +95,12 @@ Each of these is what the parser does today, and a test in `FloorAndBuildingTest
 - **A floor after a name and a hyphen** stays with the name: `LARKSPUR HOTEL - 7TH FLOOR`.
 - **A number after the street with no unit word, and a floor on another line.** The number stays in the street's name, as it does with no floor (issue #97): `123 MAIN ST, 130` above `2ND FLOOR`.
 - **A unit word joined to its unit by a hyphen** is not read, and is lost beside a floor: `11TH FLOOR SUITE-1100` gives unit and floor 11.
-- **Two floors** joined by a word are a name: `10TH AND 11TH FLOORS`.
+- **Two floors** are a name, and the address gets no floor: `10TH AND 11TH FLOORS`, `2ND, 3RD FLOOR`.
+- **A unit word with nothing after it, after the street's building** joins the street's name, as it does with no building: `100 KING ST W, BUILDING 7, SUITE`.
 - **A building's name and a unit with no comma between them** are a name, and the address gets neither (issue #157): `LARKSPUR TOWER SUITE 900`. With a comma both are read.
 - **A building's name and then the street on one line** are a name, and the street is lost: `LARKSPUR TOWER 123 MAIN ST`. With a comma, or after `TOUR` or `ÉDIFICE`, both are read.
 - **A side and `TOWER` after a street with no type** stay in the street's name: `123 LARKSPUR SOUTH TOWER`. With a comma, or a value (`123 LARKSPUR TOWER B`), the building is read.
 - **A person or a firm whose name ends in a building word** is a building: `JOHN TOWER`.
 - **A street with no type that ends in a building word loses it when a value follows:** `123 CLOCK TOWER 2` gives TOWER 2 on CLOCK, and `123 TOURNAMENT TOUR 4` gives TOUR 4 on TOURNAMENT.
 - **A French building's name with a number in it** is a name: `TOUR DES PINS 2`.
-- **With no street, a unit and a box on one line are read as a street,** with a building or without one: `TOWER B` above `SUITE 200 PO BOX 100` gives number 200 on PO BOX 100, also when they are written on one line. With a street in the address the unit is read and the box is lost.
+- **A unit and a box on one line, in an address with no floor and no building.** `SUITE 200 PO BOX 100` gives number 200 on PO BOX 100, and with a street in the address the unit is read and the box is lost. When the address gives a floor or a building, both are read: `TOWER B` above `SUITE 200 PO BOX 100` is unit 200 and box 100.
