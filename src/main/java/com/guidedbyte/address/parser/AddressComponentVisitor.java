@@ -2115,14 +2115,16 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                     || (after.size() > 1
                             && UNIT_JOINED_TO_NUMBER.matcher(after.get(0).text).matches());
             if (!delivery) continue;
-            if (box && isNamedBuilding(tokens.subList(0, end))) {
-                // "MAPLE TOWER PO BOX 100"
-                keepBuilding(tokens.subList(0, end));
-                return after;
-            }
             List<UnitPart> units = unitOnlyLine(tokens.subList(0, end));
+            List<TokenInfo> rest = new ArrayList<>();
+            if (box && buildingNameStart(tokens.subList(0, end)) >= 0) {
+                // "MAPLE TOWER PO BOX 100", "26TH FLOOR MAPLE TOWER PO BOX 100"
+                rest.addAll(takeWholePart(tokens.subList(0, end)).rest);
+                rest.addAll(after);
+                return rest;
+            }
             if (units == null || !holdsPlace(units)) continue;
-            List<TokenInfo> rest = new ArrayList<>(takePlaces(tokens, units));
+            rest.addAll(takePlaces(tokens, units));
             if (rest.isEmpty()) numbersAfterPlace.add(after.get(0));
             rest.addAll(after);
             return rest;
@@ -2398,13 +2400,10 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      */
     private boolean isNumberedBuildingBesideStreet(List<TokenInfo> tokens) {
         if (!isNumberedBuilding(tokens)) return false;
-        List<TokenInfo> name = tokens.subList(1, tokens.size());
+        List<TokenInfo> name = withoutHyphenInFront(tokens.subList(1, tokens.size()));
         return unitOnlyLine(name) == null
-                && isNamedBuilding(name)
                 && numberedStreets.stream()
-                        .anyMatch(part -> isNumberedStreetLine(part)
-                                && !part.contains(tokens.get(0))
-                                && readsAsStreet(part.subList(1, part.size())));
+                        .anyMatch(part -> !part.contains(tokens.get(0)) && readsAsStreet(part.subList(1, part.size())));
     }
 
     /** True for a line that starts with a number and ends like a building: {@code 1900 MAPLE TOWER}. */
@@ -3058,9 +3057,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * With nothing above it the first line is a name, but the building says that this one is not.
      */
     private boolean isStreetBelowPlace(List<TokenInfo> tokens) {
-        return tokens.get(0).startIndex > firstPlaceAt
-                && readsAsStreet(tokens)
-                && deliveryRole(tokens) == LineRole.STREET_WITHOUT_NUMBER;
+        return tokens.get(0).startIndex > firstPlaceAt && readsAsStreet(tokens);
     }
 
     /** The role of a line that is not the addressee. */

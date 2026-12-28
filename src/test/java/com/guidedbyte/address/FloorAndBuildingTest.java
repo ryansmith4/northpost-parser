@@ -75,6 +75,7 @@ class FloorAndBuildingTest {
                 "10123 4 TH AVE                         | number=10123; name=4 TH; type=AVE",
                 "10123 21 ST FLOOR 2 / EDMONTON AB T6W 1A1 | unit=2; floor=2; number=10123; name=21; type=ST; city=EDMONTON",
                 "100 RUE 17 IÈME ÉTAGE 2 BUREAU 9 / MONTRÉAL QC H2X 1Y4 | unit=9; floor=2; number=100; name=17 IÈME; type=RUE",
+                "100 LARKSPUR CRES 17 IÈME ÉTAGE 630 | unit=630; floor=17; number=100; name=LARKSPUR; type=CRES",
                 "100 LARKSPUR AVENUE 17 TH FLOOR 630 | unit=630; floor=17; number=100; name=LARKSPUR; type=AVENUE",
                 "123 MAIN ST / 1400 TH FLOOR | addressee=1400 TH FLOOR; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / ROOM 42 E FLOOR | unit=42; number=123; name=MAIN; type=ST",
@@ -546,11 +547,17 @@ class FloorAndBuildingTest {
                 "JOHN SMITH, 2000 LARKSPUR TOWER / 100 KING ST W | addressee=JOHN SMITH; building=2000 LARKSPUR TOWER; number=100; name=KING; type=ST; direction=W",
                 "2000 LARKSPUR TOWER, SUITE 5, 100 KING ST W | unit=5; building=2000 LARKSPUR TOWER; number=100; name=KING; type=ST; direction=W",
                 "100 KING ST W / 2000 LARKSPUR TOWER PO BOX 100 | building=2000 LARKSPUR TOWER; number=100; name=KING; type=ST; direction=W; box=100",
+                "26TH FLOOR LARKSPUR TOWER PO BOX 100 | unit=26; floor=26; building=LARKSPUR TOWER; box=100",
+                "100 KING ST W / SUITE 5 LARKSPUR TOWER PO BOX 100 | unit=5; building=LARKSPUR TOWER; number=100; name=KING; type=ST; direction=W",
+                "100 KING ST W / 26TH FLOOR LARKSPUR TOWER - PO BOX 100 | unit=26; floor=26; building=LARKSPUR TOWER; number=100; name=KING; type=ST; direction=W; box=100",
                 "500 NORTH TOWER, 100 KING ST W | unit=500; building=NORTH TOWER; number=100; name=KING; type=ST; direction=W",
+                "500 - NORTH TOWER / 100 KING ST W | unit=500; building=NORTH TOWER; number=100; name=KING; type=ST; direction=W",
+                "1900-LARKSPUR TOWER, 100 KING ST W | building=1900-LARKSPUR TOWER; number=100; name=KING; type=ST; direction=W",
                 "26TH FLOOR LARKSPUR TOWER, 100 KING ST W | unit=26; floor=26; building=LARKSPUR TOWER; number=100; name=KING; type=ST; direction=W",
                 "2000 LARKSPUR TOWER, JOHN SMITH | number=2000; name=LARKSPUR TOWER JOHN SMITH",
                 "2000 LARKSPUR TOWER, 24 HOUR CAFE | number=2000; name=LARKSPUR TOWER 24 HOUR CAFE",
-                "2000 LARKSPUR TOWER, 200 MAPLE TOWER | number=2000; name=LARKSPUR TOWER 200 MAPLE TOWER"
+                "2000 LARKSPUR TOWER, 200 MAPLE TOWER | number=2000; name=LARKSPUR TOWER 200 MAPLE TOWER",
+                "100 RUE LARKSPUR TOWER | number=100; name=LARKSPUR TOWER; type=RUE"
             })
     @DisplayName("A number and a building's name on the street's own line are the building")
     void shouldReadNumberedBuildingBesideStreet(String address, String expected) {
