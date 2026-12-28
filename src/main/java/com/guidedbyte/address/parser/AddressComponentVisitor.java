@@ -1492,8 +1492,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     /** The buildings the address gives, as written ("BUILDING 7", "TOWER B"). */
     private final List<String> buildings = new ArrayList<>();
 
-    /** The lines before the floors and buildings are taken off them. */
-    private List<LineTokens> linesAsWritten = List.of();
+    /** The parts between commas that give a street with its number, before the floors and buildings are taken off. */
+    private List<List<TokenInfo>> numberedStreets = List.of();
 
     /** The departments the address gives ("DEPT 5"). They are names, and come after every other name. */
     private final List<String> departments = new ArrayList<>();
@@ -1917,7 +1917,10 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      */
     private List<LineTokens> takeFloorsAndBuildings(List<LineTokens> lines) {
         List<List<PartLeft>> left = new ArrayList<>();
-        linesAsWritten = lines;
+        numberedStreets = lines.stream()
+                .flatMap(line -> partsBetweenCommas(line.tokens).stream())
+                .filter(this::givesNumberAndMore)
+                .toList();
 
         boolean taken = false;
         for (int i = 0; i < lines.size(); i++) {
@@ -2325,16 +2328,13 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         return isNamedBuilding(part) ? 0 : -1;
     }
 
-    /** Longer than any building's name. Without it the time a line takes would grow much faster than its length. */
-    private static final int MAX_TOKENS_OF_BUILDING_NAME = 20;
-
     /**
      * True for a building known by a name: words that end in a building word ({@code LARKSPUR TOWER}), a French
      * building word and a name ({@code TOUR DES PINS}), or a name, a building word and a number, letter or side
      * ({@code LARKSPUR CENTRE TOWER B}). Not a person with a title, and not words with a company's ending in them.
      */
     private boolean isNamedBuilding(List<TokenInfo> tokens) {
-        if (tokens.size() > MAX_TOKENS_OF_BUILDING_NAME) return false;
+
         if (isNamedFrenchBuilding(tokens)) return true;
         TokenInfo first = tokens.get(0);
         boolean canBeName = tokens.size() > 1
@@ -2343,7 +2343,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 && !TITLES.contains(first.text)
                 && !ATTENTION_WORDS.contains(withoutPeriods(first))
                 && !isCareOfLine(tokens)
-                && !(isBoxRouteOrGeneralDelivery(tokens) && isClearlyDeliveryLine(tokens)) // but "CP TOWER"
+                && !isClearlyDeliveryLine(tokens) // "BOX 100 LARKSPUR TOWER", but not "CP TOWER"
                 && generalDeliveryIdentifierLength(tokens) == 0 // "GD LARKSPUR TOWER"
                 && tokens.stream().noneMatch(t -> COMPANY_ENDINGS.contains(withoutPeriods(t)));
         if (!canBeName) return false;
@@ -2370,9 +2370,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * 1}.
      */
     private boolean isNumberedStreetBeside(List<TokenInfo> name) {
-        return linesAsWritten.stream()
-                .flatMap(line -> partsBetweenCommas(line.tokens).stream())
-                .anyMatch(part -> !part.contains(name.get(0)) && givesNumberAndMore(part));
+        return numberedStreets.stream().anyMatch(part -> !part.contains(name.get(0)));
     }
 
     /**

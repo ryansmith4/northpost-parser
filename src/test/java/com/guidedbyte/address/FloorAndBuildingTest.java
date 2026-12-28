@@ -459,6 +459,7 @@ class FloorAndBuildingTest {
                 "123 MAIN ST / STE 900, CP TOWER | unit=900; building=CP TOWER; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / 3200 LARKSPUR HOUSE SOUTH TOWER | building=3200 LARKSPUR HOUSE SOUTH TOWER; number=123; name=MAIN; type=ST",
                 "LARKSPUR UNIVERSITY / SCIENCE BUILDING / OTTAWA ON K1A 0B1 | addressee=LARKSPUR UNIVERSITY; building=SCIENCE BUILDING; city=OTTAWA",
+                "LARKSPUR CLUB OF MANITOBA / SCIENCE BUILDING / WINNIPEG MB R3T 2N2 | addressee=LARKSPUR CLUB OF MANITOBA; building=SCIENCE BUILDING; city=WINNIPEG",
                 "BOX 100 LARKSPUR TOWER, 123 MAIN ST, TORONTO ON M5V 2Y7 | number=123; name=MAIN; type=ST; box=100",
                 // Names
                 "FIRST CANADIAN PLACE / 100 KING ST W     | addressee=FIRST CANADIAN PLACE; number=100; name=KING; type=ST; direction=W",
@@ -740,7 +741,17 @@ class FloorAndBuildingTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {" 2 FLOOR", " 2ND FLOOR", " SOUTH TOWER", " TOWER B", " BUILDING 7-201", ", 2 FLOOR"})
+    @ValueSource(
+            strings = {
+                " 2 FLOOR",
+                " 2ND FLOOR",
+                " SOUTH TOWER",
+                " TOWER B",
+                " BUILDING 7-201",
+                ", 2 FLOOR",
+                ", LARKSPUR WHARF TOWER 1",
+                " (TOWER B)"
+            })
     @DisplayName("A long line of floors and buildings is read in time in proportion to its length")
     void shouldReadLongLinesQuickly(String repeated) {
         for (String end : List.of(" ZED", "")) {
