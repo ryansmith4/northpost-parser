@@ -28,7 +28,7 @@ They are looked for in each line and in each part between commas, in every place
 
 Of two floors the first is kept. Two different buildings are both kept, with a comma between them: `BUILDING 7, TOWER B`.
 
-A number that is left alone when they are taken off is the unit when another part gives the street with its number: `2ND FLOOR, 111` and `111 2ND FLOOR` beside `123 MAIN ST` give unit 111, and `407A - TOWER 1` gives unit 407A. When no part does, it is the street number: `123` / `2ND FLOOR` / `MAIN ST`.
+A number that is left alone when they are taken off is the unit when another part gives the street with its number: `2ND FLOOR, 111` and `111 2ND FLOOR` beside `123 MAIN ST` give unit 111, and `407A - TOWER 1` gives unit 407A. When no part does, or when a street with no number comes next on the line, it is the street number: `123` / `2ND FLOOR` / `MAIN ST`, and `100, 9TH FLOOR, KING ST W` above `1 LARKSPUR PLACE`.
 
 ## Floors
 

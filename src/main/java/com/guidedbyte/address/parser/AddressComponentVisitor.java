@@ -2013,6 +2013,14 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 || (part + 1 < ofLine.size() && ofLine.get(part + 1).rest.isEmpty());
         boolean numberAlone = own.rest.size() == 1 && isStreetNumberToken(own.rest, 0);
         if (!own.buildingPair && !own.numberLeft && !(numberAlone && besidePlace)) return false;
+        // "100, 9TH FLOOR, KING ST W" above "1 MAPLE PLACE"
+        boolean streetFollows = numberAlone
+                && !own.numberLeft
+                && part + 2 < ofLine.size()
+                && ofLine.get(part + 1).rest.isEmpty()
+                && !isNumberToken(ofLine.get(part + 2).rest, 0)
+                && readsAsStreet(ofLine.get(part + 2).rest);
+        if (streetFollows) return false;
 
         boolean numberedStreet = left.stream()
                 .flatMap(List::stream)
