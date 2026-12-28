@@ -74,6 +74,8 @@ class FloorAndBuildingTest {
                 "123 MAIN ST / APT 5 3RD FLOOR          | unit=5; floor=3; number=123; name=MAIN; type=ST",
                 "10123 4 TH AVE                         | number=10123; name=4 TH; type=AVE",
                 "10123 21 ST FLOOR 2 / EDMONTON AB T6W 1A1 | unit=2; floor=2; number=10123; name=21; type=ST; city=EDMONTON",
+                "100 RUE 17 IÈME ÉTAGE 2 BUREAU 9 / MONTRÉAL QC H2X 1Y4 | unit=9; floor=2; number=100; name=17 IÈME; type=RUE",
+                "100 LARKSPUR AVENUE 17 TH FLOOR 630 | unit=630; floor=17; number=100; name=LARKSPUR; type=AVENUE",
                 "123 MAIN ST / 1400 TH FLOOR | addressee=1400 TH FLOOR; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / ROOM 42 E FLOOR | unit=42; number=123; name=MAIN; type=ST",
                 "12 MAIN FLOOR 2 | unit=2; floor=2; number=12; name=MAIN",
