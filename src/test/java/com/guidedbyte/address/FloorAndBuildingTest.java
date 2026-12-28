@@ -588,6 +588,34 @@ class FloorAndBuildingTest {
     @CsvSource(
             delimiter = '|',
             value = {
+                "100 KING ST W, 5TH FLOOR, BOX 100 | unit=5; floor=5; number=100; name=KING; type=ST; direction=W; box=100",
+                "100 KING ST W, TOWER B, 5TH FLOOR, BOX 100 | unit=5; floor=5; building=TOWER B; number=100; name=KING; type=ST; direction=W; box=100",
+                "100 KING ST W TOWER B, 5TH FLOOR, BOX 100 | unit=5; floor=5; building=TOWER B; number=100; name=KING; type=ST; direction=W; box=100",
+                "100 KING ST W 5TH FLOOR, BOX 100 | unit=5; floor=5; number=100; name=KING; type=ST; direction=W; box=100",
+                "5-123 MAIN ST, 12TH FLOOR, BOX 100 | unit=5; floor=12; number=123; name=MAIN; type=ST; box=100",
+                "123 RUE PRINCIPALE, 2E ÉTAGE, CP 100 | unit=2; floor=2; number=123; name=PRINCIPALE; type=RUE; box=100",
+                "100 KING ST W, 5TH FLOOR, RR 2 | unit=5; floor=5; number=100; name=KING; type=ST; direction=W; route=2",
+                "100 KING ST W, 5TH FLOOR, ACME WIDGETS | addressee=ACME WIDGETS; unit=5; floor=5; number=100; name=KING; type=ST; direction=W",
+                "100 BROADWAY, 5TH FLOOR, HIGHWAY 7 | addressee=HIGHWAY 7; unit=5; floor=5; number=100; name=BROADWAY",
+                "100 KING ST W, TOWER B, 501, BOX 100 | unit=501; building=TOWER B; number=100; name=KING; type=ST; direction=W; box=100",
+                "100 KING ST, 5TH FLOOR, WEST END PIZZA | addressee=WEST END PIZZA; unit=5; floor=5; number=100; name=KING; type=ST",
+                "PO BOX 100, 100 KING ST W, 5TH FLOOR, LARKSPUR PLACE, TORONTO ON M5V 2Y7 | addressee=LARKSPUR PLACE; unit=5; floor=5; number=100; name=KING; type=ST; direction=W; box=100",
+                "LARKSPUR 3 INC, 1250 RUE PRINCIPALE, 5TH FLOOR, FB 600, MONTRÉAL QC H2X 1Y4 | addressee=LARKSPUR 3 INC; unit=5; floor=5; number=1250; name=PRINCIPALE; type=RUE; city=FB 600 MONTRÉAL",
+                "100 KING ST W, BUILDING 7, SUITE | addressee=SUITE; building=BUILDING 7; number=100; name=KING; type=ST; direction=W",
+                "100 KING ST W, BUILDING 7, UNIT NO. D01 | unit=NO. D01; building=BUILDING 7; number=100; name=KING; type=ST; direction=W",
+                "100 KING ST, 5TH FLOOR, WEST | unit=5; floor=5; number=100; name=KING; type=ST; direction=WEST",
+                "100 KING ST, 5TH FLOOR, W. | unit=5; floor=5; number=100; name=KING; type=ST; direction=W.",
+                "100, 5TH FLOOR, KING ST W | unit=5; floor=5; number=100; name=KING; type=ST; direction=W"
+            })
+    @DisplayName("What follows a street and its floor or building is read as a line of its own")
+    void shouldReadWhatFollowsStreetAndPlace(String address, String expected) {
+        assertFields(address, expected);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
                 "100 KING ST W EAST TOWER, #501 | unit=501; building=EAST TOWER; number=100; name=KING; type=ST; direction=W",
                 "100 KING ST W EAST TOWER SUITE 501 | unit=501; building=EAST TOWER; number=100; name=KING; type=ST; direction=W",
                 "100 KING ST W TOWER B 501 | unit=501; building=TOWER B; number=100; name=KING; type=ST; direction=W",
@@ -754,8 +782,6 @@ class FloorAndBuildingTest {
                 // Two floors
                 "123 MAIN ST / 10TH AND 11TH FLOORS | addressee=10TH AND 11TH FLOORS; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / 2ND, 3RD FLOOR | addressee=2ND , 3RD FLOOR; number=123; name=MAIN; type=ST",
-                // A unit word with nothing after it
-                "100 KING ST W, BUILDING 7, SUITE | building=BUILDING 7; number=100; name=KING ST W SUITE",
                 // A building's name and a unit with no comma between them (#157)
                 "123 MAIN ST / LARKSPUR TOWER SUITE 900 | addressee=LARKSPUR TOWER SUITE 900; number=123; name=MAIN; type=ST",
                 "LARKSPUR TOWER 123 MAIN ST | addressee=LARKSPUR TOWER 123 MAIN ST",

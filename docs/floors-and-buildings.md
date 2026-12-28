@@ -30,7 +30,7 @@ Of two floors the first is kept. Two different buildings are both kept, with a c
 
 A number that is left alone when they are taken off is the unit when another part gives the street with its number: `2ND FLOOR, 111` and `111 2ND FLOOR` beside `123 MAIN ST` give unit 111, and `407A - TOWER 1` gives unit 407A. When no part does, or when a street with no number comes next on the line, it is the street number: `123` / `2ND FLOOR` / `MAIN ST`, and `100, 9TH FLOOR, KING ST W` above `1 LARKSPUR PLACE`. The same goes for two numbers with a hyphen (`TOWER 1, 9-050` gives unit 9-050) and for a number after the street's building (`100 KING ST W TOWER B 501`, `100 KING ST W EAST TOWER, #501`). A unit with a unit word is kept before such a number.
 
-What is left of a line may be a unit and then a box: `SUITE 700, LARKSPUR TOWER, BOX 100`. Each is then read as if it were on its own line.
+What is left of a line may be a unit and then a box: `SUITE 700, LARKSPUR TOWER, BOX 100`. Each is then read as if it were on its own line. So is what follows a street and its floor or building: `100 KING ST W, 5TH FLOOR, BOX 100` gives the street and box 100, and in `100 KING ST W, 5TH FLOOR, ACME WIDGETS` the last part is a name. A direction there still belongs to the street (`100 KING ST, 5TH FLOOR, WEST`).
 
 ## Floors
 
@@ -96,7 +96,6 @@ Each of these is what the parser does today, and a test in `FloorAndBuildingTest
 - **A number after the street with no unit word, and a floor on another line.** The number stays in the street's name, as it does with no floor (issue #97): `123 MAIN ST, 130` above `2ND FLOOR`.
 - **A unit word joined to its unit by a hyphen** is not read, and is lost beside a floor: `11TH FLOOR SUITE-1100` gives unit and floor 11.
 - **Two floors** are a name, and the address gets no floor: `10TH AND 11TH FLOORS`, `2ND, 3RD FLOOR`.
-- **A unit word with nothing after it, after the street's building** joins the street's name, as it does with no building: `100 KING ST W, BUILDING 7, SUITE`.
 - **A building's name and a unit with no comma between them** are a name, and the address gets neither (issue #157): `LARKSPUR TOWER SUITE 900`. With a comma both are read.
 - **A building's name and then the street on one line** are a name, and the street is lost: `LARKSPUR TOWER 123 MAIN ST`. With a comma, or after `TOUR` or `ÉDIFICE`, both are read.
 - **A side and `TOWER` after a street with no type** stay in the street's name: `123 LARKSPUR SOUTH TOWER`. With a comma, or a value (`123 LARKSPUR TOWER B`), the building is read.

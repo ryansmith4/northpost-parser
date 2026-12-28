@@ -1977,6 +1977,10 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 if (p > 0) rest = withoutHyphenInFront(rest);
                 if (rest.isEmpty()) continue;
                 boolean unit = isUnitWithoutWord(left, i, p);
+                if (i < lines.size() - 1 && !tokens.isEmpty() && followsStreetAndPlace(left.get(i), p)) {
+                    result.add(new LineTokens(tokens, buildText(tokens)));
+                    tokens = new ArrayList<>();
+                }
                 List<TokenInfo> line = unit && i < lines.size() - 1 ? unitLine : tokens;
                 if (!line.isEmpty()) line.add(commaBefore(rest.get(0)));
                 if (unit) line.add(unitWordBefore(rest.get(0)));
@@ -2011,6 +2015,19 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         if (!startsWithOrdinalFloor(part.rest)) return part;
         keepFloor(part.rest.get(0).text);
         return new PartLeft(withoutHyphenInFront(part.rest.subList(2, part.rest.size())));
+    }
+
+    /** True for {@code BOX 100} in {@code 100 KING ST W, 5TH FLOOR, BOX 100}, but not for a direction. */
+    private boolean followsStreetAndPlace(List<PartLeft> parts, int part) {
+        List<TokenInfo> own = parts.get(part).rest;
+        if (own.size() > 1 && isUnitDesignator(own.get(0))) return false;
+        if (own.size() == 1 && DIRECTIONS.contains(withoutPeriods(own.get(0)))) return false;
+        int before = part - 1;
+        while (parts.get(before).rest.isEmpty()) {
+            before--;
+        }
+        PartLeft street = parts.get(before);
+        return (street.placeAtEnd || before < part - 1) && givesNumberAndMore(street.rest);
     }
 
     /** True for {@code 3RD, 4TH FLOOR}, which is left as it is written. */
