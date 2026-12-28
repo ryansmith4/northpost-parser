@@ -328,5 +328,6 @@ Either way:
 ### Single-line addresses
 
 - **A unit with text after it joins the municipality:** `123 MAIN ST, APT204 BUZZER 1234, TORONTO ON`.
+- **Two units with a hyphen between them,** and a unit with a hyphen in front, join the municipality: `123 MAIN ST, UNIT 12 - SUITE 231, TORONTO ON` and `123 MAIN ST, - SUITE 5, TORONTO ON`. On a line of its own `UNIT 12 - SUITE 231` gives unit 12. When one of the two is a floor or a building, both are read.
 - **After a unit, words with no comma between them and the city join it.** `APT A, FLOOR 3 TORONTO ON M5V 2Y7` gives unit A and municipality `FLOOR 3 TORONTO`.
 - **A name after a leading unit joins the municipality.** `2ND FLOOR, ACME WIDGETS, TORONTO ON` gives unit and floor 2 and municipality `ACME WIDGETS TORONTO`. A street or a building's name does not: `2ND FLOOR, MAIN ST, TORONTO ON` gives street `MAIN ST`.

@@ -89,10 +89,12 @@ Each of these is what the parser does today, and a test in `FloorAndBuildingTest
 - **A floor in words that is not a line or a part of its own is not read.** `123 MAIN ST SECOND FLOOR` leaves the words in the street's name, `SUITE 5 MAIN FLOOR` gives unit 5 and no floor, and `MAIN FLOOR - 123 MAIN ST` goes to the addressee whole. In the real addresses 31 write such a floor straight after the street, 18 after a unit and 12 before the street number.
 - **A floor with other words after it.** After the street the words stay in its name (`123 MAIN ST 2ND FLOOR REAR`), and after a unit the floor is lost (`APT 5 3RD FLOOR REAR`).
 - **A floor after a name and a hyphen** stays with the name: `LARKSPUR HOTEL - 7TH FLOOR`.
+- **A number after the street with no unit word, and a floor on another line.** The number stays in the street's name, as it does with no floor (issue #97): `123 MAIN ST, 130` above `2ND FLOOR`.
+- **A unit word joined to its unit by a hyphen** is not read, and is lost beside a floor: `11TH FLOOR SUITE-1100` gives unit and floor 11.
 - **Two floors** joined by a word are a name: `10TH AND 11TH FLOORS`.
 - **A building's name and a unit with no comma between them** are a name, and the address gets neither (issue #157): `LARKSPUR TOWER SUITE 900`. With a comma both are read.
 - **A building's name and then the street on one line** are a name, and the street is lost: `LARKSPUR TOWER 123 MAIN ST`. With a comma, or after `TOUR` or `ÉDIFICE`, both are read.
 - **A person or a firm whose name ends in a building word** is a building: `JOHN TOWER`.
 - **A street with no type that ends in a building word loses it when a value follows:** `123 CLOCK TOWER 2` gives TOWER 2 on CLOCK, and `123 TOURNAMENT TOUR 4` gives TOUR 4 on TOURNAMENT.
 - **A French building's name with a number in it** is a name: `TOUR DES PINS 2`.
-- **With no street, a unit and a box on one line are read as a street,** with a building or without one: `TOWER B` above `SUITE 200 PO BOX 100` gives number 200 on PO BOX 100. With a street in the address the unit is read and the box is lost.
+- **With no street, a unit and a box on one line are read as a street,** with a building or without one: `TOWER B` above `SUITE 200 PO BOX 100` gives number 200 on PO BOX 100, also when they are written on one line. With a street in the address the unit is read and the box is lost.

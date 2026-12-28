@@ -5279,6 +5279,10 @@ class AddressParserTest {
                     "JOHN SMITH / 123 MAIN ST / TORONTO ON M5V 2Y7 / BUZZER 1234  |   | 123 | MAIN | BUZZER 1234 |",
                     // On a single line, a unit with text after it joins the municipality
                     "123 MAIN ST, APT204 BUZZER 1234, TORONTO ON |   | 123 | MAIN | APT204 BUZZER 1234 TORONTO | ON",
+                    // So do two units with a hyphen between them, and a unit with a hyphen in front
+                    "123 MAIN ST, UNIT 12 - SUITE 231, TORONTO ON | | 123 | MAIN | UNIT 12 - SUITE 231 TORONTO | ON",
+                    "123 MAIN ST, SUITE 200 - RM211, TORONTO ON | | 123 | MAIN | SUITE 200 - RM211 TORONTO | ON",
+                    "123 MAIN ST, - SUITE 5, TORONTO ON | | 123 | MAIN | - SUITE 5 TORONTO | ON",
                     // On a single line, a name after a leading unit joins the municipality
                     "2ND FLOOR, ACME WIDGETS, TORONTO ON | 2 |     |      | ACME WIDGETS TORONTO | ON"
                 })
