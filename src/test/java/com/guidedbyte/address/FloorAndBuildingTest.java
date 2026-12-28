@@ -534,6 +534,27 @@ class FloorAndBuildingTest {
         assertFields(address, expected);
     }
 
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "LARKSPUR BUILDING / MAIN ST | building=LARKSPUR BUILDING; name=MAIN; type=ST",
+                "LARKSPUR BUILDING / HIGHWAY 38 | building=LARKSPUR BUILDING; name=HIGHWAY 38",
+                "BUILDING 7, MAIN ST / JOHN SMITH | addressee=JOHN SMITH; building=BUILDING 7; name=MAIN; type=ST",
+                "2ND FLOOR / MAIN ST | unit=2; floor=2; name=MAIN; type=ST",
+                "LARKSPUR BUILDING / MAIN ST / PO BOX 100 | building=LARKSPUR BUILDING; name=MAIN; type=ST; box=100",
+                "ÉDIFICE LAFONTAINE / RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | building=ÉDIFICE LAFONTAINE; name=PRINCIPALE; type=RUE",
+                "100, 9TH FLOOR, KING ST W | unit=9; floor=9; number=100; name=KING; type=ST; direction=W",
+                "LARKSPUR BUILDING / JOHN SMITH | addressee=JOHN SMITH; building=LARKSPUR BUILDING",
+                "SOUTH TOWER / LARKSPUR PLACE | addressee=LARKSPUR PLACE; building=SOUTH TOWER",
+                "LARKSPUR BUILDING / MAIN ST / 100 KING ST W | addressee=MAIN ST; building=LARKSPUR BUILDING; number=100; name=KING; type=ST; direction=W",
+                "MAIN ST / LARKSPUR BUILDING | addressee=MAIN ST; building=LARKSPUR BUILDING"
+            })
+    @DisplayName("A street with no number below a floor or a building is the street and not the name")
+    void shouldReadStreetWithoutNumberBelowPlace(String address, String expected) {
+        assertFields(address, expected);
+    }
+
     @Test
     @DisplayName("A floor and the words P.O. BOX with no number leave a street address a street address")
     void shouldNotTurnStreetIntoBoxWithoutNumber() {

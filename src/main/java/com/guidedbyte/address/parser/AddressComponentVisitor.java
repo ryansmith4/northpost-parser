@@ -1498,6 +1498,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     /** The departments the address gives ("DEPT 5"). They are names, and come after every other name. */
     private final List<String> departments = new ArrayList<>();
 
+    /** Where the first part that gives a floor or a building starts in the text. */
+    private int firstPlaceAt = Integer.MAX_VALUE;
+
     /**
      * Where the last floor or building taken off the city line stood, or -1. The city comes after it: {@code COMMERCE
      * COURT WEST, 47TH FLOOR, TORONTO ON}.
@@ -1932,6 +1935,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 PartLeft after = takeFromPart(part);
                 if (after.rest != part) {
                     taken = true;
+                    firstPlaceAt = Math.min(firstPlaceAt, part.get(0).startIndex);
                     if (i == lines.size() - 1) lastPlaceAt = part.get(part.size() - 1).startIndex;
                 }
                 partsLeft.add(after);
@@ -3017,7 +3021,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             } else if (!roles.contains(LineRole.ADDRESSEE)
                     && line.tokens != streetLine
                     && line.tokens != streetPart
-                    && canBeNameLine(line.tokens)) {
+                    && canBeNameLine(line.tokens)
+                    && !isStreetBelowPlace(line.tokens)) {
                 role = LineRole.ADDRESSEE;
             } else {
                 role = deliveryRole(line.tokens);
@@ -3028,6 +3033,16 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             roles.add(role);
         }
         return roles;
+    }
+
+    /**
+     * True for a street with no number below a floor or a building: {@code LARKSPUR BUILDING} above {@code MAIN ST}.
+     * With nothing above it the first line is a name, but the building says that this one is not.
+     */
+    private boolean isStreetBelowPlace(List<TokenInfo> tokens) {
+        return tokens.get(0).startIndex > firstPlaceAt
+                && readsAsStreet(tokens)
+                && deliveryRole(tokens) == LineRole.STREET_WITHOUT_NUMBER;
     }
 
     /** The role of a line that is not the addressee. */

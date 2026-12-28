@@ -74,6 +74,7 @@ Streets named with these words keep them: `TOWER RD`, `SOUTH TOWER RD`, `CH DE L
 ## Where a floor or building still counts for the rest
 
 - **A pair that goes down before a street type.** `123 - 8 LANE` with `12TH FLOOR` is number 123 on 8 LANE: a floor or a building shows that the address names its unit or building with a word, so 123 is not one. It never makes a pair a range. The rule for pairs is in [units-and-hyphen-pairs.md](units-and-hyphen-pairs.md#3-a-unit-word-anywhere-in-the-address).
+- **A street with no number below it.** `MAIN ST` alone above the city is a name, because the first line of an address usually is one. Below `LARKSPUR BUILDING` or `2ND FLOOR` it is the street, when it reads like one (`MAIN ST`, `HIGHWAY 7`, not `LARKSPUR PLACE`) and no other line is.
 - **A company's sign.** `2ND FLOOR 123 KING & QUEEN` beside a box is a street, as it is after a suite.
 
 ## How often
