@@ -962,6 +962,38 @@ class FloorAndBuildingTest {
         }
     }
 
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "BLDG 19 SUITE 138-4990 KING ST W | unit=138; building=BLDG 19; number=4990; name=KING; type=ST; direction=W",
+                "TOWER 1 SUITE 202 4990 KING ST W | unit=202; building=TOWER 1; number=4990; name=KING; type=ST; direction=W",
+                "FL2 RM12 4990 KING ST W | unit=12; floor=2; number=4990; name=KING; type=ST; direction=W",
+                "BLDG2 RM12 4990 KING ST W | unit=12; building=BLDG2; number=4990; name=KING; type=ST; direction=W",
+                "APT 20E 1ST FLOOR 100 87A ST SE / CALGARY AB T2P 1A1 | unit=20E; floor=1; number=100; name=87A; type=ST; direction=SE; city=CALGARY",
+                "88 QUEEN ST E / BLDG 4 . 220 FL 4B | unit=220; floor=4B; building=BLDG 4; number=88; name=QUEEN; type=ST; direction=E"
+            })
+    @DisplayName("A floor or building, a unit and the street on one line, or all three on the unit's line")
+    void shouldReadPlaceThenUnitThenStreet(String address, String expected) {
+        assertFields(address, expected);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "123 SAINT-JEAN EST / 3E NIVEAU / MONTRÉAL QC H3B 1A1 | addressee=3E NIVEAU; number=123; name=SAINT-JEAN; direction=EST",
+                "123 MAIN ST, UNIT 1, SUITE 501 | unit=1; number=123; name=MAIN; type=ST",
+                "123 RUE PRINCIPALE, TOUR LARKSPUR 370, MONTRÉAL QC H2X 1Y4 | addressee=TOUR LARKSPUR 370; number=123; name=PRINCIPALE; type=RUE",
+                // P.O.BOX in one word is not read as a box, but it does not join the city
+                "LARKSPUR TOWER, P.O.BOX 25, TORONTO ON M5V 2Y7 | careOf=P.O.BOX 25; building=LARKSPUR TOWER"
+            })
+    @DisplayName(
+            "Words that are not read as a floor, a building or a box stay out of the street, the unit and the city")
+    void shouldKeepUnreadWordsApart(String address, String expected) {
+        assertFields(address, expected);
+    }
+
     private AddressComponents parse(String address) {
         boolean hasRegion = address.matches(".* [A-Z]\\d[A-Z] ?\\d[A-Z]\\d");
         String text = address.replaceAll(" */ (?=\\S)", "\n");
