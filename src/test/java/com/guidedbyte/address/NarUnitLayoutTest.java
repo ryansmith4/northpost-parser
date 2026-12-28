@@ -195,6 +195,8 @@ class NarUnitLayoutTest {
             field(sb, "city", expected.city(), c.municipality());
             field(sb, "province", expected.province(), c.province());
             field(sb, "postalCode", expected.postalCode(), c.postalCode());
+            field(sb, "floor", expected.floor(), c.floor());
+            field(sb, "building", expected.building(), c.building());
             if (!sb.isEmpty()) {
                 diffs.add(rewritten.replace("\n", " / ") + sb);
             }

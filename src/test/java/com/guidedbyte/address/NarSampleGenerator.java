@@ -1,7 +1,6 @@
 package com.guidedbyte.address;
 
 import com.guidedbyte.address.AddressFixtures.Fixture;
-import com.guidedbyte.address.model.AddressComponents;
 import com.guidedbyte.address.service.AddressParserService;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -191,10 +190,6 @@ public final class NarSampleGenerator {
                 continue;
             }
             Fixture old = Fixture.parse(trimmed);
-            if (old == null) {
-                out.add(line);
-                continue;
-            }
             rows++;
             Fixture fresh = record(parser, old.address());
             if (fresh == null) {
@@ -310,17 +305,7 @@ public final class NarSampleGenerator {
         if (!result.successful()) {
             return null;
         }
-        AddressComponents c = result.components();
-        return new Fixture(
-                address,
-                c.streetNumber(),
-                c.streetName(),
-                c.streetType(),
-                c.streetDirection(),
-                c.unitNumber(),
-                c.municipality(),
-                c.province(),
-                c.postalCode());
+        return Fixture.of(address, result.components());
     }
 
     private static void write(List<String> lines) throws IOException {

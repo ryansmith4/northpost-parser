@@ -18,7 +18,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  * line breaks) alongside expected parsed component values. The test feeds each address to {@link AddressParserService}
  * and validates extracted components. Expectations here were curated against ODA ground truth, so empty expected values
  * for the name, unit and postal code mean "not checked"; contrast {@link NarSampleRegressionTest}, which checks every
- * field exactly.
+ * field exactly. An empty floor or building must be empty here too.
  */
 @DisplayName("ODA Address Parsing")
 class OdaAddressTest {
@@ -42,7 +42,9 @@ class OdaAddressTest {
             String expUnit,
             String expCity,
             String expProvince,
-            String expPostalCode) {
+            String expPostalCode,
+            String expFloor,
+            String expBuilding) {
 
         var result = parser.parseAddress(inputAddress);
 
@@ -90,6 +92,9 @@ class OdaAddressTest {
                         .as("postalCode")
                         .isEqualToIgnoringCase(expPostalCode.replaceAll("\\s", ""));
             }
+
+            softly.assertThat(c.floor()).as("floor").isEqualToIgnoringCase(expFloor);
+            softly.assertThat(c.building()).as("building").isEqualToIgnoringCase(expBuilding);
         });
     }
 
@@ -106,6 +111,8 @@ class OdaAddressTest {
                         f.unit(),
                         f.city(),
                         f.province(),
-                        f.postalCode()));
+                        f.postalCode(),
+                        f.floor(),
+                        f.building()));
     }
 }

@@ -35,8 +35,7 @@ class LayoutAddressTest {
 
     /**
      * Checks the shape of the file itself. {@link AddressFixtures#load} skips the first line that is not a comment as
-     * the header, drops a line with too few columns and ignores extra columns, all without saying so; a hand-edited
-     * file needs those mistakes reported.
+     * the header without saying so; a hand-edited file needs that mistake reported.
      */
     @Test
     void fileIsWellFormed() throws Exception {
@@ -55,7 +54,7 @@ class LayoutAddressTest {
                 .isNotEmpty()
                 .allSatisfy(line -> assertThat(line.split("\\|", -1))
                         .as("columns in: %s", line)
-                        .hasSize(9));
+                        .hasSize(AddressFixtures.COLUMNS));
         assertThat(AddressFixtures.load(RESOURCE)).hasSize(dataLines.size());
     }
 
@@ -78,6 +77,8 @@ class LayoutAddressTest {
             softly.assertThat(c.municipality()).as("municipality").isEqualTo(expected.city());
             softly.assertThat(c.province()).as("province").isEqualTo(expected.province());
             softly.assertThat(c.postalCode()).as("postalCode").isEqualTo(expected.postalCode());
+            softly.assertThat(c.floor()).as("floor").isEqualTo(expected.floor());
+            softly.assertThat(c.building()).as("building").isEqualTo(expected.building());
         });
     }
 }
