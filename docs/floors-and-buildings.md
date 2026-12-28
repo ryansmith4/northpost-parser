@@ -92,7 +92,7 @@ Each of these is what the parser does today, and a test in `FloorAndBuildingTest
 
 - **A floor in words that is not a line or a part of its own is not read.** `123 MAIN ST SECOND FLOOR` leaves the words in the street's name, `SUITE 5 MAIN FLOOR` gives unit 5 and no floor, and `MAIN FLOOR - 123 MAIN ST` goes to the addressee whole. In the real addresses 31 write such a floor straight after the street, 18 after a unit and 12 before the street number.
 - **A floor with other words after it.** After the street the words stay in its name (`123 MAIN ST 2ND FLOOR REAR`), and after a unit the floor is lost (`APT 5 3RD FLOOR REAR`).
-- **A floor after a name and a hyphen** stays with the name: `LARKSPUR HOTEL - 7TH FLOOR`.
+- **A floor after a name** stays with the name, with or without a hyphen: `LARKSPUR HOTEL - 7TH FLOOR`, `LARKSPUR HALL 5TH FLOOR`. With a comma it is read.
 - **A number after the street with no unit word, and a floor on another line.** The number stays in the street's name, as it does with no floor (issue #97): `123 MAIN ST, 130` above `2ND FLOOR`.
 - **A unit word joined to its unit by a hyphen** is not read, and is lost beside a floor: `11TH FLOOR SUITE-1100` gives unit and floor 11.
 - **Two floors** are a name, and the address gets no floor: `10TH AND 11TH FLOORS`, `2ND, 3RD FLOOR`.

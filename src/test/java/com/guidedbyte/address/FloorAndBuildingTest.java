@@ -809,6 +809,7 @@ class FloorAndBuildingTest {
                 // A floor with other words after it, or after a name
                 "123 MAIN ST 2ND FLOOR REAR        | number=123; name=MAIN ST 2ND FLOOR REAR",
                 "123 MAIN ST / APT 5 3RD FLOOR REAR | unit=5; number=123; name=MAIN; type=ST",
+                "123 MAIN ST / LARKSPUR HALL 5TH FLOOR | addressee=LARKSPUR HALL 5TH FLOOR; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / LARKSPUR HOTEL - 7TH FLOOR | addressee=LARKSPUR HOTEL - 7TH FLOOR; number=123; name=MAIN; type=ST",
                 // Two floors
                 "123 MAIN ST / 10TH AND 11TH FLOORS | addressee=10TH AND 11TH FLOORS; number=123; name=MAIN; type=ST",
