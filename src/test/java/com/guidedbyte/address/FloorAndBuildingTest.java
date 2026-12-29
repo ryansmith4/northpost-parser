@@ -5,10 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.guidedbyte.address.model.AddressComponents;
 import com.guidedbyte.address.service.AddressParserService;
 import java.time.Duration;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -465,6 +462,11 @@ class FloorAndBuildingTest {
                 "123 MAIN ST / E TOWER SUITE 900 | unit=900; building=E TOWER; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / W TOWER SUITE 900 | unit=900; building=W TOWER; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / O TOWER SUITE 900 | unit=900; building=O TOWER; number=123; name=MAIN; type=ST",
+                "123 MAIN ST SUITE 900 N TOWER | unit=900; building=N TOWER; number=123; name=MAIN; type=ST",
+                "123 MAIN ST SUITE 900 S TOWER | unit=900; building=S TOWER; number=123; name=MAIN; type=ST",
+                "123 MAIN ST SUITE 900 E TOWER | unit=900; building=E TOWER; number=123; name=MAIN; type=ST",
+                "123 MAIN ST SUITE 900 W TOWER | unit=900; building=W TOWER; number=123; name=MAIN; type=ST",
+                "123 MAIN ST SUITE 900 O TOWER | unit=900; building=O TOWER; number=123; name=MAIN; type=ST",
                 "TOWER B PORTION OF 14TH FLOOR / 123 MAIN ST | unit=14; floor=14; building=TOWER B; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / TOUR SUD 20E, ÉTAGE | unit=20; floor=20; building=TOUR SUD; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / STE 900, CP TOWER | unit=900; building=CP TOWER; number=123; name=MAIN; type=ST",
@@ -481,11 +483,9 @@ class FloorAndBuildingTest {
                 "TOWER / 123 MAIN ST | addressee=TOWER; number=123; name=MAIN; type=ST",
                 "HALL 5 TOWER B / 123 MAIN ST | addressee=HALL 5 TOWER B; number=123; name=MAIN; type=ST",
                 "E2-376 LARKSPUR BUILDING / 123 MAIN ST | addressee=E2-376 LARKSPUR BUILDING; number=123; name=MAIN; type=ST",
-                "LARKSPUR CENTRE TOWER SOUTH 9TH FLOOR / 123 MAIN ST | addressee=LARKSPUR CENTRE TOWER SOUTH 9TH FLOOR; number=123; name=MAIN; type=ST",
                 "TOUR OPERATORS GUILD 123 MAIN ST | addressee=TOUR OPERATORS GUILD; number=123; name=MAIN; type=ST",
                 "TOUR OPERATORS GUILD INC / 123 RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | addressee=TOUR OPERATORS GUILD INC; number=123; name=PRINCIPALE; type=RUE",
                 "JOHN SMITH 3RD FLOOR 630 / 123 MAIN ST | addressee=JOHN SMITH 3RD FLOOR 630; number=123; name=MAIN; type=ST",
-                "LARKSPUR - FLOOR 2 / 123 MAIN ST | addressee=LARKSPUR - FLOOR 2; number=123; name=MAIN; type=ST",
                 "SUITE LARKSPUR 3RD FLOOR / 123 MAIN ST | addressee=SUITE LARKSPUR 3RD FLOOR; number=123; name=MAIN; type=ST",
                 "LARKSPUR LAW / C/O 8TH FLOOR-525 MAIN ST / PO BOX 100 | addressee=LARKSPUR LAW; careOf=8TH FLOOR - 525 MAIN ST; box=100",
                 "- LARKSPUR TOWER / 123 MAIN ST | addressee=- LARKSPUR TOWER; number=123; name=MAIN; type=ST",
@@ -806,11 +806,9 @@ class FloorAndBuildingTest {
                 "123 MAIN ST SECOND FLOOR          | number=123; name=MAIN ST SECOND FLOOR",
                 "123 MAIN ST / SUITE 5 MAIN FLOOR  | unit=5; number=123; name=MAIN; type=ST",
                 "MAIN FLOOR - 123 MAIN ST          | addressee=MAIN FLOOR - 123 MAIN ST",
-                // A floor with other words after it, or after a name
+                // A floor with other words after it
                 "123 MAIN ST 2ND FLOOR REAR        | number=123; name=MAIN ST 2ND FLOOR REAR",
                 "123 MAIN ST / APT 5 3RD FLOOR REAR | unit=5; number=123; name=MAIN; type=ST",
-                "123 MAIN ST / LARKSPUR HALL 5TH FLOOR | addressee=LARKSPUR HALL 5TH FLOOR; number=123; name=MAIN; type=ST",
-                "123 MAIN ST / LARKSPUR HOTEL - 7TH FLOOR | addressee=LARKSPUR HOTEL - 7TH FLOOR; number=123; name=MAIN; type=ST",
                 // A letter, or a mistyped ending, after the floor's number
                 "123 MAIN ST / 5B FLOOR | addressee=5B FLOOR; number=123; name=MAIN; type=ST",
                 "JOHN SMITH / 123 MAIN ST / 1RST FLOOR | addressee=JOHN SMITH; careOf=1RST FLOOR; number=123; name=MAIN; type=ST",
@@ -818,8 +816,6 @@ class FloorAndBuildingTest {
                 // Two floors
                 "123 MAIN ST / 10TH AND 11TH FLOORS | addressee=10TH AND 11TH FLOORS; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / 2ND, 3RD FLOOR | addressee=2ND , 3RD FLOOR; number=123; name=MAIN; type=ST",
-                // A building's name and a unit with no comma between them (#157)
-                "123 MAIN ST / LARKSPUR TOWER SUITE 900 | addressee=LARKSPUR TOWER SUITE 900; number=123; name=MAIN; type=ST",
                 "LARKSPUR TOWER 123 MAIN ST | addressee=LARKSPUR TOWER 123 MAIN ST",
                 "123 LARKSPUR SOUTH TOWER | number=123; name=LARKSPUR SOUTH TOWER",
                 "123 MAIN ST, 130 / 2ND FLOOR | unit=2; floor=2; number=123; name=MAIN ST 130",
@@ -1025,35 +1021,13 @@ class FloorAndBuildingTest {
     }
 
     private AddressComponents parse(String address) {
-        boolean hasRegion = address.matches(".* [A-Z]\\d[A-Z] ?\\d[A-Z]\\d");
-        String text = address.replaceAll(" */ (?=\\S)", "\n");
-        return parser.parseAddress(hasRegion ? text : text + "\nTORONTO ON M5V 2Y7")
-                .components();
+        return parser.parseAddress(AddressFields.addressOf(address)).components();
     }
 
     /** Compares every field that is not empty, in a fixed order, with the row. */
     private void assertFields(String address, String expected) {
         var c = parse(address);
-        Map<String, String> fields = new LinkedHashMap<>();
-        fields.put("addressee", c.addressee());
-        fields.put("careOf", c.careOf());
-        fields.put("unit", c.unitNumber());
-        fields.put("floor", c.floor());
-        fields.put("building", c.building());
-        fields.put("number", c.streetNumber());
-        fields.put("name", c.streetName());
-        fields.put("type", c.streetType());
-        fields.put("direction", c.streetDirection());
-        fields.put("box", c.postalBoxNumber());
-        fields.put("route", c.ruralRoute());
-        fields.put("site", c.siteInfo());
-        fields.put("city", List.of("TORONTO", "MONTRÉAL").contains(c.municipality()) ? "" : c.municipality());
-        fields.put("country", c.country());
-        String actual = fields.entrySet().stream()
-                .filter(field -> !field.getValue().isEmpty())
-                .map(field -> field.getKey() + "=" + field.getValue())
-                .collect(Collectors.joining("; "));
-        assertThat(actual).as(address).isEqualTo(expected);
+        assertThat(AddressFields.of(c)).as(address).isEqualTo(expected);
         assertThat(c.municipality()).as(address).isNotEmpty();
     }
 }

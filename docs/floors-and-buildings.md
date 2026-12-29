@@ -22,7 +22,8 @@ Before any line gets its role, the floors and buildings are taken off the lines 
 They are looked for in each line and in each part between commas, in every place but the city line's city. A floor or building may be:
 
 - the whole line or part: `12TH FLOOR`, `TOWER B, 12TH FLOOR`, `(TOWER B)`;
-- beside a unit: `SUITE 5 12TH FLOOR`, `RM 204 SCIENCE BLDG`, `BUILDING 2 - UNIT 5`, `SUITE 900 - LARKSPUR TOWER`;
+- beside a unit: `SUITE 5 12TH FLOOR`, `RM 204 SCIENCE BLDG`, `BUILDING 2 - UNIT 5`, `SUITE 900 - LARKSPUR TOWER`, `LARKSPUR TOWER SUITE 900`, `LOWER LEVEL UNIT 5`;
+- after a name, for a floor (`takeAfterName`): `LARKSPUR HALL 5TH FLOOR`, `LARKSPUR HALL - 5TH FLOOR SUITE 510`, `LARKSPUR TOWER 9TH FLOOR`. The name stays a name, or goes to `building` when it is a building's. `HALL 5 TOWER B` stays a name;
 - in front of a street number or a box: `12TH FLOOR 123 MAIN ST`, `BUILDING 7 PO BOX 100`, `MAPLE TOWER PO BOX 100`;
 - after the street: `123 MAIN ST 12TH FLOOR`, `123 MAIN ST SOUTH TOWER`.
 
@@ -82,22 +83,21 @@ Streets named with these words keep them: `TOWER RD`, `SOUTH TOWER RD`, `CH DE L
 
 ## How often
 
-Of 1,891,805 real addresses, each part on its own line, 17,832 give a floor and 6,217 a building. In 16,721 of the 17,832 the floor is the unit as well. About 1,700 floors are in words, and about 4,200 buildings are known by a name or a side only.
+Of 1,891,805 real addresses, each part on its own line, 17,953 give a floor and 6,285 a building. In 16,786 of the 17,953 the floor is the unit as well. About 1,700 floors are in words, and about 4,200 buildings are known by a name or a side only.
 
-A script that looks for the words in the address text found a floor in digits in 15,863 addresses, and the parser gives that floor in 15,649. It found a building with a number or letter in 1,937, and the parser gives it in 1,866.
+A script that looks for the words in the address text found a floor in digits in 15,863 addresses, and the parser gives that floor in 15,735. It found a building with a number or letter in 1,937, and the parser gives it in 1,868.
 
 ## Known limits
 
-Each of these is what the parser does today, and a test in `FloorAndBuildingTest` whose display name starts with "Known limit" reads each example. When a limit is fixed or a new one is found, change this list and its test together.
+Each of these is what the parser does today, and a test in `FloorAndBuildingTest` or `UnitAfterNameTest` whose display name starts with "Known limit" reads each example. When a limit is fixed or a new one is found, change this list and its test together.
 
 - **A floor in words that is not a line or a part of its own is not read.** `123 MAIN ST SECOND FLOOR` leaves the words in the street's name, `SUITE 5 MAIN FLOOR` gives unit 5 and no floor, and `MAIN FLOOR - 123 MAIN ST` goes to the addressee whole. In the real addresses 31 write such a floor straight after the street, 18 after a unit and 12 before the street number.
 - **A floor with other words after it.** After the street the words stay in its name (`123 MAIN ST 2ND FLOOR REAR`), and after a unit the floor is lost (`APT 5 3RD FLOOR REAR`).
-- **A floor after a name** stays with the name, with or without a hyphen: `LARKSPUR HOTEL - 7TH FLOOR`, `LARKSPUR HALL 5TH FLOOR`. With a comma it is read.
+- **A floor in words after a name** stays with the name: `LARKSPUR HALL MAIN FLOOR`. With a comma it is read. So does a floor with a number on both sides (`LARKSPUR TOWER 9TH FLOOR 2040`).
 - **A number after the street with no unit word, and a floor on another line.** The number stays in the street's name, as it does with no floor (issue #97): `123 MAIN ST, 130` above `2ND FLOOR`.
 - **A unit word joined to its unit by a hyphen** is not read, and is lost beside a floor: `11TH FLOOR SUITE-1100` gives unit and floor 11.
 - **A floor's number with a letter, or a mistyped ending,** is not read: `5B FLOOR`, `1RST FLOOR`. On a line of its own it goes to the addressee, or to care-of when there is a name, and after the street it stays in the street's name. 39 real addresses write a floor this way.
 - **Two floors** are a name, and the address gets no floor: `10TH AND 11TH FLOORS`, `2ND, 3RD FLOOR`.
-- **A building's name and a unit with no comma between them** are a name, and the address gets neither (issue #157): `LARKSPUR TOWER SUITE 900`. With a comma both are read.
 - **A building's name and then the street on one line** are a name, and the street is lost: `LARKSPUR TOWER 123 MAIN ST`. With a comma, or after `TOUR` or `ÉDIFICE`, both are read.
 - **A side and `TOWER` after a street with no type** stay in the street's name: `123 LARKSPUR SOUTH TOWER`. With a comma, or a value (`123 LARKSPUR TOWER B`), the building is read.
 - **A person or a firm whose name ends in a building word** is a building: `JOHN TOWER`.
