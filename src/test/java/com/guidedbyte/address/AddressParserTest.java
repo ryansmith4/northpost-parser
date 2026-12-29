@@ -808,6 +808,7 @@ class AddressParserTest {
             assertGeneralDeliveryOnly(parse("JOHN SMITH", line));
             // Nor is a unit, a site with no route, or a care-of line with a street-type word
             assertThat(parse("JOHN SMITH", line + "\n2ND FLOOR").addressType()).isEqualTo(AddressType.GENERAL_DELIVERY);
+            assertThat(parse("JOHN SMITH", line + "\nAPT4").addressType()).isEqualTo(AddressType.GENERAL_DELIVERY);
             assertThat(parse("JOHN SMITH", line + "\nSITE 6 COMP 10").addressType())
                     .isEqualTo(AddressType.GENERAL_DELIVERY);
             assertThat(parse("JOHN SMITH", line + "\nC/O DR JANE DOE").addressType())
@@ -7640,6 +7641,11 @@ class AddressParserTest {
                     "ACME INC / LOCAL 41 GRILL / 123 MAIN ST / TORONTO ON M5V 2Y7 | ACME INC | LOCAL 41 GRILL | | 123 | MAIN | ST | | TORONTO",
                     "123 RUE PRINCIPALE / SALLE À MANGER LAVOIE / MONTRÉAL QC H2X 1Y4 | SALLE À MANGER LAVOIE | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
                     "123 RUE PRINCIPALE / LOCAL OUEST / MONTRÉAL QC H2X 1Y4 | LOCAL OUEST | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
+                    "JEAN ROY / SALLE EST / MONTRÉAL QC H2X 1Y4 | JEAN ROY | SALLE EST | | | | | | MONTRÉAL",
+                    "LOCAL 12-14 INC / 123 MAIN ST / TORONTO ON M5V 2Y7 | LOCAL 12-14 INC | | | 123 | MAIN | ST | | TORONTO",
+                    // 12E is the street's name here and not its number, with a period or without
+                    "LOCAL 12, 12E AVENUE / MONTRÉAL QC H2X 1Y4 | | | 12 | | | | | MONTRÉAL",
+                    "LOCAL 12, 12E. AVENUE / MONTRÉAL QC H2X 1Y4 | | | 12 | | | | | MONTRÉAL",
                     // A union's local
                     "UNIFOR / LOCAL 1-234 / 123 MAIN ST / TORONTO ON M5V 2Y7 | UNIFOR | LOCAL 1-234 | | 123 | MAIN | ST | | TORONTO",
                     "UNIFOR, LOCAL 12, 123 MAIN ST, TORONTO ON M5V 2Y7 | UNIFOR | LOCAL 12 | | 123 | MAIN | ST | | TORONTO",
