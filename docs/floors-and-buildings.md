@@ -95,6 +95,7 @@ Each of these is what the parser does today, and a test in `FloorAndBuildingTest
 - **A floor after a name** stays with the name, with or without a hyphen: `LARKSPUR HOTEL - 7TH FLOOR`, `LARKSPUR HALL 5TH FLOOR`. With a comma it is read.
 - **A number after the street with no unit word, and a floor on another line.** The number stays in the street's name, as it does with no floor (issue #97): `123 MAIN ST, 130` above `2ND FLOOR`.
 - **A unit word joined to its unit by a hyphen** is not read, and is lost beside a floor: `11TH FLOOR SUITE-1100` gives unit and floor 11.
+- **A floor's number with a letter, or a mistyped ending,** is not read: `5B FLOOR`, `1RST FLOOR`. On a line of its own it goes to the addressee, or to care-of when there is a name, and after the street it stays in the street's name. 39 real addresses write a floor this way.
 - **Two floors** are a name, and the address gets no floor: `10TH AND 11TH FLOORS`, `2ND, 3RD FLOOR`.
 - **A building's name and a unit with no comma between them** are a name, and the address gets neither (issue #157): `LARKSPUR TOWER SUITE 900`. With a comma both are read.
 - **A building's name and then the street on one line** are a name, and the street is lost: `LARKSPUR TOWER 123 MAIN ST`. With a comma, or after `TOUR` or `ÉDIFICE`, both are read.

@@ -811,6 +811,10 @@ class FloorAndBuildingTest {
                 "123 MAIN ST / APT 5 3RD FLOOR REAR | unit=5; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / LARKSPUR HALL 5TH FLOOR | addressee=LARKSPUR HALL 5TH FLOOR; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / LARKSPUR HOTEL - 7TH FLOOR | addressee=LARKSPUR HOTEL - 7TH FLOOR; number=123; name=MAIN; type=ST",
+                // A letter, or a mistyped ending, after the floor's number
+                "123 MAIN ST / 5B FLOOR | addressee=5B FLOOR; number=123; name=MAIN; type=ST",
+                "JOHN SMITH / 123 MAIN ST / 1RST FLOOR | addressee=JOHN SMITH; careOf=1RST FLOOR; number=123; name=MAIN; type=ST",
+                "123 MAIN ST 1RST FLOOR | number=123; name=MAIN ST 1RST FLOOR",
                 // Two floors
                 "123 MAIN ST / 10TH AND 11TH FLOORS | addressee=10TH AND 11TH FLOORS; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / 2ND, 3RD FLOOR | addressee=2ND , 3RD FLOOR; number=123; name=MAIN; type=ST",
@@ -991,6 +995,32 @@ class FloorAndBuildingTest {
     @DisplayName(
             "Words that are not read as a floor, a building or a box stay out of the street, the unit and the city")
     void shouldKeepUnreadWordsApart(String address, String expected) {
+        assertFields(address, expected);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                // A box after them, and CP in a hotel's name
+                "2ND FLOOR SUITE 200 PO BOX 100 | unit=200; floor=2; box=100",
+                "2E ÉTAGE BUREAU 200 CP 100 / MONTRÉAL QC H2X 1Y4 | unit=200; floor=2; box=100",
+                "ÉDIFICE 2 CP 100 / MONTRÉAL QC H2X 1Y4 | building=ÉDIFICE 2; box=100",
+                "2ND FLOOR A, PO BOX 100, TORONTO ON M5V 2Y7 | unit=2; floor=2; box=100",
+                "SUITE 5 CP HOTELS / 123 MAIN ST, 2ND FLOOR | addressee=SUITE 5 CP HOTELS; unit=2; floor=2; number=123; name=MAIN; type=ST",
+                // The unit is kept beside a second number or a second street
+                "3RD FLOOR, 501, 123, MAIN ST | unit=501; floor=3; number=123; name=MAIN; type=ST",
+                "4990 5TH FLOOR, TOWER B, MAPLE ST / 123 LARKSPUR RD | addressee=MAPLE ST; unit=4990; floor=5; building=TOWER B; number=123; name=LARKSPUR; type=RD",
+                "PH 4 BUILDING 7-201, TOWER B, MAIN ST / 123 LARKSPUR RD | addressee=MAIN ST; unit=PH4; building=BUILDING 7, TOWER B; number=123; name=LARKSPUR; type=RD",
+                // A street or a firm is not part of the building's name
+                "2ND FLOOR, MAIN ST BLDG 4, TORONTO ON M5V 2Y7 | unit=2; floor=2; building=BLDG 4; name=MAIN; type=ST",
+                "JEAN TREMBLAY / TOUR HILL RD / MONTRÉAL QC H2X 1Y4 | addressee=JEAN TREMBLAY; name=TOUR HILL; type=RD",
+                "TOUR OPERATORS GUILD, 123 MAIN ST | addressee=TOUR OPERATORS GUILD; number=123; name=MAIN; type=ST",
+                // The floor's number is not the street's
+                "12TH FLOOR A / MAIN ST | unit=12; floor=12"
+            })
+    @DisplayName("The unit, the box, the street and the name beside a floor or a building")
+    void shouldReadWhatStandsBesidePlace(String address, String expected) {
         assertFields(address, expected);
     }
 

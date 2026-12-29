@@ -264,7 +264,10 @@ class LineRoleTest {
                 "JOHN SMITH / 123 KING ST W / 88 HIGHWAY 7 / TORONTO ON M5X 1A1 | JOHN SMITH | | | 88 | HIGHWAY 7 | |",
                 // Two numbers with a hyphen, and a unit on another line
                 "4-123 / SUITE 3400 FIRST CANADIAN PLACE / PH01-2511 BLOOR ST W / TORONTO ON M5V 2Y7 | | | PH01-2511 | 4-123 | BLOOR | ST | W",
-                "4-123 / APT 4 ST CLAIR / SUITE 400 / TORONTO ON M5V 2Y7 | | | 400 | 4 | ST CLAIR | |"
+                "4-123 / APT 4 ST CLAIR / SUITE 400 / TORONTO ON M5V 2Y7 | | | 400 | 4 | ST CLAIR | |",
+                // A street with a floor's words after it is still the street, and a care-of line is never the street
+                "123 MAIN ST SECOND FLOOR / 100 BROADWAY / TORONTO ON M5V 2Y7 | 100 BROADWAY | | | 123 | MAIN ST SECOND FLOOR | |",
+                "123 / 729 STUDIO / C/O MAIN ST / TORONTO ON M5V 2Y7 | | MAIN ST | | 729 | STUDIO | |"
             })
     @DisplayName("Which of two lines is the street")
     void shouldChooseTheStreet(String row) {
@@ -279,6 +282,9 @@ class LineRoleTest {
                 "100 KING ST W, 4 IEME ETAGE, TORONTO ON M5V 2Y7 | | | 4 | 100 | KING | ST | W | TORONTO | 4 |",
                 "100 KING ST W, 1605 APT, TORONTO ON M5V 2Y7 | 1605 APT | | | 100 | KING | ST | W | TORONTO",
                 "100 KING ST W, 88 QUEEN, TORONTO ON M5V 2Y7 | 88 QUEEN | | | 100 | KING | ST | W | TORONTO",
+                // A building named after its street does not replace it
+                "500, 123 MAPLE ST, MAPLE PLACE, TORONTO ON M5V 2Y7 | MAPLE PLACE | | | 123 | MAPLE | ST | | TORONTO",
+                "500, 123 MAPLE ST, LARKSPUR & MAPLE MALL, TORONTO ON M5V 2Y7 | LARKSPUR & MAPLE MALL | | | 123 | MAPLE | ST | | TORONTO",
                 "123, 2E RUE MAPLE, MONTRÉAL QC H3B 1A1 | | | | 123 | 2E RUE MAPLE | | | MONTRÉAL",
                 "JOHN SMITH, 123, 2E RUE MAPLE, MONTRÉAL QC H3B 1A1 | JOHN SMITH | | | 123 | 2E RUE MAPLE | | | MONTRÉAL",
                 "123 / 2E RUE MAPLE / MONTRÉAL QC H3B 1A1 | | | | 123 | 2E RUE MAPLE | | | MONTRÉAL",

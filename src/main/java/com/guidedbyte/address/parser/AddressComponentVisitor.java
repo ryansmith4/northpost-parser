@@ -2074,7 +2074,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         PartLeft own = left.get(line).get(part);
         List<PartLeft> ofLine = left.get(line);
         PartLeft before = part > 0 ? ofLine.get(part - 1) : own;
-        boolean besidePlace = (part > 0 && before.rest.isEmpty())
+        boolean besidePlace = before.rest.isEmpty()
                 || (before.placeAtEnd && givesNumberAndMore(before.rest)) // "100 KING ST W TOWER B, #501"
                 || (part + 1 < ofLine.size() && ofLine.get(part + 1).rest.isEmpty());
         boolean pairAlone = own.rest.size() == 3 && isNumberHyphenNumber(own.rest, 0); // "9TH FLOOR, 9-050"
@@ -2938,7 +2938,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * </ul>
      */
     private static boolean hasCompanySign(List<TokenInfo> tokens) {
-        if (!isNumberToken(tokens, 0) || startsWithOrdinalFloor(tokens)) return false;
+        if (!isNumberToken(tokens, 0)) return false;
         if (isNameStartingWithOrdinal(tokens)) return true;
         List<TokenInfo> after = tokens.subList(1, tokens.size());
         // "123 MAIN STREET, SMITH & JONES TOWER" and "12B UPPER" have no sign
@@ -4298,9 +4298,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     }
 
     /**
-     * Returns the floor number when the tokens at {@code i} are a number or an ordinal followed by a floor word
-     * ({@code 2ND FLOOR}, {@code 3E ÉTAGE}, {@code 2 FLOOR}), or null. The floor word must end the line or be followed
-     * by a comma or another unit: in {@code APT 5 FLOOR 2} the 5 belongs to APT and the 2 to FLOOR.
+     * Returns the floor as written, {@code 2ND}, when the tokens at {@code i} are a number or an ordinal and a floor
+     * word ({@code 2ND FLOOR}, {@code 3E ÉTAGE}, {@code 2 FLOOR}), or null. The floor word must end the line or be
+     * followed by a comma or another unit: in {@code APT 5 FLOOR 2} the 5 belongs to APT and the 2 to FLOOR.
      */
     private static String floorNumberAt(List<TokenInfo> tokens, int i, int end) {
         if (i + 1 >= end || tokens.get(i + 1).type != CanadianAddressParser.WORD) return null;
@@ -4308,14 +4308,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         if (!endsUnitPart(tokens, i + 2, end)) return null;
 
         TokenInfo t = tokens.get(i);
-        if (t.type == CanadianAddressParser.NUMBER) {
-            return t.text;
-        }
-        if (t.type == CanadianAddressParser.ALPHANUMERIC) {
-            Matcher ordinal = ORDINAL.matcher(t.text.toUpperCase());
-            return ordinal.matches() ? ordinal.group(1) : null;
-        }
-        return null;
+        boolean ordinal = t.type == CanadianAddressParser.ALPHANUMERIC
+                && ORDINAL.matcher(t.text.toUpperCase()).matches();
+        return t.type == CanadianAddressParser.NUMBER || ordinal ? t.text : null;
     }
 
     /**
@@ -5797,12 +5792,10 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     /**
      * True when a number and the box, route or general delivery after it are two parts: {@code 123, PO BOX 100}. They
-     * stay one part after {@code 100 KING ST W}, because a number on a line of its own would replace the 100, and when
-     * the number would be lost on a line of its own: {@code 2ND FLOOR 123}.
+     * stay one part after {@code 100 KING ST W}, because a number on a line of its own would replace the 100.
      */
     private boolean isBoxAfterNumber(List<TokenInfo> box, List<TokenInfo> number, List<LineTokens> before) {
-        boolean onePart = isStreetNumberAlone(number)
-                && (startsWithOrdinalFloor(number) || before.stream().anyMatch(l -> givesNumberAndMore(l.tokens)));
+        boolean onePart = isStreetNumberAlone(number) && before.stream().anyMatch(l -> givesNumberAndMore(l.tokens));
         return isBoxRouteOrGeneralDelivery(box) && isClearlyDeliveryLine(box) && !onePart;
     }
 
