@@ -5873,7 +5873,7 @@ class AddressParserTest {
                     "SHANGRI LA LANE            | SHANGRI LA      | LANE      |",
                     "LA MONTÉE                  | LA MONTÉE       |           |",
                     "HARVEST HILLS PLACE NE     | HARVEST HILLS   | PLACE     | NE",
-                    "MAIN ST APT 4              | MAIN ST APT 4   |           |",
+                    "MAIN ST APT 4              | MAIN            | ST        |",
                     // A road number
                     "HIGHWAY 7                  | HIGHWAY 7       |           |",
                     "HWY 7 & 12                 | HWY 7 & 12      |           |",
@@ -6267,15 +6267,6 @@ class AddressParserTest {
                 assertThat(c.unitNumber()).as(unit).isEmpty();
                 assertThat(c.addressee()).as(unit).isEqualTo(unit);
             }
-        }
-
-        @Test
-        @DisplayName("Known limit: a unit after a building's name stays with the name")
-        void shouldStillKeepUnitInBuildingName() {
-            var c = parse("FIRST CANADIAN PLACE SUITE 3400 / 100 KING ST W");
-            assertThat(c.careOf()).isEqualTo("FIRST CANADIAN PLACE SUITE 3400");
-            assertThat(c.unitNumber()).isEmpty();
-            assertStreet(c, "KING", "ST", "W");
         }
 
         private AddressComponents parse(String lines) {

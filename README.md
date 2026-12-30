@@ -212,6 +212,7 @@ This approach correctly handles addresses with or without an addressee line, reg
 | `OdaAddressTest` | Parameterized | About 150 curated addresses from Statistics Canada ODA datasets |
 | `LayoutAddressTest` | Parameterized | Hand-written addresses that vary the layout, such as a unit on a line of its own. The bulk datasets use one layout, so they cannot catch these |
 | `FloorAndBuildingTest` | Parameterized | Floors and buildings wherever they are written, how they are printed, and that the printed address reads back the same |
+| `UnitAfterNameTest` | Parameterized | A unit written after a name, such as `FIRST CANADIAN PLACE, SUITE 900`, and names that only look like one |
 | `NarUnitLayoutTest` | Parameterized | The NAR sample addresses that have a unit, rewritten with the unit on its own line, between commas or after the street; the same fields must come back |
 | `NarSampleRegressionTest` | Parameterized | About 2,400 NAR addresses from all 13 provinces and territories plus known-hard patterns, replayed against the parser's recorded output (one test per province) |
 

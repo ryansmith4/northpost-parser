@@ -17,12 +17,12 @@ These are the repository owner's rulings. The sections below give the detail.
 
 1. A line that holds only units sets the unit and leaves the street alone.
 2. With no unit word anywhere in the address, a pair is a unit and a street number, as Canada Post writes it.
-3. A unit given with a unit word, anywhere in the address, is kept over the first number of a pair. Both numbers then go to the street number, whatever they are. A unit word straight in front of the pair belongs to its first number instead: `UNIT 5-123 MAIN ST` is unit 5 at 123. A floor or a building changes nothing: `5-123 MAIN ST` with `12TH FLOOR` or `TOWER B` is unit 5 at 123.
+3. A unit given with a unit word, anywhere in the address, is kept over the first number of a pair. Both numbers then go to the street number, whatever they are. A unit word straight in front of the pair belongs to its first number instead: `UNIT 5-123 MAIN ST` is unit 5 at 123. A floor or a building changes nothing: `5-123 MAIN ST` with `12TH FLOOR` or `TOWER B` is unit 5 at 123. Neither does a unit after a name: `FIRST CANADIAN PLACE, SUITE 900` above `5-123 MAIN ST` is unit 5 at 123.
 4. A hyphen before a numbered street (`10123 - 99 ST NW`) is not Canada Post's form. It is read as a street number and a street only where something definite settles it. Everything else keeps Canada Post's reading and is listed under [Known limits](#known-limits).
 
 ## Units written away from the street line
 
-A unit can sit on a line of its own or between commas, not only on the street line. On the street line it can come before the street number or after the street.
+A unit can sit on a line of its own, between commas or after a name, not only on the street line. On the street line it can come before the street number or after the street.
 
 ### A line that holds only units (`unitOnlyLine`)
 
@@ -105,7 +105,29 @@ The register has 14 streets that get a false unit without this rule when they ar
 - **`LOCAL 12` can also be a union's local.** It is a name above the street under a line with a union's word (`UNIFOR`, `SYNDICAT DES MÉTALLOS`; `UNION_WORDS`). With no street number in the address, it is a name on the first line or beside a box. Everywhere else it is a room, also in English and outside Quebec.
 - **`TOUR` or `ÉDIFICE` with no value starts a building's name:** `TOUR DES PINS`, `ÉDIFICE LAFONTAINE`. See [floors-and-buildings.md](floors-and-buildings.md#buildings). `TOUR RD` and `TOUR HILL RD` are streets.
 
-Of 1.9 million real addresses, 2,238 have `LOCAL`, `PIÈCE`, `SALLE` or `CHAMBRE` and a unit, 2,141 of them with `LOCAL`. Checked by a script against the address text, 2,169 of the 2,238 give the unit, a street without the unit's word, and the city when each part is on its own line, and 2,128 when the address is on one line.
+Of 1.9 million real addresses, 2,238 have `LOCAL`, `PIÈCE`, `SALLE` or `CHAMBRE` and a unit, 2,141 of them with `LOCAL`. Checked by a script against the address text, 2,183 of the 2,238 give the unit, a street without the unit's word, and the city when each part is on its own line, and 2,131 when the address is on one line.
+
+### A unit after a name (`setUnitsAfterNamesAside`)
+
+`FIRST CANADIAN PLACE, SUITE 900` above or below `123 MAIN ST` gives unit 900, and the name keeps its field without the unit. The units are taken off the name before the lines get their roles, so the line is read as the name alone would be, and they are recorded when every line has been read.
+
+- **A comma, a space or a hyphen before the unit makes no difference.** The unit is anything a unit-only line may hold, up to the end of the line: `LARKSPUR HALL PH 12`, `SMITH & JONES UNIT B`. The unit word needs a value, so `HAMPTON SUITES` and `EXECUTIVE SUITE` are names.
+- **The name can be any name,** also one after `C/O`: `MAPLE PIZZA UNIT 28`, `C/O JANE ROY, SUITE 900`. A line with a street number, a box or a route in front of the unit is not a name. Nor are the words right after a street number (`123, RUE LARKSPUR TOWER PORTE 12`), or a word for an office in front of a unit (`BUREAU PH5`).
+- **The unit is read when no field is left for the name.** Below `JOHN SMITH` and `ACME WIDGETS`, `FIRST CANADIAN PLACE SUITE 900` gives the unit and the name is lost, as it is with no unit.
+- **On one line** the same holds for each part between commas: `123 MAIN ST, FIRST CANADIAN PLACE SUITE 900, TORONTO ON`. The city starts after the unit.
+- **Beside a box or a route** the unit is read too.
+- **A floor or the name of a building** goes to its own field, as after a comma: `LARKSPUR HALL 5TH FLOOR`, `LARKSPUR TOWER SUITE 900`. See [floors-and-buildings.md](floors-and-buildings.md).
+- **When the line is a street with no number,** the unit is the street's: `123` above `MAIN ST UNIT 5`.
+- **A word for an office or a building with no value of its own ends the name:** `LARKSPUR LAW OFFICE UNIT 5` is unit 5 at LARKSPUR LAW OFFICE.
+
+These stay in the name (`isPartOfName`):
+
+- `LOCAL 12` after a space or a hyphen, which is most often a union's: `UNIFOR LOCAL 12`. After a comma it is a unit unless a union's word comes before it. After the name of a building or a place it is a unit: `LARKSPUR CENTRE LOCAL 12`, `PAVILLON LARKSPUR LOCAL 12`. Such a name ends in a word like `CENTRE`, `PLACE` or `TOWER`, or starts with one like `PAVILLON` or `COMPLEXE` (`isPlaceName`);
+- `RM 123` in Saskatchewan and Manitoba, where it is a rural municipality, and `PH D`, unless a building's or a place's name comes before them;
+- `HEAD OFFICE 12`, `POST OFFICE A` and `DEPT 5`;
+- a unit after `&`, `AND` or a French linking word: `LES AMIS DE LA CHAMBRE 12`.
+
+Of 1,891,805 real addresses, 1,639 have a line that is a name and one unit or floor, beside a line that starts with a number. With each part on its own line 1,633 give a unit, and 1,600 the one written there; most of the other 33 write a second unit, which is kept. On one line 1,633 give a unit and 1,601 that one. Of 816,655 real business names nine lose their ending, as `MAPLE PIZZA UNIT 28` does.
 
 ### Which unit is kept (`recordUnitFromOwnLine`, `recordUnitFromStreetLine`)
 
@@ -114,13 +136,16 @@ When an address gives more than one unit, one is kept, in this order:
 1. a unit proper with its unit word on the street line (`123 MAIN ST APT 7`);
 2. a unit proper on a unit-only line;
 3. the first number of a pair (`5-123 MAIN ST`), which no unit word marks as a unit;
-4. the floor, wherever it is written.
+4. a unit after a name (`FIRST CANADIAN PLACE SUITE 900`);
+5. the floor, wherever it is written.
 
 A building is never the unit.
 
 Notes:
 
-- Of two of the same kind on unit-only lines, or after the street, the first is kept.
+- Of two of the same kind on unit-only lines, after the street or after names, the first is kept.
+- When another unit is kept, a name with a unit after it stays whole: `FIRST CANADIAN PLACE SUITE 900` above `123 MAIN ST APT 5` is unit 5, with that name.
+- A unit after a name that goes to `building` counts as a unit on a line of its own, because no name is left on the line: `LARKSPUR TOWER, SUITE 900` above `5-123 MAIN ST` is unit 900 at `5-123`.
 - The order is for one street line and its unit lines. Of two street lines the later is kept with its unit (`100 KING ST W SUITE 500` then `5-123 MAIN ST` gives unit 5), and when the later line has no unit the earlier line's unit stays. It also stays when the later line's unit is after the street, which is listed under [Known limits](#known-limits).
 - A unit after the street is left out of the street even when another unit is kept: `APT 3 11580 HIGHWAY 7 SUITE 9` gives unit 3 on HIGHWAY 7.
 - After the street, a floor and a unit may come in either order: `123 QUEEN ST W FLOOR 2 SUITE 9` and `123 QUEEN ST W SUITE 9 FLOOR 2` both give unit 9 on floor 2.
@@ -282,9 +307,15 @@ Each of these is what the parser does today. Every example here is read by a tes
 
 ### Names beside a street
 
-Names, company names and addresses with two street lines are covered in [which-line-is-the-street.md](which-line-is-the-street.md). One limit concerns units:
+Names, company names and addresses with two street lines are covered in [which-line-is-the-street.md](which-line-is-the-street.md). These limits concern units after a name:
 
-- **A unit after a building's name stays with the name.** `FIRST CANADIAN PLACE SUITE 3400` above `100 KING ST W` is kept as a name whole, and the address gets no unit.
+- **A unit in brackets after a name stays with the name:** `FIRST CANADIAN PLACE (SUITE 900)`. More business names than addresses are written this way: 19 of 816,655 names against 7 of 1,891,805 addresses.
+- **A unit after a name with text after it, or with a hyphen after its word,** stays with the name: `FIRST CANADIAN PLACE SUITE 900 BUZZER 12`, `FIRST CANADIAN PLACE SUITE-900`.
+- **A unit after a building's name that starts with a number** stays in the building when no comma stands between them: `1900 LARKSPUR TOWER SUITE 5`. No real address has it.
+- **A direction between a comma and the unit is a name:** `123 MAIN ST, WEST SUITE 5, TORONTO ON` gives unit 5, addressee WEST and no direction.
+- **A name, a unit and the city with no comma between them** join the city: `123 MAIN ST` above `FIRST CANADIAN PLACE SUITE 900 TORONTO ON`.
+
+These examples are read by `UnitAfterNameTest`.
 
 ### Pairs
 
