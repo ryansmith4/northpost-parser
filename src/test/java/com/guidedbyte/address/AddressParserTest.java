@@ -5614,6 +5614,34 @@ class AddressParserTest {
             assertThat(c.unitNumber()).isEmpty();
         }
 
+        /**
+         * Each {@code LOCAL} asks whether a company's name starts there. When every one of them reads the whole line,
+         * this line takes over a minute; it takes a few seconds when each reads its own part.
+         */
+        @Test
+        @DisplayName("A very long line of LOCAL and numbers is read in time in proportion to its length")
+        void shouldReadVeryLongLineOfFrenchUnitWordsQuickly() {
+            String line = "LOCAL 12 ".repeat(50_000).trim();
+            var c = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
+                    java.time.Duration.ofSeconds(40),
+                    () -> parser.parseAddress("JOHN SMITH\n" + line + "\n123 MAIN ST" + CITY_LINE)
+                            .components());
+            assertThat(c.streetNumber()).isEqualTo("123");
+            assertThat(c.unitNumber()).isEqualTo("12");
+        }
+
+        /** The company name would have to start at {@code LOCAL}, after a comma or at the start of the line. */
+        @Test
+        @DisplayName("LOCAL after a street is a unit word although the line ends with INC")
+        void shouldKeepStreetBeforeLocalAndCompanyEnding() {
+            assertThat(parser.parseAddress("JOHN SMITH\n123 MAIN ST LOCAL 12 INC" + CITY_LINE)
+                            .components())
+                    .returns("JOHN SMITH", AddressComponents::addressee)
+                    .returns("123", AddressComponents::streetNumber)
+                    .returns("MAIN", AddressComponents::streetName)
+                    .returns("ST", AddressComponents::streetType);
+        }
+
         /** Parses the lines (separated by " / ") above the region line and compares the unit and street fields. */
         private void assertStreetFields(
                 String lines, String region, String unit, String number, String name, String type, String direction) {
@@ -7633,6 +7661,8 @@ class AddressParserTest {
                     "123 RUE PRINCIPALE / SALLE À MANGER LAVOIE / MONTRÉAL QC H2X 1Y4 | SALLE À MANGER LAVOIE | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
                     "123 RUE PRINCIPALE / LOCAL OUEST / MONTRÉAL QC H2X 1Y4 | LOCAL OUEST | | | 123 | PRINCIPALE | RUE | | MONTRÉAL",
                     "JEAN ROY / SALLE EST / MONTRÉAL QC H2X 1Y4 | JEAN ROY | SALLE EST | | | | | | MONTRÉAL",
+                    "LOCAL 1234 (2020) INC, SUITE 5 / 123 MAIN ST / TORONTO ON M5V 2Y7 | LOCAL 1234 ( 2020 ) INC | | 5 | 123 | MAIN | ST | | TORONTO",
+                    "123 MAIN ST, LOCAL 1234 MAPLE INC, SUITE 5, TORONTO ON M5V 2Y7 | LOCAL 1234 MAPLE INC | | 5 | 123 | MAIN | ST | | TORONTO",
                     "LOCAL 12-14 INC / 123 MAIN ST / TORONTO ON M5V 2Y7 | LOCAL 12-14 INC | | | 123 | MAIN | ST | | TORONTO",
                     // 12E is the street's name here and not its number, with a period or without
                     "LOCAL 12, 12E AVENUE / MONTRÉAL QC H2X 1Y4 | | | 12 | | | | | MONTRÉAL",
