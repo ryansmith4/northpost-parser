@@ -5,7 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.guidedbyte.address.model.AddressComponents;
 import com.guidedbyte.address.service.AddressParserService;
 import java.time.Duration;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -59,6 +62,9 @@ class FloorAndBuildingTest {
                 "FLOOR 2 123 MAIN ST FLOOR 3            | unit=2; floor=2; number=123; name=MAIN; type=ST",
                 // A number after the floor is the unit
                 "123 MAIN ST 3RD FLOOR 630 | unit=630; floor=3; number=123; name=MAIN; type=ST",
+                // Sixteen words, the longest unit that is looked for after a street
+                "123 MAIN ST 2 FLOOR 2 FLOOR 2 FLOOR 2 FLOOR 2 FLOOR 2 FLOOR 2 FLOOR 2 FLOOR | unit=2; floor=2; number=123; name=MAIN; type=ST",
+                "123 MAIN ST TOWER 5E 5E 6E | unit=5E; building=TOWER 5E; number=123; name=MAIN; type=ST",
                 "123 MAIN ST 5 TH FLOOR 630 | unit=630; floor=5; number=123; name=MAIN; type=ST",
                 "123 MAIN ST, 21 ST FLOOR 630 | unit=630; floor=21; number=123; name=MAIN; type=ST",
                 // The ending of an ordinal, written apart from its number
@@ -301,6 +307,9 @@ class FloorAndBuildingTest {
                 // With a unit on the same line
                 "123 MAIN ST / SOUTH TOWER, SUITE 900      | unit=900; building=SOUTH TOWER; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / SUITE 900 SOUTH TOWER       | unit=900; building=SOUTH TOWER; number=123; name=MAIN; type=ST",
+                // A value after the building word: the letter in front is the unit, not a side of the building
+                "APT E BLDG 2 / 123 MAIN ST                | unit=E; building=BLDG 2; number=123; name=MAIN; type=ST",
+                "APT S TOWER B / 123 MAIN ST               | unit=S; building=TOWER B; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / SUITE 900 - LARKSPUR TOWER | unit=900; building=LARKSPUR TOWER; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / SUITE 900 - SOUTH TOWER | unit=900; building=SOUTH TOWER; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / SOUTH TOWER - SUITE 900 | unit=900; building=SOUTH TOWER; number=123; name=MAIN; type=ST",
@@ -960,6 +969,49 @@ class FloorAndBuildingTest {
             String line = "123 MAIN" + repeated.repeat(2000) + end;
             Assertions.assertTimeoutPreemptively(Duration.ofSeconds(5), () -> parse(line));
         }
+    }
+
+    /**
+     * No step may call itself again for each word of a line. The address is read in a thread with a small stack, where
+     * such a step fails at this length whatever the process did before: how much stack a call takes depends on that.
+     */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "2 FLOOR         | unit=2; floor=2;",
+                "2ND FLOOR       | unit=2; floor=2;",
+                "FLOOR 2         | unit=2; floor=2;",
+                "12E ETAGE       | unit=12; floor=12;",
+                "N TOWER         | building=N TOWER;",
+                "SOUTH TOWER     | building=SOUTH TOWER;",
+                "N TOWER 2 FLOOR | unit=2; floor=2; building=N TOWER;",
+                // An ordinal that is also read as a number
+                "5E              | ''"
+            })
+    @DisplayName("A line with 10,000 floors or buildings is read with a small stack")
+    void readsLongLinesWithSmallStack(String repeated, String fields) throws Exception {
+        String line = String.join(" ", Collections.nCopies(10_000, repeated));
+        var reading = new FutureTask<>(() -> parse("JOHN SMITH / " + line + " / 123 MAIN ST"));
+        Thread thread = new Thread(null, reading, "small stack", 256 * 1024);
+        thread.setDaemon(true);
+        thread.start();
+        assertThat(AddressFields.of(reading.get(60, TimeUnit.SECONDS)))
+                .isEqualTo(("addressee=JOHN SMITH; " + fields + " number=123; name=MAIN; type=ST").replace("  ", " "));
+    }
+
+    /**
+     * Each {@code SOUTH TOWER} asks whether the words before it are a street. When those words hold towers of their own
+     * and each asks again, every repeat takes over half as long again as the one before, and these take minutes.
+     */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {" SOUTH TOWER OFFICE", " SOUTH TOWER TOWER", " EAST BLDG APT ZED"})
+    @DisplayName("Towers with another word after each are read quickly")
+    void readsTowersInStreetNameQuickly(String repeated) {
+        String words = repeated.repeat(25);
+        var c = Assertions.assertTimeoutPreemptively(Duration.ofSeconds(10), () -> parse("123 MAIN" + words));
+        assertThat(c.streetNumber()).isEqualTo("123");
+        assertThat(c.streetName()).startsWith("MAIN" + repeated);
     }
 
     @ParameterizedTest(name = "{0}")
