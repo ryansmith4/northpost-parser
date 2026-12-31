@@ -10,7 +10,7 @@ Instead, please use [GitHub's private vulnerability reporting](../../security/ad
 
 ## Scope
 
-NorthPost Parser is a pure parsing library with no network access, file system writes, or external service dependencies. The primary security consideration is denial-of-service via crafted input strings that could cause excessive parsing time or memory usage.
+NorthPost Parser is a pure parsing library with no network access, file system writes, or external service dependencies. The primary security consideration is denial-of-service via crafted input strings that could cause excessive parsing time or memory usage. The parser therefore refuses an address of more than 1,000 characters, unless the application sets another limit.
 
 ## Supported Versions
 

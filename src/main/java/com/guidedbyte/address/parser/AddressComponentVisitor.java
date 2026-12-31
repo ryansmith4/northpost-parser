@@ -27,6 +27,9 @@ import org.slf4j.LoggerFactory;
  *   <li>Pre-region lines → classified by content anchors (delivery keywords, care-of markers, etc.)
  *   <li>Lines with no recognizable anchors → addressee (first) or delivery (subsequent)
  * </ul>
+ *
+ * <p>There is no limit on the length of the address here. {@code AddressParserService} checks it before the text is
+ * split into tokens; code that uses this class without that service has to do so itself.
  */
 public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressComponents> {
 
@@ -2204,7 +2207,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     /** Takes the floors and buildings off the front of a part when a street number or a box comes next. */
     private List<TokenInfo> takeInFront(List<TokenInfo> tokens) {
 
-        for (int end = Math.min(tokens.size() - 1, MAX_TOKENS_OF_UNIT_AFTER_STREET); end > 1; end--) {
+        for (int end = tokens.size() - 1; end > 1; end--) {
             int next = end;
             while (next < tokens.size() && isPunctuation(tokens.get(next))) {
                 next++;
@@ -2512,7 +2515,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * {@code SCIENCE BLDG}, 2 for {@code RM 204 SCIENCE BLDG} and 3 for {@code RM 204 - SCIENCE BLDG}.
      */
     private int buildingNameStart(List<TokenInfo> part) {
-        for (int start = Math.min(part.size() - 2, MAX_TOKENS_OF_UNIT_AFTER_STREET); start > 0; start--) {
+        for (int start = part.size() - 2; start > 0; start--) {
             if (unitOnlyLine(part.subList(0, start)) == null) continue;
             int name = part.get(start).type == CanadianAddressParser.HYPHEN ? start + 1 : start;
             if (isNamedBuilding(part.subList(name, part.size()))) return name;
@@ -2798,7 +2801,6 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     private static List<UnitPart> unitsAt(List<TokenInfo> tokens, int start) {
         int end = tokens.size();
         String word = stripPeriod(tokens.get(start).text);
-        if (end - start > MAX_TOKENS_OF_UNIT_AFTER_STREET) return null;
         boolean endsName = NAME_ENDING_UNIT_WORDS.contains(word) || isBuildingPartDesignator(word);
         if (endsName && start + 1 < end && unitStarts(tokens, start + 1)[start + 1]) return null;
         for (int i = start; i < end - 1; i++) {
@@ -5036,13 +5038,6 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     }
 
     /**
-     * How many tokens at the end of a street line are tried as a unit after the street. No unit comes near it
-     * ({@code PENTHOUSE SUITE 4, FLOOR 30, TOWER B, BLDG 2} is twelve), and without it the time a line takes would grow
-     * much faster than its length: each token tried reads the rest of the line.
-     */
-    private static final int MAX_TOKENS_OF_UNIT_AFTER_STREET = 16;
-
-    /**
      * Finds a unit written after the street on a street line and returns the index of its first token, or -1 when the
      * line has none that can be read this way. The unit is an end of the line that {@link #unitOnlyLine} accepts, the
      * longest one that leaves a street in front of it. So a unit is read after the street by the rules that read it on
@@ -5067,14 +5062,13 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * @param startIdx the index of the first street token, after the street number
      */
     private static int unitStartAfterStreet(List<TokenInfo> tokens, int startIdx) {
-        int firstTried = tokens.size() - MAX_TOKENS_OF_UNIT_AFTER_STREET;
-        boolean[] unitStarts = unitStarts(tokens, Math.max(0, firstTried));
+        boolean[] unitStarts = unitStarts(tokens, startIdx);
         boolean streetWordSeen = false;
         // The index of the last unit word known to be part of the street's name
         int nameWord = -1;
         for (int k = startIdx; k < tokens.size(); k++) {
             TokenInfo t = tokens.get(k);
-            if (streetWordSeen && k >= firstTried && t.type != CanadianAddressParser.COMMA && unitStarts[k]) {
+            if (streetWordSeen && t.type != CanadianAddressParser.COMMA && unitStarts[k]) {
                 List<String> street = streetWordsBefore(tokens, startIdx, k);
                 // "123 MAIN ST SOUTH TOWER" has a whole street in front of the side, "123 MAIN SOUTH TOWER" may not.
                 // A letter is the street's direction: "123 MAIN ST W TOWER SUITE 4". No unit is looked for in the
@@ -6084,22 +6078,37 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         return matchesAfterUnit(tokens, NUMBER_THEN_NUMBER);
     }
 
-    /** Longer than any street number with a street's number after it, however it is written. */
-    private static final int MAX_LENGTH_OF_NUMBERS = 100;
-
-    /** True when a part that holds more than units matches the pattern, whole or after the unit in front of it. */
+    /**
+     * True when a part that holds more than units matches the pattern, whole or after the unit in front of it.
+     *
+     * @param pattern one that holds only numbers, hyphens and slashes, with a space between tokens
+     */
     private static boolean matchesAfterUnit(List<TokenInfo> tokens, Pattern pattern) {
-        // The numbers are read first: reading the units in front of every token takes long on a long line
-        for (int i = tokens.size() - 1; i >= 0; i--) {
-            String numbers = buildTextOf(tokens.subList(i, tokens.size()));
-            if (numbers.length() > MAX_LENGTH_OF_NUMBERS) return false;
-            boolean matches = pattern.matcher(numbers).matches()
+        // A match goes to the end of the part, so it starts after the last token of any other kind
+        int first = tokens.size();
+        while (first > 0 && isNumberHyphenOrSlash(tokens.get(first - 1))) {
+            first--;
+        }
+        String numbers = buildTextOf(tokens.subList(first, tokens.size()));
+        Matcher matcher = pattern.matcher(numbers);
+        int start = 0;
+        for (int i = first; i < tokens.size(); i++) {
+            boolean matches = matcher.region(start, numbers.length()).matches()
                     && (i == 0
                             || (tokens.get(i - 1).type != CanadianAddressParser.HYPHEN
                                     && unitOnlyLine(tokens.subList(0, i)) != null));
             if (matches) return unitOnlyLine(tokens) == null;
+            start += tokens.get(i).text.length() + 1;
         }
         return false;
+    }
+
+    /** True for a hyphen, a slash and a token that starts with a digit: {@code 123}, {@code 99A}, {@code 21ST}. */
+    private static boolean isNumberHyphenOrSlash(TokenInfo token) {
+        return token.type == CanadianAddressParser.NUMBER
+                || token.type == CanadianAddressParser.ALPHANUMERIC
+                || token.type == CanadianAddressParser.HYPHEN
+                || token.type == CanadianAddressParser.SLASH;
     }
 
     /**

@@ -88,7 +88,7 @@ addr.addressType();     // CIVIC
 ```java
 var parser = new AddressParserService();
 
-// Lenient (default) — extracts whatever is available, always succeeds
+// Lenient (default) — extracts whatever is available; fails only when the text is too long or holds nothing to read
 var result = parser.parseAddress("123 MAIN ST");
 
 // Strict — requires a street, PO box, rural route or general delivery, and a municipality, province and postal code
@@ -98,6 +98,16 @@ var result = parser.parseAddress(address, ParsingStrategy.STRICT);
 // Auto — tries strict, falls back to lenient
 var result = parser.parseAddress(address, ParsingStrategy.STRICT_THEN_LENIENT);
 ```
+
+### Length Limit
+
+An address of more than 1,000 characters is refused, whatever the mode. `successful()` is false and `errors()` holds `Address text is 1001 characters long, over the limit of 1000`. Nothing is cut off. Every character counts, spaces and line breaks too. Real addresses stay far below this: the longest of 1.9 million has 153 characters.
+
+```java
+var parser = AddressParserService.builder().maxLength(5000).build();
+```
+
+Raise the limit only as far as your addresses need, above all when the text comes from people you do not know. Ordinary addresses are not affected, but text made up to be slow can take about a second at 1,000 characters and more than ten seconds at 2,000.
 
 ## Supported Address Formats
 
@@ -213,6 +223,7 @@ This approach correctly handles addresses with or without an addressee line, reg
 | `LayoutAddressTest` | Parameterized | Hand-written addresses that vary the layout, such as a unit on a line of its own. The bulk datasets use one layout, so they cannot catch these |
 | `FloorAndBuildingTest` | Parameterized | Floors and buildings wherever they are written, how they are printed, and that the printed address reads back the same |
 | `UnitAfterNameTest` | Parameterized | A unit written after a name, such as `FIRST CANADIAN PLACE, SUITE 900`, and names that only look like one |
+| `AddressLengthTest` | Unit | The length limit, and that the slowest addresses up to it are read in time |
 | `NarUnitLayoutTest` | Parameterized | The NAR sample addresses that have a unit, rewritten with the unit on its own line, between commas or after the street; the same fields must come back |
 | `NarSampleRegressionTest` | Parameterized | About 2,400 NAR addresses from all 13 provinces and territories plus known-hard patterns, replayed against the parser's recorded output (one test per province) |
 

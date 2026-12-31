@@ -5426,7 +5426,7 @@ class AddressParserTest {
                     // Any number of unit words in front of the last only introduce it
                     "123 MAIN ST UNIT APT PH 4              | TORONTO ON M5V 2Y7 | PH4 | 123       | MAIN  | ST |",
                     "123 MAIN ST UNIT SUITE FLOOR 2         | TORONTO ON M5V 2Y7 | 2   | 123       | MAIN  | ST |",
-                    // A unit as long as any that is written, well within the 16 words and marks that are tried
+                    // A unit as long as any that is written
                     "123 MAIN ST PENTHOUSE SUITE 4, FLOOR 30, TOWER B, BLDG 2 | TORONTO ON M5V 2Y7 | PH4 | 123 | MAIN | ST |",
                     "2200 KINGSWAY PENTHOUSE SUITE 4, FLOOR 30, TOWER B, BLDG 2 | TORONTO ON M5V 2Y7 | PH4 | 2200 | KINGSWAY | |",
                     // After a street that ends with its type, a unit of which only the last part is a unit-only
@@ -5599,32 +5599,19 @@ class AddressParserTest {
         }
 
         /**
-         * Each place a unit could start is tried by reading the rest of the line. With no limit on how far back from
-         * the end of the line the parser tries, this line takes over half a minute; with the limit it takes well under
-         * a second. The allowance is wide so that a slow machine does not fail the test.
-         */
-        @Test
-        @DisplayName("A very long street line is read in time in proportion to its length")
-        void shouldReadVeryLongStreetLineQuickly() {
-            String line = "123 MAIN" + " 2 FLOOR".repeat(2000) + " ZED";
-            var c = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
-                    java.time.Duration.ofSeconds(10),
-                    () -> parser.parseAddress("JOHN SMITH\n" + line + CITY_LINE).components());
-            assertThat(c.streetNumber()).isEqualTo("123");
-            assertThat(c.unitNumber()).isEmpty();
-        }
-
-        /**
          * Each {@code LOCAL} asks whether a company's name starts there. When every one of them reads the whole line,
          * this line takes over a minute; it takes a few seconds when each reads its own part.
          */
         @Test
         @DisplayName("A very long line of LOCAL and numbers is read in time in proportion to its length")
         void shouldReadVeryLongLineOfFrenchUnitWordsQuickly() {
+            var withoutLimit =
+                    AddressParserService.builder().maxLength(Integer.MAX_VALUE).build();
             String line = "LOCAL 12 ".repeat(50_000).trim();
             var c = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
                     java.time.Duration.ofSeconds(40),
-                    () -> parser.parseAddress("JOHN SMITH\n" + line + "\n123 MAIN ST" + CITY_LINE)
+                    () -> withoutLimit
+                            .parseAddress("JOHN SMITH\n" + line + "\n123 MAIN ST" + CITY_LINE)
                             .components());
             assertThat(c.streetNumber()).isEqualTo("123");
             assertThat(c.unitNumber()).isEqualTo("12");
