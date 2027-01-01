@@ -129,6 +129,7 @@ class UnitAfterNameTest {
                 "JOHN SMITH / FIRST CANADIAN PLACE, SUITE 900 / 123 MAIN ST APT 5 | addressee=JOHN SMITH; careOf=FIRST CANADIAN PLACE , SUITE 900; unit=5; number=123; name=MAIN; type=ST",
                 "C/O JANE ROY SUITE 900 / 123 MAIN ST APT 5 | careOf=JANE ROY SUITE 900; unit=5; number=123; name=MAIN; type=ST",
                 "FIRST CANADIAN PLACE - SUITE 900 / 123 MAIN ST APT 5 | addressee=FIRST CANADIAN PLACE - SUITE 900; unit=5; number=123; name=MAIN; type=ST",
+                "FIRST CANADIAN PLACE - SUITE 900 / 123 TOWER RD APT 5 | addressee=FIRST CANADIAN PLACE - SUITE 900; unit=5; number=123; name=TOWER; type=RD",
                 // Canada Post's form keeps its reading
                 "FIRST CANADIAN PLACE, SUITE 900 / 5-123 MAIN ST | addressee=FIRST CANADIAN PLACE , SUITE 900; unit=5; number=123; name=MAIN; type=ST",
                 "FIRST CANADIAN PLACE SUITE 900 / 10123 - 99 ST NW / EDMONTON AB T6W 1A1 | addressee=FIRST CANADIAN PLACE; unit=900; number=10123; name=99; type=ST; direction=NW; city=EDMONTON",
