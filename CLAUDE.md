@@ -94,6 +94,9 @@ Java 21 or later is required to build. Whichever JDK runs Gradle also compiles a
 - Immutable record with Builder. Fields are normalized to uppercase and null-safe (empty string)
 - `AddressType` enum: CIVIC, POSTAL_BOX, RURAL_ROUTE, GENERAL_DELIVERY, MIXED, INCOMPLETE
 - `ParsingMode` enum: STRICT, LENIENT
+- `StreetTypePosition` enum: BEFORE_NAME (`RUE PRINCIPALE`), AFTER_NAME (`MAIN ST`), IN_NAME (`AVENUE P`), NONE (no type). The formatted methods print the type there, and `getFullStreetName()` is the one place that puts name, type and direction together. The rules are in [`docs/printed-addresses.md`](docs/printed-addresses.md). **Read that file before** changing how an address is printed. In short:
+  - In `classifyStreetNameAndType`, every place that sets the type sets its position next to it. Clearing the type is enough to clear the position, since the record makes it NONE when there is no type
+  - With no position given (builder, 17-parameter constructor), the types in `FRENCH_ONLY_STREET_TYPES` go before the name unless it is an ordinal number, and all others after it
 
 ### ANTLR Code Generation
 - Grammar file lives in `src/main/antlr/`
@@ -111,6 +114,7 @@ Java 21 or later is required to build. Whichever JDK runs Gradle also compiles a
 - `LayoutAddressTest` — checks `layout_test_addresses.csv`, hand-written invented addresses that vary the layout (where the unit sits, which lines are present). The bulk tests build every address in one layout, so layout bugs pass them; add a row here when one is found. Same format as the ODA file, but a person wrote the expected values and every column is compared exactly, so an empty column means the field must be empty. A layout that is known to be wrong today stays out of the file and is recorded as a "Known limit" test in `AddressParserTest`, `FloorAndBuildingTest` or `UnitAfterNameTest`
 - `FloorAndBuildingTest` — floors and buildings in every place they are written, beside units, pairs, streets and boxes; how they are printed, and that the printed address reads back the same. A row names every field that is not empty, so a value that moves to another field fails it
 - `UnitAfterNameTest` — a unit written after a name, in each layout and beside other units, and names that only look like one; same row form as `FloorAndBuildingTest`
+- `StreetTypePositionTest` — on which side of the name the type is printed, by all four formatted methods, with and without `normalize()`, and for addresses made with the builder; also that `FRENCH_ONLY_STREET_TYPES` agrees with the parser's lists
 - `AddressLengthTest` — the length limit, and that the slowest known addresses of 1,000 characters are read in time. Tests with longer lines use a parser with a higher limit
 - `NarUnitLayoutTest` — takes the roughly 1,100 NAR sample addresses that have a unit, moves the unit somewhere else (its own line before or after the street, with `UNIT` for `APT`, with a comma at the end of each line, the whole address on one line with commas, or after the street on the street line) and requires the fields recorded for the original. It gives layout changes a wide range of real unit values and street names. The street fields it expects are the parser's recorded output; the unit it expects is the one written in the address
 - `AddressFixtures` reads/writes the shared pipe-delimited fixture format; `NarCsv` turns NAR CSV rows into address text for both the bulk test and the generator
