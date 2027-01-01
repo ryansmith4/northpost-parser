@@ -600,27 +600,27 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     /**
      * Plan 4: Try to extract a unit designator prefix from a concatenated token like "APT5" or "STE200". Returns a
-     * UnitSplit with the designator and unit number, or null if no match. Checks longest designators first to avoid
-     * "APT" matching inside "APARTMENT". Validates that the remainder starts with a digit to avoid false positives
-     * ("STEW").
+     * UnitSplit with the designator and unit number, or null if no match. A designator holds only letters, so it is all
+     * the letters in front of the number.
      */
     private record UnitSplit(String designator, String unitNumber) {}
 
     private static UnitSplit tryExtractUnitPrefix(String word) {
         String upper = word.toUpperCase();
-        for (String designator : UNIT_DESIGNATORS_BY_LENGTH) {
-            if (upper.startsWith(designator) && upper.length() > designator.length()) {
-                String remainder = upper.substring(designator.length());
-                // Check for period between designator and number (e.g., "APT.5")
-                if (remainder.startsWith(".")) {
-                    remainder = remainder.substring(1);
-                }
-                if (!remainder.isEmpty() && Character.isDigit(remainder.charAt(0))) {
-                    return new UnitSplit(designator, remainder);
-                }
-            }
+        int letters = lettersInFront(upper);
+        int number = upper.startsWith(".", letters) ? letters + 1 : letters; // "APT.5"
+        if (number >= upper.length() || !Character.isDigit(upper.charAt(number))) return null;
+        String designator = upper.substring(0, letters);
+        return UNIT_DESIGNATORS.contains(designator) ? new UnitSplit(designator, upper.substring(number)) : null;
+    }
+
+    /** How many letters a word starts with: 3 for {@code APT5}. */
+    private static int lettersInFront(String word) {
+        int letters = 0;
+        while (letters < word.length() && Character.isLetter(word.charAt(letters))) {
+            letters++;
         }
-        return null;
+        return letters;
     }
 
     /**
@@ -931,6 +931,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     private static final Set<String> WORDS_BEFORE_FLOOR =
             Set.of("MAIN", "GROUND", "LOWER", "UPPER", "TOP", "CONCOURSE", "LOBBY");
 
+    /** An accent that {@link Normalizer} has taken off its letter. */
+    private static final Pattern ACCENTS = Pattern.compile("\\p{M}");
+
     /** Words that name a floor by themselves, without accents. */
     private static final Set<String> FLOOR_NAMES = Set.of(
             "BASEMENT",
@@ -943,6 +946,17 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             "REZ DE CHAUSSEE",
             "SOUS-SOL",
             "SOUS SOL");
+
+    /**
+     * The words for floors, levels, buildings and departments, without accents; of a word such as {@code SOUS-SOL} the
+     * letters it starts with. An address with none of them has no floor and no building; see {@link #hasPlaceWord}.
+     */
+    private static final Set<String> PLACE_WORDS = Stream.of(
+                    BUILDING_PART_DESIGNATORS, FRENCH_BUILDING_WORDS, LEVEL_WORDS, FLOOR_NAMES)
+            .flatMap(Set::stream)
+            .map(AddressComponentVisitor::withoutAccents)
+            .map(word -> word.substring(0, lettersInFront(word)))
+            .collect(Collectors.toUnmodifiableSet());
 
     /** Titles in front of a person's name. {@code DR PETER TOWER} is a person and not a building. */
     private static final Set<String> TITLES = Set.of(
@@ -1292,6 +1306,20 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      */
     private static final Set<String> PROVINCES_WITHOUT_AVENUE_NAMED_BY_DIRECTION = Set.of("AB", "BC");
 
+    private static final Pattern ONE_OR_TWO_DIGITS = Pattern.compile("\\d{1,2}");
+
+    private static final Pattern FOUR_DIGITS = Pattern.compile("\\d{4}");
+
+    private static final Pattern FIVE_DIGITS_OR_MORE = Pattern.compile("\\d{5,}");
+
+    private static final Pattern SIX_DIGITS_OR_MORE = Pattern.compile("\\d{6,}");
+
+    /** Seven digits or more, {@code 3M} and {@code 8X8}; see {@link #startsWithNumberNoStreetHas}. */
+    private static final Pattern NUMBER_NO_STREET_HAS = Pattern.compile("\\d{7,}|\\d{1,2}[A-Z]|\\d+[A-Z]+\\d\\w*");
+
+    /** {@code 24HR} */
+    private static final Pattern NUMBER_WITH_LETTERS = Pattern.compile("\\d+[A-Z]{2,}.*");
+
     private static final Pattern ORDINAL =
             Pattern.compile("(\\d+)(ST|ND|RD|TH|E|ER|RE|ERE|ÈRE|IERE|IÈRE|EME|ÈME|IEME|IÈME)");
 
@@ -1381,15 +1409,6 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
 
     private static boolean isPenthouseWord(String word) {
         return PENTHOUSE_WORDS.contains(stripPeriod(word.toUpperCase()));
-    }
-
-    /** Designators sorted by length descending for longest-match-first (Plan 4) */
-    private static final List<String> UNIT_DESIGNATORS_BY_LENGTH;
-
-    static {
-        List<String> sorted = new ArrayList<>(UNIT_DESIGNATORS);
-        sorted.sort((a, b) -> b.length() - a.length());
-        UNIT_DESIGNATORS_BY_LENGTH = Collections.unmodifiableList(sorted);
     }
 
     /**
@@ -1922,7 +1941,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * FLOOR 2}. A French ordinal may be the street's: {@code 100 RUE 17 IÈME ÉTAGE 2}.
      */
     private static int endOfApartOrdinal(List<TokenInfo> tokens, int i) {
-        if (i + 2 >= tokens.size() || !tokens.get(i).text.matches("\\d{1,2}")) return -1;
+        if (i + 2 >= tokens.size()
+                || !ONE_OR_TWO_DIGITS.matcher(tokens.get(i).text).matches()) return -1;
         String ending = withoutPeriods(tokens.get(i + 1));
         if (hasDigit(tokens.get(i + 1))
                 || (i > 0 && isUnitDesignator(tokens.get(i - 1))) // "ROOM 42 E FLOOR"
@@ -1961,6 +1981,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * <p>{@code DEPT 5} is taken off too and is a name. The rules are in docs/floors-and-buildings.md.
      */
     private List<LineTokens> takeFloorsAndBuildings(List<LineTokens> lines) {
+        if (!hasPlaceWord(lines)) return lines;
         List<List<PartLeft>> left = new ArrayList<>();
         numberedStreets = lines.stream()
                 .flatMap(line -> partsBetweenCommas(line.tokens).stream())
@@ -2139,6 +2160,21 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     /** True when the floors and buildings taken off left only the city line, or a line that holds only the city. */
     private boolean holdsOnlyRegion(List<LineTokens> lines) {
         return lines.size() == 1 && regionStart(partsBetweenCommas(lines.get(0).tokens)) == 0;
+    }
+
+    /**
+     * True when a word of the lines can be part of a floor, a building or a department: {@code TOWER}, {@code FLR2},
+     * {@code BASEMENT}. Most addresses have none, and then there is nothing to take off.
+     */
+    private static boolean hasPlaceWord(List<LineTokens> lines) {
+        for (LineTokens line : lines) {
+            for (TokenInfo t : line.tokens) {
+                if (t.type != CanadianAddressParser.WORD) continue;
+                String word = withoutAccents(withoutPeriods(t));
+                if (PLACE_WORDS.contains(word.substring(0, lettersInFront(word)))) return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -2508,7 +2544,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     }
 
     private static String withoutAccents(String text) {
-        return Normalizer.normalize(text, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+        if (text.chars().allMatch(c -> c < 128)) return text;
+        return ACCENTS.matcher(Normalizer.normalize(text, Normalizer.Form.NFD)).replaceAll("");
     }
 
     /**
@@ -3284,8 +3321,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      */
     private static boolean startsWithNumberNoStreetHas(List<TokenInfo> tokens) {
         String number = tokens.get(0).text;
-        if (number.matches("\\d{7,}|\\d{1,2}[A-Z]|\\d+[A-Z]+\\d\\w*")
-                || (number.matches("\\d+[A-Z]{2,}.*") && !startsWithOrdinal(tokens))) {
+        if (NUMBER_NO_STREET_HAS.matcher(number).matches()
+                || (NUMBER_WITH_LETTERS.matcher(number).matches() && !startsWithOrdinal(tokens))) {
             return true;
         }
         boolean joinedToWord = tokens.size() > 2
@@ -3595,13 +3632,15 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * ONTARIO 6}). Five digits are enough when {@code CANADA} ends the line: {@code 12345 CANADA}.
      */
     private static boolean startsWithNumberedCompany(List<String> words) {
-        if (words.size() == 2 && words.get(1).equals("CANADA") && words.get(0).matches("\\d{5,}")) return true;
+        if (words.size() == 2
+                && words.get(1).equals("CANADA")
+                && FIVE_DIGITS_OR_MORE.matcher(words.get(0)).matches()) return true;
         int next;
-        if (words.get(0).matches("\\d{6,}")) {
+        if (SIX_DIGITS_OR_MORE.matcher(words.get(0)).matches()) {
             next = words.get(1).matches("\\d") ? 2 : 1; // "1234567-1 CANADA"
         } else if (words.size() > 2
-                && words.get(0).matches("\\d{4}")
-                && words.get(1).matches("\\d{4}")
+                && FOUR_DIGITS.matcher(words.get(0)).matches()
+                && FOUR_DIGITS.matcher(words.get(1)).matches()
                 && Set.of("QUEBEC", "QUÉBEC").contains(words.get(2))) {
             next = 2; // only Quebec numbers its companies this way
         } else {
@@ -4465,6 +4504,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      */
     private static List<UnitPart> unitOnlyLine(List<TokenInfo> tokens) {
         int end = countWithoutTrailingCommas(tokens);
+        if (!canStartWithUnit(tokens.subList(0, end))) return null;
         boolean[] unitStarts = unitStarts(tokens.subList(0, end), 0);
 
         List<UnitPart> parts = new ArrayList<>();
@@ -4558,6 +4598,24 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             i = next;
         }
         return parts.isEmpty() ? null : parts;
+    }
+
+    /**
+     * False when the first word shows that the line does not hold only units: it is no unit word ({@code APT},
+     * {@code APT4}), no number in front of a floor word and no side in front of a building word. This settles most
+     * lines without reading the rest of them.
+     */
+    private static boolean canStartWithUnit(List<TokenInfo> tokens) {
+        int first = 0;
+        while (first < tokens.size() && tokens.get(first).type == CanadianAddressParser.COMMA) {
+            first++;
+        }
+        if (first == tokens.size()) return false;
+        TokenInfo t = tokens.get(first);
+        if (isUnitDesignator(t) || tryExtractUnitPrefix(t.text) != null) return true;
+        if (first + 1 == tokens.size()) return false;
+        String next = withoutPeriods(tokens.get(first + 1));
+        return FLOOR_WORDS.contains(next) || isEnglishBuildingWord(next);
     }
 
     /**
@@ -4776,6 +4834,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      */
     private static boolean isStreetNumberToken(List<TokenInfo> tokens, int i) {
         if (!isNumberToken(tokens, i)) return false;
+        if (tokens.get(i).type == CanadianAddressParser.NUMBER) return true; // digits only, so no ordinal
         String text = tokens.get(i).text.toUpperCase();
         if (!ORDINAL.matcher(text).matches()) return true;
         if (!NUMBER_WITH_E.matcher(text).matches()) return false;
