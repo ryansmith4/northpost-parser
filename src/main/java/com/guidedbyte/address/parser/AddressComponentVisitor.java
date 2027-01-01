@@ -1507,6 +1507,16 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     private final AddressComponents.Builder builder = AddressComponents.builder();
 
     /**
+     * The delivery types read so far that no field shows: general delivery, which has none, and a box or a rural route
+     * with no number ({@code PO BOX}). A filled field is enough for {@link AddressComponents#deliveryTypes()} to have
+     * its type.
+     */
+    private final Set<AddressType> deliveryTypes = EnumSet.noneOf(AddressType.class);
+
+    /** The type of the last box or route line that can also be a name; see {@link #noteLineWithoutNumber}. */
+    private AddressType typeOfLineLikeName;
+
+    /**
      * True while the unit number in the builder came from a unit written on a line of its own ("APT 4"); see
      * {@link #recordUnitFromOwnLine}.
      */
@@ -3876,7 +3886,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             case SITE_INFO -> interpretSiteLine(line);
             case POSTAL_BOX -> interpretPoBoxLine(tokens);
             case RURAL_ROUTE -> interpretRuralRouteLine(tokens);
-            case GENERAL_DELIVERY -> interpretGeneralDeliveryLine();
+            case GENERAL_DELIVERY -> deliveryTypes.add(AddressType.GENERAL_DELIVERY);
             case UNITS -> {
                 // recordUnitFromOwnLine says which unit is kept when the address gives more than one
                 for (UnitPart part : unitOnlyLine(tokens)) {
@@ -3923,7 +3933,6 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             }
             if (isNumberToken(tokens, idx)) {
                 idx = takeStreetNumber(tokens, idx, true);
-                builder.addressType(AddressType.CIVIC);
                 idx = handlePostCivicSlashPattern(tokens, idx);
             }
             interpretStreetTokens(tokens, idx);
@@ -3963,7 +3972,6 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         // One street number (possibly with a suffix like 123A), or two numbers joined by a hyphen. A unit from a
         // line of its own ("RM 710D", "2ND FLOOR") came with a unit word.
         int idx = takeStreetNumber(tokens, 0, unitFromOwnLine);
-        builder.addressType(AddressType.CIVIC);
 
         // Plan 2+6: Check for fraction or dual civic after street number
         idx = handlePostCivicSlashPattern(tokens, idx);
@@ -4071,7 +4079,6 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 setStreetNumber(tokens.get(idx).text);
                 idx++;
             }
-            builder.addressType(AddressType.CIVIC);
             idx = handlePostCivicSlashPattern(tokens, idx);
         }
 
@@ -5589,38 +5596,50 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         if (direction != null && !builder.build().hasStreetDirection()) {
             builder.streetDirection(direction);
         }
-
-        if (builder.build().addressType() == AddressType.INCOMPLETE) {
-            builder.addressType(AddressType.CIVIC);
-        }
     }
 
     private void interpretPoBoxLine(List<TokenInfo> tokens) {
-        builder.addressType(AddressType.POSTAL_BOX);
         // Find the box number (first NUMBER token after PO/BOX/CP keywords)
         for (int i = 0; i < tokens.size(); i++) {
             TokenInfo t = tokens.get(i);
             if (t.type == CanadianAddressParser.NUMBER) {
                 builder.postalBoxNumber(t.text);
-                break;
+                return;
             }
         }
+        int words = tokens.get(0).text.equals("CASE") ? 2 : 1;
+        while (words < tokens.size() && PO_BOX_KEYWORDS.contains(tokens.get(words).text)) words++;
+        noteLineWithoutNumber(AddressType.POSTAL_BOX, tokens, words);
     }
 
     private void interpretRuralRouteLine(List<TokenInfo> tokens) {
-        builder.addressType(AddressType.RURAL_ROUTE);
         // Find the route number after RR, R.R., or the spaced R R form.
         for (int i = ruralRoutePrefixLength(tokens); i < tokens.size(); i++) {
             TokenInfo t = tokens.get(i);
             if (t.type == CanadianAddressParser.NUMBER) {
                 builder.ruralRoute(t.text);
-                break;
+                return;
             }
         }
+        noteLineWithoutNumber(AddressType.RURAL_ROUTE, tokens, ruralRoutePrefixLength(tokens));
     }
 
-    private void interpretGeneralDeliveryLine() {
-        builder.addressType(AddressType.GENERAL_DELIVERY);
+    /**
+     * Notes the delivery type of a box or route line that gives no number: {@code PO BOX}, {@code PO BOX B12},
+     * {@code CP SUCC A}. A line that goes on with an ordinary word can be a name ({@code CP HOTELS}, {@code RR SMITH}),
+     * so it counts only when the address has no other delivery line.
+     *
+     * @param words how many tokens the box or route words at the start of the line take
+     */
+    private void noteLineWithoutNumber(AddressType type, List<TokenInfo> tokens, int words) {
+        int next = words;
+        while (next < tokens.size() && isPunctuation(tokens.get(next))) next++;
+        boolean likeName = next < tokens.size()
+                && withoutPeriods(tokens.get(next)).length() > 1
+                && !hasDigit(tokens.get(next))
+                && !isStationWord(tokens.get(next));
+        if (likeName) typeOfLineLikeName = type;
+        else deliveryTypes.add(type);
     }
 
     // ---- Helper methods ----
@@ -6876,25 +6895,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         return upper;
     }
 
-    /** Determine address type from collected components */
-    private AddressType determineAddressType() {
-        var partial = builder.build();
-        boolean hasCivic = partial.hasStreetName() || partial.hasStreetNumber();
-        boolean hasBox = partial.hasPostalBoxNumber();
-        boolean hasRural = partial.hasRuralRoute();
-
-        if (hasBox && hasCivic) return AddressType.MIXED;
-        if (hasBox) return AddressType.POSTAL_BOX;
-        if (hasRural) return AddressType.RURAL_ROUTE;
-        if (hasCivic) return AddressType.CIVIC;
-        return AddressType.INCOMPLETE;
-    }
-
     private AddressComponents finalizeComponents() {
-        var partial = builder.build();
-        if (partial.addressType() == AddressType.INCOMPLETE) {
-            builder.addressType(determineAddressType());
-        }
+        AddressComponents partial = builder.deliveryTypes(deliveryTypes).build();
+        if (partial.deliveryTypes().isEmpty() && typeOfLineLikeName != null) builder.addressType(typeOfLineLikeName);
         // A floor is the unit too when the address gives no other: "123 MAIN ST" / "12TH FLOOR"
         if (!partial.hasUnitNumber()) builder.unitNumber(floor);
         builder.floor(floor).building(String.join(", ", buildings));

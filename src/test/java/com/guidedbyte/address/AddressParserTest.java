@@ -10,6 +10,7 @@ import com.guidedbyte.address.service.AddressParserService;
 import com.guidedbyte.address.service.AddressParserService.ParsingStrategy;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -985,7 +986,7 @@ class AddressParserTest {
             for (String street : List.of("2200 KINGSWAY", "MAIN ST", "A-28 RIVERS DR")) {
                 var c = parse("JOHN SMITH", street + "\nGD HOLDINGS LTD");
 
-                assertThat(c.addressType()).isEqualTo(AddressType.GENERAL_DELIVERY);
+                assertThat(c.deliveryTypes()).containsExactly(AddressType.CIVIC, AddressType.GENERAL_DELIVERY);
                 assertNameAndCareOf(c, "JOHN SMITH", "");
                 assertThat(c.streetName()).isEqualTo(parse("JOHN SMITH", street).streetName());
             }
@@ -1050,6 +1051,7 @@ class AddressParserTest {
                     c.postalCode(),
                     c.country(),
                     c.addressType(),
+                    c.deliveryTypes(),
                     c.parsingMode(),
                     c.isComplete());
         }
@@ -1816,6 +1818,7 @@ class AddressParserTest {
                 types[i] = parts[i].getType();
                 if (types[i] == String.class) values[i] = "VALUE OF " + name.toUpperCase();
                 else if (types[i] == boolean.class) values[i] = true;
+                else if (types[i] == Set.class) values[i] = Set.of(AddressType.GENERAL_DELIVERY); // has no field
                 else values[i] = types[i].getEnumConstants()[0]; // not what the builder starts with
                 AddressComponents.Builder.class.getMethod(name, types[i]).invoke(builder, values[i]);
             }

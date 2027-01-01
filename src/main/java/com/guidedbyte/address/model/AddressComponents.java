@@ -1,10 +1,15 @@
 package com.guidedbyte.address.model;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
@@ -17,6 +22,12 @@ import java.util.stream.Stream;
  * @param building the building as written, with its word: {@code TOWER B}, {@code SOUTH TOWER}, {@code TOUR DES PINS}
  * @param streetTypePosition where the street type stands beside the street name; the printed address has it there. It
  *     is never null: see {@link StreetTypePosition} for what it is when nobody gives one
+ * @param addressType the delivery types in one word: the type itself when {@code deliveryTypes} has one,
+ *     {@link AddressType#MIXED} when it has more, {@link AddressType#INCOMPLETE} when it has none
+ * @param deliveryTypes every delivery type the address has: {@link AddressType#CIVIC}, {@link AddressType#POSTAL_BOX},
+ *     {@link AddressType#RURAL_ROUTE} and {@link AddressType#GENERAL_DELIVERY}, always in this order. The set cannot be
+ *     changed. With a street and a box or a route, the mail goes to the box or the route, and the street says where the
+ *     place is. See {@link Builder#deliveryTypes} for what it is in an address you make yourself
  */
 public record AddressComponents(
         String addressee,
@@ -37,16 +48,20 @@ public record AddressComponents(
         String postalCode,
         String country,
         AddressType addressType,
+        Set<AddressType> deliveryTypes,
         ParsingMode parsingMode,
         boolean isComplete) {
 
-    /** Enumeration of Canadian address types */
+    /** The ways mail is delivered, and two words for an address with more than one of them or none. */
     public enum AddressType {
+        /** A street, or a street number alone */
         CIVIC,
         POSTAL_BOX,
         RURAL_ROUTE,
         GENERAL_DELIVERY,
+        /** More than one of the four above; {@link AddressComponents#deliveryTypes()} says which */
         MIXED,
+        /** None of the four */
         INCOMPLETE
     }
 
@@ -135,6 +150,17 @@ public record AddressComponents(
     private static final Pattern FRENCH_ORDINAL =
             Pattern.compile("\\d+ ?(E|È|ER|RE|ERE|ÈRE|IERE|IÈRE|EME|ÈME|IEME|IÈME)");
 
+    /** Every set of delivery types, made once. A type is in the set at index {@code n} when its bit is 1 in n. */
+    private static final List<Set<AddressType>> DELIVERY_TYPE_SETS = IntStream.range(0, 16)
+            .mapToObj(bits -> {
+                Set<AddressType> types = EnumSet.noneOf(AddressType.class);
+                for (AddressType type : AddressType.values()) {
+                    if ((bits & bitOf(type)) != 0) types.add(type);
+                }
+                return Collections.unmodifiableSet(types);
+            })
+            .toList();
+
     /** Compact constructor with validation */
     public AddressComponents {
         // Normalize null values to empty strings for consistency
@@ -159,11 +185,19 @@ public record AddressComponents(
         // Validate required parameters
         Objects.requireNonNull(addressType, "Address type cannot be null");
         Objects.requireNonNull(parsingMode, "Parsing mode cannot be null");
+
+        int types = typesGiven(addressType, deliveryTypes);
+        if (!streetNumber.isEmpty() || !streetName.isEmpty()) types |= bitOf(AddressType.CIVIC);
+        if (!postalBoxNumber.isEmpty()) types |= bitOf(AddressType.POSTAL_BOX);
+        if (!ruralRoute.isEmpty()) types |= bitOf(AddressType.RURAL_ROUTE);
+        deliveryTypes = DELIVERY_TYPE_SETS.get(types);
+        addressType = summaryOf(deliveryTypes);
     }
 
     /**
      * Creates components with no floor and no building. The street type goes before or after the name as
-     * {@link StreetTypePosition} says for an address made without a position.
+     * {@link StreetTypePosition} says for an address made without a position, and the delivery types are those of an
+     * address made without them; see {@link Builder#deliveryTypes}.
      */
     public AddressComponents(
             String addressee,
@@ -202,8 +236,38 @@ public record AddressComponents(
                 postalCode,
                 country,
                 addressType,
+                null,
                 parsingMode,
                 isComplete);
+    }
+
+    private static int bitOf(AddressType type) {
+        return switch (type) {
+            case CIVIC -> 1;
+            case POSTAL_BOX -> 2;
+            case RURAL_ROUTE -> 4;
+            case GENERAL_DELIVERY -> 8;
+            case MIXED, INCOMPLETE -> 0;
+        };
+    }
+
+    /** The bits of the delivery types the caller gave: those of the set, or of the type when there is no set. */
+    private static int typesGiven(AddressType type, Set<AddressType> set) {
+        if (set == null || set.isEmpty()) return bitOf(type);
+        int types = 0;
+        for (AddressType each : set) {
+            if (bitOf(each) == 0) throw new IllegalArgumentException(each + " is not a delivery type");
+            types |= bitOf(each);
+        }
+        return types;
+    }
+
+    private static AddressType summaryOf(Set<AddressType> types) {
+        return switch (types.size()) {
+            case 0 -> AddressType.INCOMPLETE;
+            case 1 -> types.iterator().next();
+            default -> AddressType.MIXED;
+        };
     }
 
     private static StreetTypePosition positionOrDefault(StreetTypePosition given, String type, String name) {
@@ -238,6 +302,7 @@ public record AddressComponents(
         private String postalCode = "";
         private String country = "";
         private AddressType addressType = AddressType.INCOMPLETE;
+        private Set<AddressType> deliveryTypes;
         private ParsingMode parsingMode = ParsingMode.LENIENT;
         private boolean isComplete = false;
 
@@ -327,8 +392,28 @@ public record AddressComponents(
             return this;
         }
 
+        /**
+         * Adds a delivery type that the fields do not show, such as {@link AddressType#GENERAL_DELIVERY}. It can be
+         * left out: {@link AddressComponents#addressType()} is always worked out from
+         * {@link AddressComponents#deliveryTypes()}.
+         */
         public Builder addressType(AddressType addressType) {
             this.addressType = addressType;
+            return this;
+        }
+
+        /**
+         * Sets the delivery types. It can be left out, because an address always has the type of each field that is
+         * filled: {@link AddressType#CIVIC} for a street number or name, {@link AddressType#POSTAL_BOX} for a box and
+         * {@link AddressType#RURAL_ROUTE} for a route. The types given here are added to those. General delivery has no
+         * field, so give it here or with {@link #addressType}. When this set has a type in it, the one given with
+         * {@link #addressType} is not used.
+         *
+         * <p>{@link #build()} throws an {@link IllegalArgumentException} when the set holds {@link AddressType#MIXED}
+         * or {@link AddressType#INCOMPLETE}, which are not delivery types.
+         */
+        public Builder deliveryTypes(Set<AddressType> deliveryTypes) {
+            this.deliveryTypes = deliveryTypes;
             return this;
         }
 
@@ -362,6 +447,7 @@ public record AddressComponents(
                     postalCode,
                     country,
                     addressType,
+                    deliveryTypes,
                     parsingMode,
                     isComplete);
         }
@@ -507,15 +593,27 @@ public record AddressComponents(
         return Optional.of(hasStreetDirection() ? street + " " + streetDirection : street);
     }
 
-    /** Returns the full civic address line */
+    /**
+     * Returns the line that says where the mail goes: the street, the rural route, the PO box or general delivery. Of
+     * an address with more than one it is the last in that order, so with a street and a box it is the box.
+     * {@link #getFormattedAddress()} gives them all.
+     */
     public Optional<String> getFormattedCivicLine() {
-        return switch (addressType) {
-            case CIVIC -> getFormattedStreetAddress();
-            case POSTAL_BOX -> hasPostalBoxNumber() ? Optional.of("PO BOX " + postalBoxNumber) : Optional.empty();
-            case RURAL_ROUTE -> hasRuralRoute() ? Optional.of("RR " + ruralRoute) : Optional.empty();
-            case GENERAL_DELIVERY -> Optional.of("GENERAL DELIVERY");
-            default -> Optional.empty();
-        };
+        List<String> lines = deliveryLines();
+        return lines.isEmpty() ? Optional.empty() : Optional.of(lines.getLast());
+    }
+
+    /**
+     * The delivery lines in the order they are printed: the street, the rural route, the box, general delivery. Canada
+     * Post wants the street above the box or the route. A box or a route with no number has no line.
+     */
+    private List<String> deliveryLines() {
+        List<String> lines = new ArrayList<>();
+        if (hasStreetNumber() || hasStreetName()) getFormattedStreetAddress().ifPresent(lines::add);
+        if (hasRuralRoute()) lines.add("RR " + ruralRoute);
+        if (hasPostalBoxNumber()) lines.add("PO BOX " + postalBoxNumber);
+        if (deliveryTypes.contains(AddressType.GENERAL_DELIVERY)) lines.add("GENERAL DELIVERY");
+        return lines;
     }
 
     /** Returns the formatted municipality/province/postal code line */
@@ -541,7 +639,8 @@ public record AddressComponents(
     }
 
     /**
-     * Returns a formatted multi-line address string. The building and the floor are on a line above the street or box.
+     * Returns a formatted multi-line address string, with a line for each delivery type: the street first, then the
+     * rural route, the PO box and general delivery. The building and the floor are on a line above them.
      */
     public String getFormattedAddress() {
         StringBuilder sb = new StringBuilder();
@@ -555,7 +654,7 @@ public record AddressComponents(
         }
 
         getFormattedBuildingAndFloor().ifPresent(line -> sb.append(line).append("\n"));
-        getFormattedCivicLine().ifPresent(line -> sb.append(line).append("\n"));
+        deliveryLines().forEach(line -> sb.append(line).append("\n"));
         getFormattedLastLine().ifPresent(line -> sb.append(line).append("\n"));
 
         if (hasCountry()) {
@@ -605,6 +704,7 @@ public record AddressComponents(
                 postalCode,
                 country,
                 addressType,
+                deliveryTypes,
                 parsingMode,
                 isComplete);
     }
@@ -618,7 +718,7 @@ public record AddressComponents(
         return (hasStreetName()
                         || hasPostalBoxNumber()
                         || hasRuralRoute()
-                        || addressType == AddressType.GENERAL_DELIVERY)
+                        || deliveryTypes.contains(AddressType.GENERAL_DELIVERY))
                 && hasMunicipality()
                 && hasProvince()
                 && hasPostalCode();
@@ -627,7 +727,8 @@ public record AddressComponents(
     @Override
     public String toString() {
         return "AddressComponents{" + "addressType="
-                + addressType + ", parsingMode="
+                + addressType
+                + (addressType == AddressType.MIXED ? ", deliveryTypes=" + deliveryTypes : "") + ", parsingMode="
                 + parsingMode + ", isComplete="
                 + isComplete + ", addressee='"
                 + addressee + '\'' + (hasCareOf() ? ", careOf='" + careOf + '\'' : "")

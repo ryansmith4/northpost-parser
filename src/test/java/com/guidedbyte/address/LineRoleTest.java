@@ -503,10 +503,10 @@ class LineRoleTest {
                 "ACME WIDGETS LTD, PO BOX 100, TORONTO ON M5V 2Y7 | ACME WIDGETS LTD |     | 100 |   | POSTAL_BOX",
                 "JOHN SMITH, RR 2, TORONTO ON M5V 2Y7             | JOHN SMITH       |     |     | 2 | RURAL_ROUTE",
                 "JOHN SMITH, GD STN A, TORONTO ON M5V 2Y7         | JOHN SMITH       |     |     |   | GENERAL_DELIVERY",
-                "JOHN SMITH, 123, PO BOX 100, TORONTO ON M5V 2Y7  | JOHN SMITH       | 123 | 100 |   | POSTAL_BOX",
-                "JOHN SMITH, 123, RR 2, TORONTO ON M5V 2Y7        | JOHN SMITH       | 123 |     | 2 | RURAL_ROUTE",
-                "JOHN SMITH, 123, GD, TORONTO ON M5V 2Y7          | JOHN SMITH       | 123 |     |   | GENERAL_DELIVERY",
-                "1234567 ONTARIO INC, 123, PO BOX 100, TORONTO ON M5V 2Y7 | 1234567 ONTARIO INC | 123 | 100 | | POSTAL_BOX"
+                "JOHN SMITH, 123, PO BOX 100, TORONTO ON M5V 2Y7  | JOHN SMITH       | 123 | 100 |   | MIXED",
+                "JOHN SMITH, 123, RR 2, TORONTO ON M5V 2Y7        | JOHN SMITH       | 123 |     | 2 | MIXED",
+                "JOHN SMITH, 123, GD, TORONTO ON M5V 2Y7          | JOHN SMITH       | 123 |     |   | MIXED",
+                "1234567 ONTARIO INC, 123, PO BOX 100, TORONTO ON M5V 2Y7 | 1234567 ONTARIO INC | 123 | 100 | | MIXED"
             })
     @DisplayName("On one line, a box, a route or general delivery after a name or a number is read as on its own line")
     void shouldReadBoxAfterNameOnOneLine(

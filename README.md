@@ -43,7 +43,7 @@ implementation("com.guidedbyte:northpost-parser:1.1.0")
 - **English and French** — recognizes ~120 English and ~30 French street types, bilingual directionals (N/S/E/W, NORD/SUD/EST/OUEST, NO/SO), province names in both languages, and French linking particles (DE, DU, DES, etc.); the word lists are described in [docs/street-words.md](docs/street-words.md)
 - **Smart disambiguation** — French type-first detection (RUE PRINCIPALE), lettered avenues (AVENUE P), opposing direction pairs (EAST WEST RD), French article prefixes (GRANDE ALLEE), type-as-name guard (AVENUE RD → name=AVENUE, type=RD)
 - **Preserves what you write** — hyphens (2E-ET-3E), slashes (36/37), ampersands (6 & 10), spaced dashes (RD - RTE 113), and parentheses (DRIVEWAY (THE)) retained in street names
-- **All delivery types** — civic addresses, PO boxes (PO BOX / CP / C.P.), rural routes (RR), general delivery (GD / GENERAL DELIVERY / PR / POSTE RESTANTE), and mixed
+- **All delivery types** — civic addresses, PO boxes (PO BOX / CP / C.P.), rural routes (RR), general delivery (GD / GENERAL DELIVERY / PR / POSTE RESTANTE), and any mix of them, such as a street with a PO box
 - **Flexible input** — handles multi-line (Canada Post format), single-line with commas, lowercase, extra whitespace, accented characters, and various abbreviations
 - **Three parsing modes** — `LENIENT` (extract what's available), `STRICT` (reject incomplete addresses), and `AUTO` (try strict, fall back to lenient)
 - **Zero framework dependencies** — depends only on ANTLR runtime and SLF4J
@@ -82,6 +82,25 @@ addr.province();        // "ON"
 addr.postalCode();      // "M5V 2Y7"
 addr.addressType();     // CIVIC
 ```
+
+### Delivery Types
+
+An address can have more than one delivery line. `deliveryTypes()` gives the type of each, and `addressType()` sums them up:
+
+| Address | `deliveryTypes()` | `addressType()` |
+|---|---|---|
+| `123 MAIN ST` | `CIVIC` | `CIVIC` |
+| `123 MAIN ST` / `PO BOX 100` | `CIVIC`, `POSTAL_BOX` | `MIXED` |
+| `123 MAIN ST` / `RR 2` | `CIVIC`, `RURAL_ROUTE` | `MIXED` |
+| `APT 4` | | `INCOMPLETE` |
+
+With a street and a box or a route, the mail goes to the box or the route, and the street says where the place is. To find every address with a box, ask the set:
+
+```java
+if (addr.deliveryTypes().contains(AddressType.POSTAL_BOX)) { ... }
+```
+
+`getFormattedAddress()` prints every delivery line, the street first. `getFormattedCivicLine()` gives only the last one, where the mail goes. The full rules, also for an address you make yourself, are in [docs/delivery-types.md](docs/delivery-types.md).
 
 ### Parsing Modes
 
@@ -226,6 +245,7 @@ This approach correctly handles addresses with or without an addressee line, reg
 | `FloorAndBuildingTest` | Parameterized | Floors and buildings wherever they are written, how they are printed, and that the printed address reads back the same |
 | `UnitAfterNameTest` | Parameterized | A unit written after a name, such as `FIRST CANADIAN PLACE, SUITE 900`, and names that only look like one |
 | `StreetTypePositionTest` | Parameterized | The side of the name on which the street type is printed, for parsed addresses and for those made with the builder |
+| `DeliveryTypesTest` | Parameterized | The delivery types of an address, in any order of its lines and for addresses made with the builder, and the lines printed for them |
 | `AddressLengthTest` | Unit | The length limit, and that the slowest addresses up to it are read in time |
 | `NarUnitLayoutTest` | Parameterized | The NAR sample addresses that have a unit, rewritten with the unit on its own line, between commas or after the street; the same fields must come back |
 | `NarSampleRegressionTest` | Parameterized | About 2,400 NAR addresses from all 13 provinces and territories plus known-hard patterns, replayed against the parser's recorded output (one test per province) |
