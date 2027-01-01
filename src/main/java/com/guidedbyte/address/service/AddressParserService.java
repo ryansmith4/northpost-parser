@@ -239,7 +239,7 @@ public class AddressParserService {
         if (!components.hasStreetNumber()
                 && !components.hasPostalBoxNumber()
                 && !components.hasRuralRoute()
-                && components.addressType() != AddressComponents.AddressType.GENERAL_DELIVERY)
+                && !components.deliveryTypes().contains(AddressComponents.AddressType.GENERAL_DELIVERY))
             errors.add("Missing delivery address");
         if (!components.hasMunicipality()) errors.add("Missing municipality");
         if (!components.hasProvince()) errors.add("Missing province");
@@ -280,15 +280,6 @@ public class AddressParserService {
             if (pc.length() != 6) {
                 warnings.add("Postal code format may be invalid");
             }
-        }
-
-        // Mixed address types
-        int typeCount = 0;
-        if (components.hasStreetName()) typeCount++;
-        if (components.hasPostalBoxNumber()) typeCount++;
-        if (components.hasRuralRoute()) typeCount++;
-        if (typeCount > 1) {
-            warnings.add("Multiple address types detected - this may be unusual");
         }
 
         return warnings;

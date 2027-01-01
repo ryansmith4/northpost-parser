@@ -1,6 +1,6 @@
 # Printed addresses
 
-How an address is put back into text, and on which side of the name its street type goes. `CLAUDE.md` holds a short summary and points here.
+How an address is put back into text: which lines it gets, and on which side of the name its street type goes. `CLAUDE.md` holds a short summary and points here.
 
 It describes what the library does now. What changed between releases is in the release notes.
 
@@ -12,10 +12,25 @@ For `TOWER B / 123 RUE PRINCIPALE O / MONTRÉAL QC H2X 1Y4`:
 |---|---|
 | `getFullStreetName()` | `RUE PRINCIPALE O` |
 | `getFormattedStreetAddress()` | `123 RUE PRINCIPALE O`, with the unit in front: `5-123 RUE PRINCIPALE O` |
-| `getFormattedCivicLine()` | the same, or the PO box, rural route or general delivery line |
+| `getFormattedCivicLine()` | the same, or the last delivery line when there are more |
 | `getFormattedAddress()` | every line, from the addressee to the country |
 
 `getFullStreetName()` is the only one that puts the name, the type and the direction together. The others use it.
+
+## Which delivery lines are printed
+
+`getFormattedAddress()` prints a line for each [delivery type](delivery-types.md), in this order whatever order they were written in:
+
+1. the street: `123 MAIN ST`
+2. the rural route: `RR 2`
+3. the PO box: `PO BOX 100`
+4. general delivery: `GENERAL DELIVERY`
+
+Canada Post wants the street above the box or the route. The route stands above the box because that is how nearly all real addresses with both are written.
+
+- **`getFormattedCivicLine()` gives only the last of these lines,** which is where the mail goes: `PO BOX 100` for `123 MAIN ST` / `PO BOX 100`.
+- **A box or a route with no number has no line.** `123 MAIN ST` / `PO BOX` is printed as `123 MAIN ST`.
+- **The station is not printed** (`STN A`), because no field holds it.
 
 ## Where the street type goes
 
@@ -54,6 +69,8 @@ The types that only French uses are listed in `AddressComponents` (`FRENCH_ONLY_
 - **It changes the type and the direction, not the name.** `123 AV P N` has name `AV P` and is printed as `123 AV P NORTH` in full form.
 - **Two addresses that differ only in the position are not equal:** `123 AVENUE MAPLE` and `123 MAPLE AVENUE`. To match streets whatever the side, compare the name and the type.
 
-## Known limit
+## Known limits
 
+- **A box or a route with no number is lost when the printed address is read again,** since it has no line. 87 of the 17,637 real addresses with more than one delivery type are like this.
+- **A printed unit with a letter, when no name stands above it.** `UNIT B` / `123 MAIN ST` / `PO BOX 100` is printed with the line `B-123 MAIN ST`, which is right. When the parser reads that text again, it takes that line for a name, so the street is lost. This is how most of the 21 other real addresses with more than one delivery type come to read back with fewer. This is the test "Known limit: a printed unit with a letter and no name above it is read again as a name" in `DeliveryTypesTest`.
 - **A unit in front of an avenue that is named only by a direction.** `123 AVENUE EST` with `SUITE 900` is printed as `900-123 AVENUE EST`, which is right. When the parser reads that text again, it takes it for number 900 on 123 Avenue East, by its rule for [a hyphen before a numbered street](units-and-hyphen-pairs.md#a-hyphen-written-before-a-numbered-street-endofnumberedstreet). Two of the 1.9 million real addresses are like this. This is the test "Known limit: a unit in front of an avenue named by a direction is not read again as a unit" in `StreetTypePositionTest`.
