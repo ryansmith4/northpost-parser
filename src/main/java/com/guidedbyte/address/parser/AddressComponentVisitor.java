@@ -948,13 +948,13 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             "SOUS SOL");
 
     /**
-     * The words for floors, levels, buildings and departments, without accents; of a word such as {@code SOUS-SOL} the
-     * letters it starts with. An address with none of them has no floor and no building; see {@link #hasPlaceWord}.
+     * The words for floors, levels, buildings and departments; of a word such as {@code SOUS-SOL} the letters it starts
+     * with. An address with none of them has no floor and no building; see {@link #hasPlaceWord}. It looks a word up
+     * without its accents, so a word with an accent must be in its list without it too, as {@code ETAGE} is.
      */
     private static final Set<String> PLACE_WORDS = Stream.of(
                     BUILDING_PART_DESIGNATORS, FRENCH_BUILDING_WORDS, LEVEL_WORDS, FLOOR_NAMES)
             .flatMap(Set::stream)
-            .map(AddressComponentVisitor::withoutAccents)
             .map(word -> word.substring(0, lettersInFront(word)))
             .collect(Collectors.toUnmodifiableSet());
 
