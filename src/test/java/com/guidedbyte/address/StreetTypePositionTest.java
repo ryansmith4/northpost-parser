@@ -116,6 +116,23 @@ class StreetTypePositionTest {
                 .isEqualTo(parsed);
     }
 
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "5-123 RUE PRINCIPALE E | BEFORE_NAME | 5-123 | RUE PRINCIPALE E",
+                "123 GRANDE ALLÉE E     | NONE        | 123   | GRANDE ALLÉE E"
+            })
+    @DisplayName("The direction E after a French street is printed as written")
+    void shouldPrintFrenchStreetWithDirectionE(
+            String address, StreetTypePosition position, String number, String street) {
+        var parsed = parse(address + MONTREAL);
+        assertThat(parsed.streetTypePosition()).isEqualTo(position);
+        assertPrints(parsed, number, street);
+        assertThat(parser.parseAddress(parsed.getFormattedAddress()).components())
+                .isEqualTo(parsed);
+    }
+
     @Test
     @DisplayName("A street with no number prints its type where it was written")
     void shouldPrintStreetWithoutNumber() {
@@ -161,6 +178,17 @@ class StreetTypePositionTest {
         var parsed = parse(address);
         assertThat(parsed.streetTypePosition()).isEqualTo(position);
         assertThat(parsed.getFormattedStreetAddress()).contains(printed);
+    }
+
+    @Test
+    @DisplayName("Known limit: a unit in front of an avenue named by a direction is not read again as a unit")
+    void knownLimitAvenueNamedByDirection() {
+        var parsed = parse("123 AVENUE EST / SUITE 900" + MONTREAL);
+        assertThat(AddressFields.of(parsed)).isEqualTo("unit=900; number=123; name=EST; type=AVENUE");
+        assertThat(parsed.getFormattedStreetAddress()).contains("900-123 AVENUE EST");
+
+        var again = parser.parseAddress(parsed.getFormattedAddress()).components();
+        assertThat(AddressFields.of(again)).isEqualTo("number=900; name=123; type=AVENUE; direction=EST");
     }
 
     // ---- Addresses made with the builder or a constructor ----

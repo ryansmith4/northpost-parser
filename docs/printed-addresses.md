@@ -53,3 +53,7 @@ The types that only French uses are listed in `AddressComponents` (`FRENCH_ONLY_
 - **`normalize()` keeps the position.** `123 BOUL MAPLE` becomes `123 BOULEVARD MAPLE`.
 - **It changes the type and the direction, not the name.** `123 AV P N` has name `AV P` and is printed as `123 AV P NORTH` in full form.
 - **Two addresses that differ only in the position are not equal:** `123 AVENUE MAPLE` and `123 MAPLE AVENUE`. To match streets whatever the side, compare the name and the type.
+
+## Known limit
+
+- **A unit in front of an avenue that is named only by a direction.** `123 AVENUE EST` with `SUITE 900` is printed as `900-123 AVENUE EST`, which is right. When the parser reads that text again, it takes it for number 900 on 123 Avenue East, by its rule for [a hyphen before a numbered street](units-and-hyphen-pairs.md#a-hyphen-written-before-a-numbered-street-endofnumberedstreet). Two of the 1.9 million real addresses are like this. This is the test "Known limit: a unit in front of an avenue named by a direction is not read again as a unit" in `StreetTypePositionTest`.
