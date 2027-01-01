@@ -42,6 +42,7 @@ class FloorAndBuildingTest {
                 "123 MAIN ST / 12TH FL.                 | unit=12; floor=12; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / 12TH FL. SUITE 5         | unit=5; floor=12; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / R.D.C.                   | unit=RDC; floor=RDC; number=123; name=MAIN; type=ST",
+                "123 MAIN ST / MÉZZANINE                | unit=MÉZZANINE; floor=MÉZZANINE; number=123; name=MAIN; type=ST",
                 "123 MAIN ST (2ND FLOOR)                | unit=2; floor=2; number=123; name=MAIN; type=ST",
                 "123 MAIN ST (BASEMENT)                 | unit=BASEMENT; floor=BASEMENT; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / (BASEMENT)               | unit=BASEMENT; floor=BASEMENT; number=123; name=MAIN; type=ST",
