@@ -26,6 +26,8 @@ It describes what the parser does now. What changed between releases is in the r
 
 ## Street types
 
+A type that only French uses is also listed in `AddressComponents` (`FRENCH_ONLY_STREET_TYPES`), which decides where it is printed when nobody says; see [printed-addresses.md](printed-addresses.md). When you add or remove one, change both lists: `StreetTypePositionTest` fails otherwise.
+
 ### Read after the name
 
 From Canada Post's list: `SUBDIV`, `CRNRS`, `TRNABT`, `PLAT`, `LMTS`, `EXPY`, `EXPRESSWAY`, `GRNDS`, `BY-PASS`, `ORCH`, `THICK`, `MOOR`. `BLUE GROUSE PLAT` is one of the register's three streets of that type in British Columbia.

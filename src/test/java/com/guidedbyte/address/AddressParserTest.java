@@ -1040,6 +1040,7 @@ class AddressParserTest {
                     c.streetNumber(),
                     c.streetName(),
                     c.streetType(),
+                    c.streetTypePosition(),
                     c.streetDirection(),
                     c.postalBoxNumber(),
                     c.ruralRoute(),

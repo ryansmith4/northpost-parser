@@ -3,6 +3,7 @@ package com.guidedbyte.address.parser;
 import com.guidedbyte.address.model.AddressComponents;
 import com.guidedbyte.address.model.AddressComponents.AddressType;
 import com.guidedbyte.address.model.AddressComponents.ParsingMode;
+import com.guidedbyte.address.model.AddressComponents.StreetTypePosition;
 import java.text.Normalizer;
 import java.util.*;
 import java.util.regex.Matcher;
@@ -5355,6 +5356,9 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
      * French street type (generic), everything after it is the specific (name) — even if it contains other street type
      * words after a linking particle (DE, DU, DE LA, DES, etc.). E.g., "CHEMIN DE LA CÔTE-DES-NEIGES" → type="CHEMIN",
      * name="DE LA CÔTE-DES-NEIGES". E.g., "AVENUE DU PARC" → type="AVENUE", name="DU PARC".
+     *
+     * <p>Wherever the type is set, its {@link StreetTypePosition} is set with it, so the address can be printed as it
+     * was written.
      */
     private void classifyStreetNameAndType(List<String> words) {
         if (words.isEmpty()) return;
@@ -5395,11 +5399,13 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 boolean isAvenueFamily = Set.of("AVENUE", "AVE", "AV").contains(stripPeriod(firstWord));
                 if (isAvenueFamily && nameWords.size() == 1 && isBareName(nameWords.get(0))) {
                     builder.streetType(normalized != null ? normalized : firstWord);
+                    builder.streetTypePosition(StreetTypePosition.IN_NAME);
                     builder.streetName(String.join(" ", words));
                     return;
                 }
 
                 builder.streetType(normalized != null ? normalized : firstWord);
+                builder.streetTypePosition(StreetTypePosition.BEFORE_NAME);
                 builder.streetName(String.join(" ", nameWords));
                 return;
             }
@@ -5452,6 +5458,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
                 && DIRECTIONS.contains(precedingStripped)
                 && !DIRECTIONS_AFTER_STREET_ONLY.contains(precedingStripped)) {
             builder.streetType(normalizedLast);
+            builder.streetTypePosition(StreetTypePosition.AFTER_NAME);
             builder.streetDirection(precedingWord);
             builder.streetName(String.join(" ", words.subList(0, words.size() - 2)));
             return;
@@ -5462,6 +5469,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         // This also covers two consecutive street types (e.g., "PARK DRIVE"),
         // where the last one wins as the type and the first is part of the name.
         builder.streetType(normalizedLast);
+        builder.streetTypePosition(StreetTypePosition.AFTER_NAME);
         builder.streetName(String.join(" ", words.subList(0, words.size() - 1)));
     }
 

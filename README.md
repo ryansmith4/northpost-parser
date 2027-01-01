@@ -159,6 +159,8 @@ A building is never the unit. A floor is the unit as well when the address gives
 
 **A street type written against its number** is read as the type: `10123 99ST` returns street name `99` and type `ST`, the same as `10123 99 ST`. `21ST` can also be the ordinal, so the province decides: name `21` and type `ST` in Alberta, name `21ST` and no type in Ontario. If you store street names or match on them, compare the name and the type together. The full rules are in [docs/street-words.md](docs/street-words.md#a-type-joined-to-its-number).
 
+**Printed addresses keep the street type where it was written.** `getFullStreetName()`, `getFormattedStreetAddress()`, `getFormattedCivicLine()` and `getFormattedAddress()` print `123 RUE PRINCIPALE` and `123 MAIN ST`. `streetTypePosition()` says where the type stands: `BEFORE_NAME`, `AFTER_NAME`, `IN_NAME` (`AVENUE P`, where it is a word of the name and is not printed again) or `NONE`. When you make an address yourself and give no position, a type that only French uses (`RUE`, `CHEMIN`) goes before the name and any other after it. For `AVENUE DU PARC`, add `.streetTypePosition(StreetTypePosition.BEFORE_NAME)`. The full rules are in [docs/printed-addresses.md](docs/printed-addresses.md).
+
 ## Architecture
 
 ```
@@ -223,6 +225,7 @@ This approach correctly handles addresses with or without an addressee line, reg
 | `LayoutAddressTest` | Parameterized | Hand-written addresses that vary the layout, such as a unit on a line of its own. The bulk datasets use one layout, so they cannot catch these |
 | `FloorAndBuildingTest` | Parameterized | Floors and buildings wherever they are written, how they are printed, and that the printed address reads back the same |
 | `UnitAfterNameTest` | Parameterized | A unit written after a name, such as `FIRST CANADIAN PLACE, SUITE 900`, and names that only look like one |
+| `StreetTypePositionTest` | Parameterized | The side of the name on which the street type is printed, for parsed addresses and for those made with the builder |
 | `AddressLengthTest` | Unit | The length limit, and that the slowest addresses up to it are read in time |
 | `NarUnitLayoutTest` | Parameterized | The NAR sample addresses that have a unit, rewritten with the unit on its own line, between commas or after the street; the same fields must come back |
 | `NarSampleRegressionTest` | Parameterized | About 2,400 NAR addresses from all 13 provinces and territories plus known-hard patterns, replayed against the parser's recorded output (one test per province) |
@@ -348,7 +351,7 @@ NorthPost Parser follows [Semantic Versioning](https://semver.org/). Release tag
 
 **Parse output can change in a minor release.** The parser is validated against millions of real addresses, and improving accuracy means some inputs parse differently after an upgrade. Such changes are listed in the release notes. If your code depends on exact output for specific inputs, pin the minor version and test before upgrading.
 
-**New enum constants are minor, but check exhaustive switches.** Adding a constant to `AddressType`, `ParsingMode`, `ParsingStrategy` or `NormalizationStrategy` does not break compiled code, but a `switch` expression over the enum with no `default` branch stops compiling. Add a `default` branch if you want to take minor upgrades without source changes.
+**New enum constants are minor, but check exhaustive switches.** Adding a constant to `AddressType`, `StreetTypePosition`, `ParsingMode`, `ParsingStrategy` or `NormalizationStrategy` does not break compiled code, but a `switch` expression over the enum with no `default` branch stops compiling. Add a `default` branch if you want to take minor upgrades without source changes.
 
 **New components of `AddressComponents` are minor, but check record patterns.** The earlier constructors and the builder keep working, but code that takes the record apart with a pattern (`case AddressComponents(var addressee, ...)`) must name every component, so it stops compiling until the new ones are added.
 
