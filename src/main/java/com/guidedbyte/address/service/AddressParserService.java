@@ -18,17 +18,70 @@ import org.slf4j.LoggerFactory;
  * <p>The v3 grammar is minimal — the lexer produces only structural tokens (WORD, NUMBER, POSTAL_CODE, etc.) and all
  * semantic interpretation is in the visitor. Input is normalized to uppercase before parsing.
  *
- * <p>Supports three parsing strategies: - LENIENT: always succeeds, extracts whatever components are available -
- * STRICT: fails if the address is not complete for mailing purposes (a missing name is a warning, not a failure) -
- * STRICT_THEN_LENIENT: tries strict first, falls back to lenient
+ * <p>Supports three parsing strategies: - LENIENT: extracts whatever components are available - STRICT: fails if the
+ * address is not complete for mailing purposes (a missing name is a warning, not a failure) - STRICT_THEN_LENIENT:
+ * tries strict first, falls back to lenient
+ *
+ * <p>An address of more than 1,000 characters is refused with every strategy: the result is unsuccessful and has an
+ * error that names the limit. Nothing is cut off. {@link Builder#maxLength} sets another limit.
  */
 public class AddressParserService {
 
     private static final Logger logger = LoggerFactory.getLogger(AddressParserService.class);
 
+    private static final int DEFAULT_MAX_LENGTH = 1000;
+
+    private final int maxLength;
+
+    /** Creates a parser with the default settings: it reads addresses of up to 1,000 characters. */
+    public AddressParserService() {
+        this(builder());
+    }
+
+    private AddressParserService(Builder builder) {
+        maxLength = builder.maxLength;
+    }
+
+    /** Starts a parser with other settings: {@code AddressParserService.builder().maxLength(5000).build()}. */
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    /** The settings of a parser. A setting that is not given keeps its default. */
+    public static final class Builder {
+        private int maxLength = DEFAULT_MAX_LENGTH;
+
+        private Builder() {}
+
+        /**
+         * Sets the length of the longest address that is read, 1,000 characters by default. Every character of the text
+         * counts, spaces and line breaks too.
+         *
+         * <p>A higher limit makes the worst case slower. Ordinary addresses are not affected, but text made up to be
+         * slow can take about a second at 1,000 characters and more than ten seconds at 2,000. Raise the limit only as
+         * far as your addresses need, above all when the text comes from people you do not know.
+         *
+         * @throws IllegalArgumentException if the limit is less than 1
+         */
+        public Builder maxLength(int maxLength) {
+            if (maxLength < 1) {
+                throw new IllegalArgumentException("maxLength must be at least 1, but was " + maxLength);
+            }
+            this.maxLength = maxLength;
+            return this;
+        }
+
+        public AddressParserService build() {
+            return new AddressParserService(this);
+        }
+    }
+
     /** Parsing strategy controls how incomplete addresses are handled. */
     public enum ParsingStrategy {
-        /** Always succeeds — extracts whatever components are available */
+        /**
+         * Extracts whatever components are available. Fails only when the text is too long or holds nothing to read
+         * (empty, or {@code ###}).
+         */
         LENIENT,
         /**
          * Fails if the address is not complete for mailing purposes: it needs a street, a PO box, a rural route or
@@ -76,20 +129,20 @@ public class AddressParserService {
         }
     }
 
-    /** Parse a single address string using lenient strategy (always succeeds). */
+    /** Parse a single address string using the {@link ParsingStrategy#LENIENT} strategy. */
     public ParsingResult parseAddress(String addressText) {
         return parseAddress(addressText, ParsingStrategy.LENIENT);
     }
 
     /** Parse a single address string using the specified strategy. */
     public ParsingResult parseAddress(String addressText, ParsingStrategy strategy) {
+        // The length comes first: every step after it copies the text, and the log prints it
+        if (addressText != null && addressText.length() > maxLength) {
+            return refused(
+                    "Address text is " + addressText.length() + " characters long, over the limit of " + maxLength);
+        }
         if (addressText == null || addressText.trim().isEmpty()) {
-            return new ParsingResult(
-                    AddressComponents.builder().build(),
-                    false,
-                    List.of("Address text cannot be null or empty"),
-                    List.of(),
-                    ParsingMode.LENIENT);
+            return refused("Address text cannot be null or empty");
         }
 
         logger.debug("Parsing address with strategy {}: {}", strategy, addressText);
@@ -119,6 +172,12 @@ public class AddressParserService {
                         ParsingMode.LENIENT);
             }
         };
+    }
+
+    /** The result for an address that is not read at all. */
+    private static ParsingResult refused(String error) {
+        return new ParsingResult(
+                AddressComponents.builder().build(), false, List.of(error), List.of(), ParsingMode.LENIENT);
     }
 
     private ParsingResult doParse(String addressText, ParsingMode mode) {

@@ -84,9 +84,10 @@ Java 21 or later is required to build. Whichever JDK runs Gradle also compiles a
 - Handles informal patterns: fractional street numbers (123 1/2), dual civics (123/125), concatenated units (APT5), trailing units (123 MAIN ST APT 5), unit on its own line, postal code on own line, comma-separated single-line addresses
 
 ### Service (`AddressParserService`)
-- Plain Java class — instantiate directly with `new AddressParserService()`
+- Plain Java class — instantiate directly with `new AddressParserService()`, or with `AddressParserService.builder()` to change a setting
+- **An address of more than 1,000 characters is refused** (`maxLength` on the builder sets another limit): an unsuccessful result whose error names the length and the limit, with every strategy. The length is checked before anything else is done with the text, the log included. `AddressComponentVisitor` has no limit of its own, neither on the length nor on how many words of a line it tries: add none. A step whose time grows faster than the line is made faster instead, and its slowest line goes into `AddressLengthTest`
 - Normalizes input to uppercase before parsing
-- `ParsingStrategy` enum: `LENIENT` (always succeeds), `STRICT` (rejects an address with no street, box, route or general delivery, or with no municipality, province or postal code; a missing name is only the warning `No addressee`), `STRICT_THEN_LENIENT` (tries strict, falls back to lenient)
+- `ParsingStrategy` enum: `LENIENT` (fails only when the text is too long or holds nothing to read), `STRICT` (rejects an address with no street, box, route or general delivery, or with no municipality, province or postal code; a missing name is only the warning `No addressee`), `STRICT_THEN_LENIENT` (tries strict, falls back to lenient)
 - Validated against 9.6M+ Statistics Canada ODA addresses with 100% parse success
 
 ### Model (`AddressComponents`)
@@ -110,6 +111,7 @@ Java 21 or later is required to build. Whichever JDK runs Gradle also compiles a
 - `LayoutAddressTest` — checks `layout_test_addresses.csv`, hand-written invented addresses that vary the layout (where the unit sits, which lines are present). The bulk tests build every address in one layout, so layout bugs pass them; add a row here when one is found. Same format as the ODA file, but a person wrote the expected values and every column is compared exactly, so an empty column means the field must be empty. A layout that is known to be wrong today stays out of the file and is recorded as a "Known limit" test in `AddressParserTest`, `FloorAndBuildingTest` or `UnitAfterNameTest`
 - `FloorAndBuildingTest` — floors and buildings in every place they are written, beside units, pairs, streets and boxes; how they are printed, and that the printed address reads back the same. A row names every field that is not empty, so a value that moves to another field fails it
 - `UnitAfterNameTest` — a unit written after a name, in each layout and beside other units, and names that only look like one; same row form as `FloorAndBuildingTest`
+- `AddressLengthTest` — the length limit, and that the slowest known addresses of 1,000 characters are read in time. Tests with longer lines use a parser with a higher limit
 - `NarUnitLayoutTest` — takes the roughly 1,100 NAR sample addresses that have a unit, moves the unit somewhere else (its own line before or after the street, with `UNIT` for `APT`, with a comma at the end of each line, the whole address on one line with commas, or after the street on the street line) and requires the fields recorded for the original. It gives layout changes a wide range of real unit values and street names. The street fields it expects are the parser's recorded output; the unit it expects is the one written in the address
 - `AddressFixtures` reads/writes the shared pipe-delimited fixture format; `NarCsv` turns NAR CSV rows into address text for both the bulk test and the generator
 
