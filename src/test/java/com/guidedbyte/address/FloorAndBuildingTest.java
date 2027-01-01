@@ -552,6 +552,12 @@ class FloorAndBuildingTest {
                 "SUITE 5 - UNIT 6 / 123 MAIN ST | unit=5; number=123; name=MAIN; type=ST",
                 "SUITE 5 - APT4 / 123 MAIN ST | unit=5; number=123; name=MAIN; type=ST",
                 "LARKSPUR PLAZA, SOUTH TOWERS, / SUITE 3800 / 123 MAIN ST | addressee=LARKSPUR PLAZA , SOUTH TOWERS ,; unit=3800; number=123; name=MAIN; type=ST",
+                // The same beside a word that can name a floor or a building: without one, this step is skipped
+                "123 TOWER RD / (SUITE 5) | addressee=( SUITE 5 ); number=123; name=TOWER; type=RD",
+                "123 MAIN ST / - FLOOR 5 | addressee=- FLOOR 5; number=123; name=MAIN; type=ST",
+                "123 MAIN ST, - 9TH FLOOR | unit=9; floor=9; number=123; name=MAIN; type=ST",
+                "JOHN SMITH / APT 4 5 / 123 TOWER RD | addressee=JOHN SMITH; unit=4; number=123; name=TOWER; type=RD",
+                "LARKSPUR PLAZA, SOUTH TOWERS, / SUITE 3800 / 123 TOWER RD | addressee=LARKSPUR PLAZA , SOUTH TOWERS ,; unit=3800; number=123; name=TOWER; type=RD",
                 "SUITE NORTH / 123 MAIN ST | addressee=SUITE NORTH; number=123; name=MAIN; type=ST",
                 "SUITE ONE / 123 MAIN ST | addressee=SUITE ONE; number=123; name=MAIN; type=ST",
                 "123 MAIN ST / 130 | number=130; name=MAIN; type=ST",
