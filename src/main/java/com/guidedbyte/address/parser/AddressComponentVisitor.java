@@ -5607,52 +5607,89 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     private void interpretPoBoxLine(List<TokenInfo> tokens) {
         int words = tokens.get(0).text.equals("CASE") ? 2 : 1;
         while (words < tokens.size() && PO_BOX_KEYWORDS.contains(tokens.get(words).text)) words++;
-        String number = alphanumericBoxNumber(tokens, words);
-        if (number.isEmpty()) number = firstNumberBeforeStation(tokens, words);
+        JoinedBoxValue joined = joinedBoxValue(tokens, words);
+        String value = joined.value;
+        boolean shortPrefix = words == 1 && !tokens.get(0).text.equals("BOX");
+        // PO BOX12 is PO BOX 12, but PO BOX BOX12 has an explicit box word already.
+        if (shortPrefix && value.startsWith("BOX") && value.substring(3).chars().anyMatch(Character::isDigit)) {
+            value = value.substring(3);
+            shortPrefix = false;
+        }
+        int station = stationBoundary(value);
+        String number = station >= 0 ? value.substring(0, station) : value;
+        if (shortPrefix
+                && station < 0
+                && ALPHANUMERIC_BOX_NUMBER.matcher(number).matches()
+                && joined.next < tokens.size()
+                && isOrdinaryWord(tokens.get(joined.next))
+                && !hasDigit(tokens.get(joined.next))
+                && !isStationWord(tokens.get(joined.next))) {
+            // CP B12 HOLDINGS LTD is a name, not another box number.
+            typeOfLineLikeName = AddressType.POSTAL_BOX;
+            return;
+        }
+        if (!number.matches("[0-9]+")
+                && !(number.replace("-", "").length() <= 5
+                        && ALPHANUMERIC_BOX_NUMBER.matcher(number).matches())) {
+            number = firstNumberBeforeStation(tokens, words);
+        }
         if (!number.isEmpty()) builder.postalBoxNumber(number);
         else noteLineWithoutNumber(AddressType.POSTAL_BOX, tokens, words);
     }
 
+    private record JoinedBoxValue(String value, int next) {}
+
     /**
-     * Reads the alphanumeric value immediately after the box words, including a written internal hyphen. The lexer may
-     * return several tokens for {@code 12-B}, and earlier steps can split a joined token. Use their positions to keep
-     * the value as written, without combining separate words such as {@code 12 B} or {@code B 12}.
+     * Collects a contiguous value immediately after the box words. The lexer may return several tokens for
+     * {@code 12-B}; use their positions so separate words such as {@code 12 B} and {@code B 12} stay separate.
      */
-    private static String alphanumericBoxNumber(List<TokenInfo> tokens, int start) {
-        if (start >= tokens.size() || isStationWord(tokens.get(start))) return "";
-        TokenInfo first = tokens.get(start);
-        if (!BOX_NUMBER_PART.matcher(first.text).matches()) return "";
-        StringBuilder value = new StringBuilder(first.text);
-        for (int i = start + 1; i < tokens.size(); i++) {
-            TokenInfo token = tokens.get(i);
-            if (!areAdjacent(tokens.get(i - 1), token)
-                    || !BOX_NUMBER_PART.matcher(token.text).matches()) break;
-            value.append(token.text);
+    private static JoinedBoxValue joinedBoxValue(List<TokenInfo> tokens, int start) {
+        if (start >= tokens.size() || !isBoxNumberPart(tokens.get(start).text)) {
+            return new JoinedBoxValue("", start);
         }
-        String number = value.toString();
-        return number.length() <= 5
-                        && ALPHANUMERIC_BOX_NUMBER.matcher(number).matches()
-                        && !isCompactStationNumber(number)
-                ? number
-                : "";
+        StringBuilder value = new StringBuilder(tokens.get(start).text);
+        int next = start + 1;
+        while (next < tokens.size()) {
+            TokenInfo token = tokens.get(next);
+            if (!areAdjacent(tokens.get(next - 1), token) || !isBoxNumberPart(token.text)) break;
+            value.append(token.text);
+            next++;
+        }
+        return new JoinedBoxValue(value.toString(), next);
     }
 
-    /** A joined station word and number ({@code STN5}, {@code SUCC-5}) is ambiguous, not a new box number. */
-    private static boolean isCompactStationNumber(String value) {
-        for (String station : STATION_WORDS) {
-            if (!value.startsWith(station)) continue;
-            String suffix = value.substring(station.length());
-            if (suffix.startsWith("-")) suffix = suffix.substring(1);
-            if (!suffix.isEmpty() && suffix.chars().allMatch(c -> c >= '0' && c <= '9')) return true;
+    /** A period belongs to the joined text only when recognizing a station word, such as {@code B12-STN.}. */
+    private static boolean isBoxNumberPart(String text) {
+        return BOX_NUMBER_PART.matcher(text).matches()
+                || (text.contains(".")
+                        && BOX_NUMBER_PART.matcher(text.replace(".", "")).matches()
+                        && stationBoundary(text) >= 0);
+    }
+
+    /**
+     * Position of the station suffix (including its preceding hyphen), or -1 if there is none. A station identifier may
+     * be followed by digits without a space, as in {@code STN5} and {@code B12-STN-5}.
+     */
+    private static int stationBoundary(String value) {
+        int start = 0;
+        for (String part : value.split("-", -1)) {
+            String word = part.replace(".", "");
+            for (String station : STATION_WORDS) {
+                if (word.startsWith(station)
+                        && word.substring(station.length()).chars().allMatch(c -> c >= '0' && c <= '9')) {
+                    return Math.max(0, start - 1);
+                }
+            }
+            start += part.length() + 1;
         }
-        return false;
+        return -1;
     }
 
     /** The existing first-number reading, but a station's number never belongs to the box or rural route. */
     private static String firstNumberBeforeStation(List<TokenInfo> tokens, int start) {
         for (int i = start; i < tokens.size(); i++) {
             TokenInfo token = tokens.get(i);
-            if (isStationWord(token)) break;
+            if (stationBoundary(token.text) >= 0) break;
             if (token.type == CanadianAddressParser.NUMBER) return token.text;
         }
         return "";
@@ -5678,7 +5715,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         boolean likeName = next < tokens.size()
                 && withoutPeriods(tokens.get(next)).length() > 1
                 && !hasDigit(tokens.get(next))
-                && !isStationWord(tokens.get(next));
+                && stationBoundary(tokens.get(next).text) < 0;
         if (likeName) typeOfLineLikeName = type;
         else deliveryTypes.add(type);
     }

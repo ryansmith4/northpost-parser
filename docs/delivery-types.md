@@ -24,9 +24,10 @@ There are four delivery types: `CIVIC` (a street), `POSTAL_BOX`, `RURAL_ROUTE` a
 
 ## Box and route numbers
 
-- **A box number can contain letters:** `PO BOX B12`, `BOX 12B`, `CP B-12`, `CASE POSTALE 12-B` and `PO BOX 1B2` keep the whole number, including an internal hyphen. A joined alphanumeric value of up to five characters immediately after the box words is read as written.
-- **A station's number is not the box or route number:** `PO BOX B12 STN 5` gives box `B12`, and `CP 12 SUCC 5` gives box `12`. `PO BOX STN 5` and `RR STN 5` have no number.
-- **Ambiguous forms keep their existing reading:** `PO BOX 12 B`, `PO BOX B 12`, and `PO BOX 12-34` give box `12`; `PO BOX B` has no number. Compact station-like values such as `PO BOX STN5`, `CP SUCC5`, or `PO BOX STN-5` are not newly read as box numbers.
+- **A box number can contain letters:** `PO BOX B12`, `BOX 12B`, `CP B-12`, `CASE POSTALE 12-B` and `PO BOX 1B2` give the whole number. A joined alphanumeric value immediately after the box words may have up to five letters and digits, plus one internal hyphen: `PO BOX 1234-B` gives `1234-B`, and `PO BOX B-1234` gives `B-1234`. `PO BOX12` gives `12`.
+- **A station's number is not the box or route number:** `PO BOX B12 STN 5` and `PO BOX B12-STN 5` give box `B12`; `PO BOX 12B-STN 5` gives `12B`. `PO BOX 5-STN A` gives `5`, `PO BOX 12-STN A` gives `12`, and `CP 12 SUCC 5` gives `12`. `PO BOX STN 5`, `PO BOX STN5`, `CP SUCC5`, `PO BOX STN-5`, `PO BOX B-STN 5`, and `RR STN 5` have no number.
+- **Separate words and numeric ranges:** `PO BOX 12 B`, `PO BOX B 12`, and `PO BOX 12-34` give box `12`; `PO BOX B` has no number.
+- **Names after short prefixes:** `CP B12 HOLDINGS LTD` or `PO B12 HOLDINGS LTD` gives no box number, so in an address with `PO BOX 100` on another line the box is `100`.
 
 ## A box or a route with no number
 
