@@ -1487,6 +1487,12 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     /** PO Box keywords (English and French) */
     private static final Set<String> PO_BOX_KEYWORDS = Set.of("PO", "P.O.", "CP", "C.P", "C.P.", "BOX");
 
+    /** An alphanumeric box number, with at most one internal hyphen (issue #172). */
+    private static final Pattern ALPHANUMERIC_BOX_NUMBER =
+            Pattern.compile("(?=.*[A-Z])(?=.*[0-9])[A-Z0-9]+(?:-[A-Z0-9]+)?");
+
+    private static final Pattern BOX_NUMBER_PART = Pattern.compile("[A-Z0-9-]+");
+
     /** Words that name the post office after a general delivery identifier ({@code GD STN A}, {@code PR SUCC A}) */
     private static final Set<String> STATION_WORDS =
             Set.of("STN", "STATION", "RPO", "LCD", "SUCC", "SUCCURSALE", "COP");
@@ -5599,33 +5605,105 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
     }
 
     private void interpretPoBoxLine(List<TokenInfo> tokens) {
-        // Find the box number (first NUMBER token after PO/BOX/CP keywords)
-        for (int i = 0; i < tokens.size(); i++) {
-            TokenInfo t = tokens.get(i);
-            if (t.type == CanadianAddressParser.NUMBER) {
-                builder.postalBoxNumber(t.text);
-                return;
-            }
-        }
         int words = tokens.get(0).text.equals("CASE") ? 2 : 1;
         while (words < tokens.size() && PO_BOX_KEYWORDS.contains(tokens.get(words).text)) words++;
-        noteLineWithoutNumber(AddressType.POSTAL_BOX, tokens, words);
+        JoinedBoxValue joined = joinedBoxValue(tokens, words);
+        String value = joined.value;
+        boolean shortPrefix = words == 1 && !tokens.get(0).text.equals("BOX");
+        // PO BOX12 is PO BOX 12, but PO BOX BOX12 has an explicit box word already.
+        if (shortPrefix && value.startsWith("BOX") && value.substring(3).chars().anyMatch(Character::isDigit)) {
+            value = value.substring(3);
+            shortPrefix = false;
+        }
+        int station = stationBoundary(value);
+        String number = station >= 0 ? value.substring(0, station) : value;
+        if (shortPrefix
+                && station < 0
+                && ALPHANUMERIC_BOX_NUMBER.matcher(number).matches()
+                && joined.next < tokens.size()
+                && isOrdinaryWord(tokens.get(joined.next))
+                && !hasDigit(tokens.get(joined.next))
+                && !isStationWord(tokens.get(joined.next))) {
+            // CP B12 HOLDINGS LTD is a name, not another box number.
+            typeOfLineLikeName = AddressType.POSTAL_BOX;
+            return;
+        }
+        if (!number.matches("[0-9]+")
+                && !(number.replace("-", "").length() <= 5
+                        && ALPHANUMERIC_BOX_NUMBER.matcher(number).matches())) {
+            number = firstNumberBeforeStation(tokens, words);
+        }
+        if (!number.isEmpty()) builder.postalBoxNumber(number);
+        else noteLineWithoutNumber(AddressType.POSTAL_BOX, tokens, words);
     }
 
-    private void interpretRuralRouteLine(List<TokenInfo> tokens) {
-        // Find the route number after RR, R.R., or the spaced R R form.
-        for (int i = ruralRoutePrefixLength(tokens); i < tokens.size(); i++) {
-            TokenInfo t = tokens.get(i);
-            if (t.type == CanadianAddressParser.NUMBER) {
-                builder.ruralRoute(t.text);
-                return;
-            }
+    private record JoinedBoxValue(String value, int next) {}
+
+    /**
+     * Collects a contiguous value immediately after the box words. The lexer may return several tokens for
+     * {@code 12-B}; use their positions so separate words such as {@code 12 B} and {@code B 12} stay separate.
+     */
+    private static JoinedBoxValue joinedBoxValue(List<TokenInfo> tokens, int start) {
+        if (start >= tokens.size() || !isBoxNumberPart(tokens.get(start).text)) {
+            return new JoinedBoxValue("", start);
         }
-        noteLineWithoutNumber(AddressType.RURAL_ROUTE, tokens, ruralRoutePrefixLength(tokens));
+        StringBuilder value = new StringBuilder(tokens.get(start).text);
+        int next = start + 1;
+        while (next < tokens.size()) {
+            TokenInfo token = tokens.get(next);
+            if (!areAdjacent(tokens.get(next - 1), token) || !isBoxNumberPart(token.text)) break;
+            value.append(token.text);
+            next++;
+        }
+        return new JoinedBoxValue(value.toString(), next);
+    }
+
+    /** A period belongs to the joined text only when recognizing a station word, such as {@code B12-STN.}. */
+    private static boolean isBoxNumberPart(String text) {
+        return BOX_NUMBER_PART.matcher(text).matches()
+                || (text.contains(".")
+                        && BOX_NUMBER_PART.matcher(text.replace(".", "")).matches()
+                        && stationBoundary(text) >= 0);
     }
 
     /**
-     * Notes the delivery type of a box or route line that gives no number: {@code PO BOX}, {@code PO BOX B12},
+     * Position of the station suffix (including its preceding hyphen), or -1 if there is none. A station identifier may
+     * be followed by digits without a space, as in {@code STN5} and {@code B12-STN-5}.
+     */
+    private static int stationBoundary(String value) {
+        int start = 0;
+        for (String part : value.split("-", -1)) {
+            String word = part.replace(".", "");
+            for (String station : STATION_WORDS) {
+                if (word.startsWith(station)
+                        && word.substring(station.length()).chars().allMatch(c -> c >= '0' && c <= '9')) {
+                    return Math.max(0, start - 1);
+                }
+            }
+            start += part.length() + 1;
+        }
+        return -1;
+    }
+
+    /** The existing first-number reading, but a station's number never belongs to the box or rural route. */
+    private static String firstNumberBeforeStation(List<TokenInfo> tokens, int start) {
+        for (int i = start; i < tokens.size(); i++) {
+            TokenInfo token = tokens.get(i);
+            if (stationBoundary(token.text) >= 0) break;
+            if (token.type == CanadianAddressParser.NUMBER) return token.text;
+        }
+        return "";
+    }
+
+    private void interpretRuralRouteLine(List<TokenInfo> tokens) {
+        int words = ruralRoutePrefixLength(tokens);
+        String number = firstNumberBeforeStation(tokens, words);
+        if (!number.isEmpty()) builder.ruralRoute(number);
+        else noteLineWithoutNumber(AddressType.RURAL_ROUTE, tokens, words);
+    }
+
+    /**
+     * Notes the delivery type of a box or route line that gives no number: {@code PO BOX}, {@code PO BOX STN 5},
      * {@code CP SUCC A}. A line that goes on with an ordinary word can be a name ({@code CP HOTELS}, {@code RR SMITH}),
      * so it counts only when the address has no other delivery line.
      *
@@ -5637,7 +5715,7 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         boolean likeName = next < tokens.size()
                 && withoutPeriods(tokens.get(next)).length() > 1
                 && !hasDigit(tokens.get(next))
-                && !isStationWord(tokens.get(next));
+                && stationBoundary(tokens.get(next).text) < 0;
         if (likeName) typeOfLineLikeName = type;
         else deliveryTypes.add(type);
     }

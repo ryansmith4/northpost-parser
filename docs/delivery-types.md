@@ -22,9 +22,16 @@ There are four delivery types: `CIVIC` (a street), `POSTAL_BOX`, `RURAL_ROUTE` a
 - **A street number alone is a street:** `123` above `PO BOX 100` is `CIVIC` and `POSTAL_BOX`.
 - **A unit, a building, a floor, a name or a site is no delivery type:** `SUITE 5` above `PO BOX 100` is `POSTAL_BOX`.
 
+## Box and route numbers
+
+- **A box number can contain letters:** `PO BOX B12`, `BOX 12B`, `CP B-12`, `CASE POSTALE 12-B` and `PO BOX 1B2` give the whole number. A joined alphanumeric value immediately after the box words may have up to five letters and digits, plus one internal hyphen: `PO BOX 1234-B` gives `1234-B`, and `PO BOX B-1234` gives `B-1234`. `PO BOX12` gives `12`.
+- **A station's number is not the box or route number:** `PO BOX B12 STN 5` and `PO BOX B12-STN 5` give box `B12`; `PO BOX 12B-STN 5` gives `12B`. `PO BOX 5-STN A` gives `5`, `PO BOX 12-STN A` gives `12`, and `CP 12 SUCC 5` gives `12`. `PO BOX STN 5`, `PO BOX STN5`, `CP SUCC5`, `PO BOX STN-5`, `PO BOX B-STN 5`, and `RR STN 5` have no number.
+- **Separate words and numeric ranges:** `PO BOX 12 B`, `PO BOX B 12`, and `PO BOX 12-34` give box `12`; `PO BOX B` has no number.
+- **Names after short prefixes:** `CP B12 HOLDINGS LTD` or `PO B12 HOLDINGS LTD` gives no box number, so in an address with `PO BOX 100` on another line the box is `100`.
+
 ## A box or a route with no number
 
-- **It counts:** `123 MAIN ST` / `PO BOX` is `CIVIC` and `POSTAL_BOX`, though `postalBoxNumber()` is empty. So do `PO BOX B12`, whose number the parser does not read, and `PO BOX STN A`.
+- **It counts:** `123 MAIN ST` / `PO BOX` is `CIVIC` and `POSTAL_BOX`, though `postalBoxNumber()` is empty. So does `PO BOX STN A`.
 - **If it goes on with an ordinary word it can be a name,** such as `CP HOTELS` or `RR SMITH`. Then it counts only when the address has no other delivery line (`noteLineWithoutNumber`).
 
 Strict parsing needs something to send mail to, so `PO BOX` alone is refused. `GD STN A` / `PO BOX` is accepted, in either order.
