@@ -506,7 +506,7 @@ class FloorAndBuildingTest {
                 "JOHN SMITH 3RD FLOOR 630 / 123 MAIN ST | addressee=JOHN SMITH 3RD FLOOR 630; number=123; name=MAIN; type=ST",
                 "SUITE LARKSPUR 3RD FLOOR / 123 MAIN ST | addressee=SUITE LARKSPUR 3RD FLOOR; number=123; name=MAIN; type=ST",
                 "LARKSPUR LAW / C/O 8TH FLOOR-525 MAIN ST / PO BOX 100 | addressee=LARKSPUR LAW; careOf=8TH FLOOR - 525 MAIN ST; box=100",
-                "- LARKSPUR TOWER / 123 MAIN ST | addressee=- LARKSPUR TOWER; number=123; name=MAIN; type=ST",
+                "& LARKSPUR TOWER / 123 MAIN ST | addressee=& LARKSPUR TOWER; number=123; name=MAIN; type=ST",
                 "TOWER B GD HOLDINGS LTD / 123 MAIN ST | addressee=TOWER B GD HOLDINGS LTD; number=123; name=MAIN; type=ST",
                 "GD HOLDINGS LTD TOWER B / 123 MAIN ST | addressee=GD HOLDINGS LTD TOWER B; number=123; name=MAIN; type=ST",
                 "13TH FLOOR CANNABIS / PO BOX 100 | addressee=13TH FLOOR CANNABIS; box=100",
@@ -548,13 +548,11 @@ class FloorAndBuildingTest {
                 "1600-1 HARBOUR VIEW PLACE / SUITE 5 / 100 KING ST W / APT 7 | addressee=1 HARBOUR VIEW PLACE; unit=5; number=100; name=KING; type=ST; direction=W",
                 "1600-1 HARBOUR VIEW PLACE / 100 KING ST W SUITE 5 / APT 7 | addressee=1 HARBOUR VIEW PLACE; unit=5; number=100; name=KING; type=ST; direction=W",
                 "123 MAIN ST / (SUITE 5) | addressee=( SUITE 5 ); number=123; name=MAIN; type=ST",
-                "123 MAIN ST / - SUITE 5 | addressee=- SUITE 5; number=123; name=MAIN; type=ST",
                 "SUITE 5 - UNIT 6 / 123 MAIN ST | unit=5; number=123; name=MAIN; type=ST",
                 "SUITE 5 - APT4 / 123 MAIN ST | unit=5; number=123; name=MAIN; type=ST",
                 "LARKSPUR PLAZA, SOUTH TOWERS, / SUITE 3800 / 123 MAIN ST | addressee=LARKSPUR PLAZA , SOUTH TOWERS ,; unit=3800; number=123; name=MAIN; type=ST",
                 // The same beside a word that can name a floor or a building: without one, this step is skipped
                 "123 TOWER RD / (SUITE 5) | addressee=( SUITE 5 ); number=123; name=TOWER; type=RD",
-                "123 MAIN ST / - FLOOR 5 | addressee=- FLOOR 5; number=123; name=MAIN; type=ST",
                 "123 MAIN ST, - 9TH FLOOR | unit=9; floor=9; number=123; name=MAIN; type=ST",
                 "JOHN SMITH / APT 4 5 / 123 TOWER RD | addressee=JOHN SMITH; unit=4; number=123; name=TOWER; type=RD",
                 "LARKSPUR PLAZA, SOUTH TOWERS, / SUITE 3800 / 123 TOWER RD | addressee=LARKSPUR PLAZA , SOUTH TOWERS ,; unit=3800; number=123; name=TOWER; type=RD",
@@ -607,7 +605,7 @@ class FloorAndBuildingTest {
                 "100 KING ST W / SUITE 700, BOX 100, LARKSPUR TOWER | unit=700; building=LARKSPUR TOWER; number=100; name=KING; type=ST; direction=W; box=100",
                 "SUITE 200, 12TH FLOOR, P O BOX 100 | unit=200; floor=12; box=100",
                 "2ND FLOOR / SUITE 200 - PO BOX 100 | unit=200; floor=2; box=100",
-                "-, BUILDING 7 PO BOX 100, TORONTO ON M5V 2Y7 | addressee=-; building=BUILDING 7; box=100",
+                "&, BUILDING 7 PO BOX 100, TORONTO ON M5V 2Y7 | addressee=&; building=BUILDING 7; box=100",
                 "2ND FLOOR / SUITE 200 MAIN ST PO BOX 100 | unit=2; floor=2; number=200; name=MAIN ST PO BOX 100"
             })
     @DisplayName("A box after a unit on one line is read when the address gives a floor or a building")

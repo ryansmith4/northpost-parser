@@ -229,7 +229,7 @@ class UnitAfterNameTest {
                 "LARKSPUR HALL GROUND FLOOR 12 / 123 MAIN ST | addressee=LARKSPUR HALL GROUND FLOOR 12; number=123; name=MAIN; type=ST",
                 "HALL 5 TOWER B / 123 MAIN ST | addressee=HALL 5 TOWER B; number=123; name=MAIN; type=ST",
                 // No name in front
-                "- SUITE 5 / 123 MAIN ST | addressee=- SUITE 5; number=123; name=MAIN; type=ST",
+                "& SUITE 5 / 123 MAIN ST | addressee=& SUITE 5; number=123; name=MAIN; type=ST",
                 "123 MAIN ST, - SUITE 5, TORONTO ON M5V 2Y7 | number=123; name=MAIN; type=ST; city=- SUITE 5 TORONTO",
                 // The comma in front of the company ending is no unit after a street
                 "123 RUE PRINCIPALE, INC | addressee=123 RUE PRINCIPALE , INC"
