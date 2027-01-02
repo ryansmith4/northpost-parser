@@ -21,7 +21,7 @@ A comma, a period or a hyphen at the start of a line says nothing. It is left ou
 - **A hyphen between two numbers joins them,** because they are a pair that was written over two lines: `4` above `-123 MAIN ST` is unit 4 at 123.
 - **A city line that is left alone is still the city line:** `,` above `TORONTO ON M5V 2Y7` gives the city.
 
-Of 1,891,805 real addresses, 394 have such a line.
+Of 1,891,805 real addresses, 394 have such a line. Three more have one behind a character that the parser drops everywhere, such as the `#` in `#- SUITE 5`, and are read by the same rule.
 
 ## The city, the province and the postal code come first
 

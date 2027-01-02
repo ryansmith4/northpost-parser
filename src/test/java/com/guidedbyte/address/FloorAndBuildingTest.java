@@ -850,6 +850,8 @@ class FloorAndBuildingTest {
                 "123 TOURNAMENT TOUR 4             | building=TOUR 4; number=123; name=TOURNAMENT",
                 // A French building's name with a number in it
                 "TOUR DES PINS 2 / 123 RUE PRINCIPALE / MONTRÉAL QC H2X 1Y4 | addressee=TOUR DES PINS 2; number=123; name=PRINCIPALE; type=RUE",
+                // A hyphen after a comma, on one line with the city
+                "123 MAIN ST, - TOWER B, TORONTO ON M5V 2Y7 | number=123; name=MAIN; type=ST; city=- TOWER B TORONTO",
                 // A unit and a box on one line
                 "SUITE 200 PO BOX 100 | number=200; name=PO BOX 100",
                 "123 MAIN ST / SUITE 200 PO BOX 100 | unit=200; number=123; name=MAIN; type=ST"

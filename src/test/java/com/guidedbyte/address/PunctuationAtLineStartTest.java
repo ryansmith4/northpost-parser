@@ -53,6 +53,9 @@ class PunctuationAtLineStartTest {
                 "123 MAIN ST / - FLOOR 5 | unit=5; floor=5; number=123; name=MAIN; type=ST",
                 "- SUITE 5 / 123 MAIN ST | unit=5; number=123; name=MAIN; type=ST",
                 "JOHN SMITH / - 123 / MAIN ST | addressee=JOHN SMITH; number=123; name=MAIN; type=ST",
+                // Behind a character that is dropped everywhere
+                "#- SUITE 5 / 123 MAIN ST | unit=5; number=123; name=MAIN; type=ST",
+                "*-PO BOX: 100 | box=100",
                 // On the lines of the city
                 "JOHN SMITH / 123 MAIN ST / TORONTO / , ON / - M5V 2Y7 | addressee=JOHN SMITH; number=123; name=MAIN; type=ST",
                 "123 RUE PRINCIPALE / - MONTRÉAL QC H2X 1Y4 | number=123; name=PRINCIPALE; type=RUE",

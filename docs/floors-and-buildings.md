@@ -103,4 +103,5 @@ Each of these is what the parser does today, and a test in `FloorAndBuildingTest
 - **A person or a firm whose name ends in a building word** is a building: `JOHN TOWER`.
 - **A street with no type that ends in a building word loses it when a value follows:** `123 CLOCK TOWER 2` gives TOWER 2 on CLOCK, and `123 TOURNAMENT TOUR 4` gives TOUR 4 on TOURNAMENT.
 - **A French building's name with a number in it** is a name: `TOUR DES PINS 2`.
+- **A floor or a building after a comma and a hyphen, on one line with the city,** joins the municipality: `123 MAIN ST, - TOWER B, TORONTO ON`. On a line of its own, `- TOWER B` is read.
 - **A unit and a box on one line, in an address with no floor and no building.** `SUITE 200 PO BOX 100` gives number 200 on PO BOX 100, and with a street in the address the unit is read and the box is lost. When the address gives a floor or a building, both are read: `TOWER B` above `SUITE 200 PO BOX 100` is unit 200 and box 100.
