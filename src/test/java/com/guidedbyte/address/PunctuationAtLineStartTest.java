@@ -110,7 +110,9 @@ class PunctuationAtLineStartTest {
                 "4 / , 123 MAIN ST | number=123; name=MAIN; type=ST",
                 "SUITE 4 / -123 MAIN ST | unit=4; number=123; name=MAIN; type=ST",
                 "PO BOX 100 / -123 MAIN ST | number=123; name=MAIN; type=ST; box=100",
-                "4 / - MAIN ST | number=4; name=MAIN; type=ST"
+                "4 / - MAIN ST | number=4; name=MAIN; type=ST",
+                "JOHN SMITH / 4 / - BOB JONES / 123 MAIN ST | addressee=JOHN SMITH; careOf=BOB JONES; number=123; name=MAIN; type=ST",
+                "LARKSPUR / -123 MAIN ST | addressee=LARKSPUR; number=123; name=MAIN; type=ST"
             })
     @DisplayName("A hyphen between a number and the number on the next line joins the two into a pair")
     void joinsPair(String address, String fields) {
@@ -122,6 +124,7 @@ class PunctuationAtLineStartTest {
             delimiter = '|',
             value = {
                 "123 MAIN ST / - 4 | addressee=- 4; number=123; name=MAIN; type=ST",
+                "- 123 MAIN ST / - 4 | addressee=- 4; number=123; name=MAIN; type=ST",
                 "JOHN SMITH / 123 MAIN ST / , 4B | addressee=JOHN SMITH; careOf=, 4B; number=123; name=MAIN; type=ST",
                 "JOHN SMITH / 123 MAIN ST / . 4-5 | addressee=JOHN SMITH; careOf=. 4-5; number=123; name=MAIN; type=ST"
             })
