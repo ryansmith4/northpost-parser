@@ -1638,6 +1638,10 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             }
         }
 
+        int linesBefore = parsedLines.size();
+        parsedLines = withoutPunctuationAtStart(parsedLines);
+        boolean lineLeftOut = parsedLines.size() < linesBefore;
+
         if (parsedLines.isEmpty()) {
             return builder.build();
         }
@@ -1664,7 +1668,8 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
             // "JOHN SMITH, 123 MAIN ST, TORONTO ON" is read like the same address on several lines
             parsedLines = new ArrayList<>(parsedLines.subList(0, parsedLines.size() - 1));
             parsedLines.addAll(split);
-        } else if ((linesWritten > 1 && linesJoined == 1) || (placesTaken && holdsOnlyRegion(parsedLines))) {
+        } else if ((linesWritten > 1 && linesJoined == 1)
+                || ((placesTaken || lineLeftOut) && holdsOnlyRegion(parsedLines))) {
             commaSplit = true; // "CALGARY" above "AB T6L 3B7": the city line is all there is
         } else if (parsedLines.size() == 1) {
             List<LineTokens> splitLines = tryCommaSplit(parsedLines.get(0));
@@ -1731,6 +1736,57 @@ public class AddressComponentVisitor extends CanadianAddressBaseVisitor<AddressC
         }
 
         return finalizeComponents();
+    }
+
+    // ---- Punctuation at the start of a line ----
+
+    /**
+     * Leaves out the commas, periods and hyphens at the start of every line, and a line that holds nothing else:
+     * {@code , SUITE 5} is read like {@code SUITE 5}. Two lines are not read that way:
+     *
+     * <ul>
+     *   <li>{@code -123 MAIN ST} below a number alone: {@code 4} is the unit of a pair that was written over two lines,
+     *       and the lines are joined.
+     *   <li>{@code - 4} beside {@code 123 MAIN ST} is left as it is, because a number alone would replace the 123
+     *       (issue #97).
+     * </ul>
+     */
+    private List<LineTokens> withoutPunctuationAtStart(List<LineTokens> lines) {
+        if (lines.stream().noneMatch(l -> isPunctuation(l.tokens.get(0)))) return lines;
+
+        boolean streetGiven = lines.stream()
+                .map(l -> afterPunctuation(l.tokens))
+                .anyMatch(l -> !l.isEmpty() && afterStreetNumber(l) >= 0 && !isNumberWithoutStreet(l));
+        List<LineTokens> result = new ArrayList<>();
+        for (LineTokens line : lines) {
+            List<TokenInfo> rest = afterPunctuation(line.tokens);
+            if (rest.isEmpty()) continue;
+            int punctuation = line.tokens.size() - rest.size();
+            boolean numberAlone = isNumberToken(rest, 0) && isCivicNumberSegment(rest);
+            if (punctuation == 0 || (numberAlone && streetGiven)) {
+                result.add(line);
+            } else if (line.tokens.get(punctuation - 1).type == CanadianAddressParser.HYPHEN
+                    && isNumberToken(rest, 0)
+                    && !result.isEmpty()
+                    && isOneNumber(result.getLast().tokens)) {
+                result.add(joinLines(List.of(result.removeLast(), line)));
+            } else {
+                result.add(new LineTokens(rest, buildText(rest)));
+            }
+        }
+        return result;
+    }
+
+    private static List<TokenInfo> afterPunctuation(List<TokenInfo> tokens) {
+        int start = 0;
+        while (start < tokens.size() && isPunctuation(tokens.get(start))) {
+            start++;
+        }
+        return tokens.subList(start, tokens.size());
+    }
+
+    private static boolean isOneNumber(List<TokenInfo> tokens) {
+        return tokens.size() == 1 && tokens.get(0).type == CanadianAddressParser.NUMBER;
     }
 
     // ---- French words that are unit words only when a unit follows ----

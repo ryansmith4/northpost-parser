@@ -14,6 +14,15 @@ These are the repository owner's rulings.
 6. When two lines are equally sure, the lower one is the street: the address is read from the bottom up. When neither has a street type, a line with a floor after it gives way to one with none ([floors-and-buildings.md](floors-and-buildings.md)).
 7. The first name in the address is the addressee and the next one goes to care-of.
 
+## Punctuation at the start of a line
+
+A comma, a period or a hyphen at the start of a line says nothing. It is left out before any line gets its role, and so is a line that holds nothing else (`withoutPunctuationAtStart`). `, SUITE 5` and `- SUITE 5` are read like `SUITE 5`. This holds for every line, the city line included.
+
+- **A hyphen between two numbers joins them,** because they are a pair that was written over two lines: `4` above `-123 MAIN ST` is unit 4 at 123.
+- **A city line that is left alone is still the city line:** `,` above `TORONTO ON M5V 2Y7` gives the city.
+
+Of 1,891,805 real addresses, 394 have such a line. Three more have one behind a character that the parser drops everywhere, such as the `#` in `#- SUITE 5`, and are read by the same rule.
+
 ## The city, the province and the postal code come first
 
 They are read from the end of the address, before any other line gets its role (`regionStart`, `joinRegionLines`). The country, the postal code and the province have forms of their own, so they are found in any order, and a space, a comma or a line break between them makes no difference. What stands next to them is the city: the other words of the same line, or else the line or comma part above. `CALGARY` / `AB` / `T2P 1J9` is read like `CALGARY AB T2P 1J9`.
@@ -105,7 +114,7 @@ A street number and one more number are the street when nothing else in the addr
 
 ## Known limits
 
-Each of these is what the parser does today, and a test in `AddressParserTest` whose display name starts with "Known limit" reads each example. When a limit is fixed or a new one is found, change this list and its test together.
+Each of these is what the parser does today, and a test in `AddressParserTest` or `PunctuationAtLineStartTest` whose display name starts with "Known limit" reads each example. When a limit is fixed or a new one is found, change this list and its test together.
 
 - **Beside a box, a name with a number and ordinary words is the street,** because nothing tells it from a street written without its type: `729 STUDIO`, `241 PIZZA`.
 - **Beside a box, a street with a lettered number and no type is a name.** `12B BROADWAY` above `PO BOX 100` gives no street, because `12B` reads like `3M` or `3B LAB`.
@@ -122,6 +131,7 @@ Each of these is what the parser does today, and a test in `AddressParserTest` w
 - **With nothing but a city, a name that looks like a street is read as the street,** and strict parsing accepts the address, with or without a person's name above it. `24 HOUR PET CENTRE` above `TORONTO ON M5V 2Y7` gives number 24 on HOUR PET CENTRE. Of 816,655 real company, shop and health facility names, 3,296 (0.4%) are accepted this way above a city, 8,164 (1.0%) on one line with it, and 39,804 (4.9%) between a person's name and a city.
 - **After a street number and a comma, a street with no comma before the city joins the city** (issue #101). `123, RUE PRINCIPALE MONTRÉAL QC H2X 1Y4` gives number 123 and municipality RUE PRINCIPALE MONTRÉAL.
 - **On one line, a number alone after a street with its number joins the city, or the box that follows it** (issue #97). `100 KING ST W, 4, TORONTO ON` gives municipality 4 TORONTO, because nothing says that the 4 is a unit. `100 KING ST W, 4, PO BOX 100, TORONTO ON` gives addressee 4 PO BOX 100.
+- **Beside a street with its number, punctuation and a number alone are kept as a name** (issue #97). `123 MAIN ST` above `- 4` gives addressee `- 4`. Without the hyphen the 4 would replace the 123.
 - **Two numbers and a comma before a French street stay in the number and the name.** `123 4B, RUE PRINCIPALE, MONTRÉAL QC` gives number 123 and name `4B RUE PRINCIPALE`, and `1 250, RUE PRINCIPALE`, which means 1250, gives number 1 and name `250 RUE PRINCIPALE` (issue #145).
 - **A hyphen, a number with a letter and a comma before the city are not read.** `10123 - 99A, EDMONTON AB` goes to the addressee whole. With a line break before the city it gives number 10123 and name `99A`.
 - **A direction between commas after the street joins the city** (issue #144). `10123 99 ST, NW, EDMONTON AB` gives municipality `NW EDMONTON`.
